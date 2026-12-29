@@ -93,7 +93,7 @@ export function updateFire(w, i, x, y, c) {
     if (!w.reacting) return;
     // Burns down quickly at first, then lingers.
     if (life[i] > 60) life[i] -= 1 + Math.floor(w.rand() * 3);
-    else if (w.rand() < 0.5) life[i]--;
+    else if (w.rand() < 0.7) life[i]--;
     if (life[i] <= 0) w.set(i, x, y, w.rand() < 0.05 ? TYPE.SMOKE : TYPE.EMPTY);
 }
 
