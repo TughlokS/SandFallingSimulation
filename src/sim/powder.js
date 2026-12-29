@@ -1,15 +1,20 @@
-import { TYPE, STATE, STATE_OF, DENSITY, OPEN } from '../elements.js';
+import { TYPE, STATE, STATE_OF, DENSITY, OPEN, SMOTHER } from '../elements.js';
+import { soakUp, dryWetSand, sticks } from './mud.js';
+import { shatter } from './glass.js';
+import { SMOTHERED } from './burning.js';
 import { updateHotRock } from './heat.js';
 import { fall, slideWay, speedBelow, FALLING } from './motion.js';
 
 const DISPLACE_RANGE = 8;
 const MAX_SLIDE = 4;     // most cells a landing particle slides in one step
 const WATER_DRAG = 0.5;  // chance of not sinking in a tick
+const BREAKS_GLASS = 40; // speed at which falling gravel breaks a window
 
 export function updatePowder(w, i, x, y, c, type) {
     if (w.reacting) {
         if (type === TYPE.GRAVEL && w.life[i] > 0 && updateHotRock(w, i, x, y, c)) return;
-        if (type === TYPE.SAND && hardenWetSand(w, i, x, y, c)) return;
+        if ((type === TYPE.SAND || type === TYPE.ASH) && soakUp(w, i, x, y, c, type)) return;
+        if (type === TYPE.WET_SAND && dryWetSand(w, i, x, y, c)) return;
     }
     const { cells, vy, width } = w;
     // Most grains rest deep inside a pile.
@@ -21,6 +26,7 @@ export function updatePowder(w, i, x, y, c, type) {
     // Landed. Any speed that is left carries the particle down the slope.
     i = w.landed;
     y = (i / width) | 0;
+    if (type === TYPE.GRAVEL && vy[i] >= BREAKS_GLASS && y < w.height - 1 && cells[i + width] === TYPE.GLASS && w.rand() < 0.4) shatter(w, i + width, 30);
     let left = Math.max(w.ticks, Math.min(MAX_SLIDE, w.spare)), slid = false;
     while (left-- > 0 && y < w.height - 1) {
         if (OPEN[cells[i + width]]) {
@@ -29,7 +35,7 @@ export function updatePowder(w, i, x, y, c, type) {
             continue;
         }
         const way = slideWay(w, i, x, type);
-        if (way === 0) break;
+        if (way === 0 || (type === TYPE.WET_SAND && sticks(w, i, x, y, way))) break;
         const wet = !OPEN[cells[i + width + way]];
         if (wet && w.rand() < WATER_DRAG) { w.nextAwake[c] = 1; return; }
         w.move(i, x, y, i + width + way, x + way, y + 1);
@@ -47,6 +53,8 @@ export function updatePowder(w, i, x, y, c, type) {
     if (STATE_OF[below] !== STATE.LIQUID || DENSITY[below] >= DENSITY[type]) return;
     w.nextAwake[c] = 1;
     if (w.rand() < WATER_DRAG / w.ticks) return;
+    // Sand coats the oil it sinks through, so that won't burn for a while.
+    if (below === TYPE.OIL && SMOTHER[type] > 0) w.life[i + width] = SMOTHERED;
     sink(w, i, x, y, i + width);
 }
 
@@ -79,20 +87,4 @@ function gapBeside(w, i, x, dir) {
         if (STATE_OF[t] !== STATE.LIQUID) return 0;
     }
     return 0;
-}
-
-// Sand touching water slowly turns to stone and uses up the water.
-function hardenWetSand(w, i, x, y, c) {
-    const { cells, width } = w;
-    let n = -1, nx = 0, ny = 0, count = 0;
-    if (y > 0 && cells[i - width] === TYPE.WATER) { count++; n = i - width; nx = x; ny = y - 1; }
-    if (y < w.height - 1 && cells[i + width] === TYPE.WATER) { count++; n = i + width; nx = x; ny = y + 1; }
-    if (x > 0 && cells[i - 1] === TYPE.WATER) { count++; n = i - 1; nx = x - 1; ny = y; }
-    if (x < width - 1 && cells[i + 1] === TYPE.WATER) { count++; n = i + 1; nx = x + 1; ny = y; }
-    if (count === 0) return false;
-    w.nextAwake[c] = 1;
-    if (w.rand() >= 0.001 * count) return false;
-    w.set(i, x, y, TYPE.STONE);
-    w.set(n, nx, ny, TYPE.EMPTY);
-    return true;
 }

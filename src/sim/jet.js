@@ -23,7 +23,9 @@ export function shoot(w, x, y, dx, dy, force, type) {
         const v = speed * (0.93 + 0.14 * w.rand());
         const cos = Math.cos(turn) * v, sin = Math.sin(turn) * v;
         const side = (w.rand() - 0.5) * (width - 1);
-        const p = w.flying.add(x - dy * side, y + dx * side, dx * cos - dy * sin, dx * sin + dy * cos, type,
+        // A wide jet at the edge of the screen must not start outside it.
+        const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
+        const p = w.flying.add(px, py, dx * cos - dy * sin, dx * sin + dy * cos, type,
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
             shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT);
         if (p < 0) return;
@@ -53,6 +55,7 @@ export function describe(type, force) {
     else if (stone > 0) effect = 'Wears stone down';
     else if (wood > 0.05) effect = 'Cuts wood';
     else if (wood > 0) effect = 'Wears wood down';
+    else if (punch / HARD[TYPE.GLASS] > BREAK_FROM * 2) effect = 'Breaks glass';
     else if (shot.mass * rate > 0.6) effect = 'Blows piles away';
     else effect = shot.gentle ?? 'Gentle push';
     return {

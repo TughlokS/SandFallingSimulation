@@ -6,6 +6,7 @@ import { updateGas } from './gas.js';
 import { updateFire, updateBurningWood } from './burning.js';
 import { updateHotRock } from './heat.js';
 import { updateNanobot } from './nanobot.js';
+import { updateSludge } from './mud.js';
 import { fly } from './flight.js';
 
 // Advance the world by one step. Rows run bottom to top so falling particles
@@ -42,7 +43,7 @@ export function step(w, ticks = 1) {
                 switch (STATE_OF[type]) {
                     case STATE.STATIC:
                         if (life[i] > 0 && w.reacting) {
-                            if (type === TYPE.STONE) updateHotRock(w, i, x, y, c);
+                            if (type === TYPE.STONE || type === TYPE.GLASS) updateHotRock(w, i, x, y, c);
                             else if (type === TYPE.WOOD_OILED) updateBurningWood(w, i, x, y, c);
                         }
                         break;
@@ -50,6 +51,7 @@ export function step(w, ticks = 1) {
                     case STATE.LIQUID:
                         if (type === TYPE.LAVA) updateLava(w, i, x, y, c);
                         else if (type === TYPE.NANOBOT) { if (w.reacting) updateNanobot(w, i, x, y, c); }
+                        else if (type === TYPE.SLUDGE) updateSludge(w, i, x, y, c);
                         else updateLiquid(w, i, x, y, c, type);
                         break;
                     case STATE.GAS: updateGas(w, i, x, y, c, type); break;

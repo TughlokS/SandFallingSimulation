@@ -4,11 +4,15 @@
 // things chip away bit by bit, and loose things are thrown aside. A particle that
 // is much stronger than what it hits goes straight through and loses some power.
 
-import { TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, MELT_HEAT, VAPOR_HEAT } from '../elements.js';
+import { TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, ROCK, SMOTHER, ACID_COST, MELT_HEAT, VAPOR_HEAT } from '../elements.js';
 import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, DUST } from './flying.js';
 import { punchAt, heatAt, BREAK_FROM } from './jet.js';
 import { UNIT } from './motion.js';
-import { igniteOil, igniteWood, lightOiledWood } from './burning.js';
+import { light, dampen, putOut } from './burning.js';
+import { dryOut, GLASS_CRACKS } from './heat.js';
+import { eatAway, boilAcid } from './acid.js';
+import { shatter } from './glass.js';
+import { arm } from './blast.js';
 
 export const GONE = 0;     // landed, soaked in or burned up
 export const THROUGH = 1;  // went on into the cell, which is free now
@@ -16,10 +20,12 @@ export const BOUNCED = 2;  // stopped by it
 
 const MIN_POWER = 0.06;
 const SPLASH_SPEED = 7;    // thrown material is never faster than this
+const MELTS_SAND = 50;     // heat of one hit that turns sand into glass
 const STEAM_LIMIT = 60;    // steam only warms rock
 const CUT_EDGE_HEAT = 260; // rock beside a fresh cut glows for a while
 const WATER_CHILL = 40;
-const ACID_BITE = 0.05;
+const CLEAN_CUT = 0.7;     // share of top speed at which water cuts glass without breaking it
+const GRINDS_FROM = 0.3;   // share of top speed at which grains grind each other down
 const SHATTER_FROM = 0.45; // share of top speed at which grains break on hard things
 
 export function hit(w, p, j, x, y, there, type) {
@@ -40,17 +46,19 @@ function collide(w, p, j, x, y, there, type) {
     if (shot.heat || burning) {
         const result = scorch(w, p, j, x, y, there, type, burning ? 25 : heatAt(shot, rate) * d[p + POWER]);
         if (result === THROUGH || type === TYPE.FIRE) return result;
-    } else if (type === TYPE.WATER && chill(w, j, x, y, there)) {
-        turnInto(d, p, TYPE.STEAM);
-        return BOUNCED;
-    } else if (type === TYPE.ACID && there !== TYPE.ACID && there !== TYPE.WATER && w.rand() < ACID_BITE) {
-        w.set(j, x, y, w.rand() < 0.2 ? TYPE.SMOKE : TYPE.EMPTY);
-        return GONE;
+    } else if (type === TYPE.WATER) {
+        if (chill(w, j, x, y, there)) { turnInto(d, p, TYPE.STEAM); return BOUNCED; }
+        if (soaksIn(w, j, x, y, there)) return GONE;
+    } else if (type === TYPE.ACID) {
+        if (corrode(w, d, p, j, x, y, there)) return GONE;
+    } else if (SMOTHER[type] > 0 && w.life[j] > 0 && burns(there) && w.rand() < 0.2 + SMOTHER[type]) {
+        putOut(w, j, x, y);
     }
-    if (OPEN[w.cells[j]]) return THROUGH;
+    there = w.cells[j]; // it may have changed
+    if (OPEN[there]) return THROUGH;
     return STATE_OF[there] === STATE.STATIC
         ? strike(w, p, j, x, y, there, type, shot, rate)
-        : shove(w, p, j, x, y, there, shot, rate, speed);
+        : shove(w, p, j, x, y, there, type, shot, rate, speed);
 }
 
 // --- Heat ---
@@ -60,7 +68,7 @@ function scorch(w, p, j, x, y, there, type, heat) {
     // How much heat it takes to destroy this cell outright.
     let needs;
     switch (there) {
-        case TYPE.STONE: case TYPE.GRAVEL: case TYPE.LAVA: {
+        case TYPE.STONE: case TYPE.GRAVEL: case TYPE.GLASS: case TYPE.LAVA: {
             if (type === TYPE.STEAM) {
                 if (there !== TYPE.LAVA && w.life[j] < STEAM_LIMIT) { w.life[j] = Math.min(STEAM_LIMIT, w.life[j] + heat); w.wake(x, y); }
                 return BOUNCED;
@@ -78,44 +86,57 @@ function scorch(w, p, j, x, y, there, type, heat) {
             break;
         }
         case TYPE.WOOD: case TYPE.WOOD_OILED:
-            if (type === TYPE.STEAM) return BOUNCED;
+            if (type === TYPE.STEAM) {
+                if (w.life[j] > 0 && w.rand() < 0.1) putOut(w, j, x, y);
+                return BOUNCED;
+            }
             needs = 260;
             if (w.rand() >= heat / needs) {
-                if (there === TYPE.WOOD) { if (w.rand() < 0.5) igniteWood(w, j); }
-                else lightOiledWood(w, j, x, y);
+                if (there === TYPE.WOOD_OILED || w.rand() < 0.5) light(w, j, x, y);
                 return fade(w, p, type);
             }
             break;
-        case TYPE.SAND: // turns to molten glass first
+        case TYPE.SAND: // melts into glass
             if (type === TYPE.STEAM) return BOUNCED;
             needs = VAPOR_HEAT * 0.8;
             if (heat < needs) {
-                if (w.rand() < heat / MELT_HEAT) { w.set(j, x, y, TYPE.LAVA); w.life[j] = MELT_HEAT + heat; }
+                if (heat > MELTS_SAND && w.rand() < heat / MELT_HEAT) { w.set(j, x, y, TYPE.GLASS); w.life[j] = Math.min(MELT_HEAT - 40, 150 + heat); }
+                return fade(w, p, type);
+            }
+            break;
+        case TYPE.WET_SAND: case TYPE.SLUDGE:
+            if (type === TYPE.STEAM) return BOUNCED;
+            needs = 300;
+            if (heat < needs) {
+                if (w.rand() < heat / 60) dryOut(w, j, x, y);
                 return fade(w, p, type);
             }
             break;
         case TYPE.WATER: case TYPE.ACID:
             if (type === TYPE.STEAM) return BOUNCED;
             needs = 60;
-            if (w.rand() < heat / needs) w.set(j, x, y, there === TYPE.WATER ? TYPE.STEAM : TYPE.SMOKE);
+            if (w.rand() < heat / needs) { if (there === TYPE.WATER) w.set(j, x, y, TYPE.STEAM); else boilAcid(w, j, x, y); }
             else return type === TYPE.LAVA ? BOUNCED : fade(w, p, type);
             return drain(d, p, needs / heat);
         case TYPE.OIL:
             if (type === TYPE.STEAM) return BOUNCED;
             needs = 40;
             if (w.rand() >= heat / needs) {
-                if (w.life[j] <= 0) igniteOil(w, j, x, y);
+                light(w, j, x, y);
                 return type === TYPE.LAVA ? BOUNCED : fade(w, p, type);
             }
             w.set(j, x, y, TYPE.FIRE);
             return drain(d, p, needs / heat);
-        default: // ash and nano bots
+        case TYPE.NANOBOT:
+            if (type !== TYPE.STEAM) arm(w, j, x, y);
+            return type === TYPE.FIRE ? fade(w, p, type) : BOUNCED;
+        default: // ash
             if (type === TYPE.STEAM) return BOUNCED;
             needs = 100;
             if (w.rand() >= heat / needs) return fade(w, p, type);
     }
     w.set(j, x, y, w.rand() < 0.06 ? TYPE.SMOKE : TYPE.EMPTY);
-    if (there === TYPE.STONE || there === TYPE.LAVA) glowAround(w, j, x, y);
+    if (there !== TYPE.ASH && !burns(there)) glowAround(w, j, x, y);
     if (w.rand() < 0.3) spark(w, p, 5);
     return drain(d, p, needs / heat);
 }
@@ -123,7 +144,10 @@ function scorch(w, p, j, x, y, there, type, heat) {
 function glowAround(w, j, x, y) {
     const heat = CUT_EDGE_HEAT * (0.6 + 0.4 * w.rand());
     const glow = (n, nx, ny) => {
-        if (w.cells[n] === TYPE.STONE && w.life[n] < heat) { w.life[n] = heat; w.wake(nx, ny); }
+        const t = w.cells[n];
+        if (t === TYPE.SAND && w.rand() < 0.5) w.set(n, nx, ny, TYPE.GLASS); // a beam through sand leaves a glass tube
+        else if (!ROCK[t]) return;
+        if (ROCK[w.cells[n]] && w.life[n] < heat) { w.life[n] = heat; w.wake(nx, ny); }
     };
     if (y > 0) glow(j - w.width, x, y - 1);
     if (y < w.height - 1) glow(j + w.width, x, y + 1);
@@ -148,15 +172,48 @@ function chill(w, j, x, y, there) {
     if (there === TYPE.LAVA) {
         w.life[j] -= WATER_CHILL * 2;
         if (w.life[j] <= 0) w.set(j, x, y, TYPE.STONE);
-    } else if ((there === TYPE.STONE || there === TYPE.GRAVEL) && w.life[j] > WATER_CHILL) {
+    } else if (there === TYPE.GLASS && w.life[j] > GLASS_CRACKS) {
+        shatter(w, j, 30);
+        return true;
+    } else if (ROCK[there] && w.life[j] > WATER_CHILL) {
         w.life[j] -= WATER_CHILL;
-    } else if (w.life[j] > 0 && (there === TYPE.OIL || there === TYPE.WOOD_OILED)) {
-        w.life[j] = 0; // put out
-        w.wake(x, y);
+    } else if (there === TYPE.OIL && w.life[j] > 0) {
+        putOut(w, j, x, y);
         return false;
+    } else if (there === TYPE.WOOD_OILED && w.life[j] > 0) {
+        dampen(w, j, x, y);
+        return w.rand() < 0.5;
     } else return false;
     w.wake(x, y);
     return w.rand() < 0.5;
+}
+
+const burns = t => t === TYPE.OIL || t === TYPE.WOOD || t === TYPE.WOOD_OILED;
+
+// Water that hits something thirsty. Returns true when it soaked in.
+function soaksIn(w, j, x, y, there) {
+    if (there === TYPE.NANOBOT) { if (w.rand() < 0.04) arm(w, j, x, y); return false; }
+    if ((there !== TYPE.SAND && there !== TYPE.ASH) || w.rand() >= 0.15) return false;
+    w.set(j, x, y, there === TYPE.SAND ? TYPE.WET_SAND : TYPE.SLUDGE);
+    return w.rand() < 0.5;
+}
+
+// Acid that hits something. Returns true when it was used up.
+function corrode(w, d, p, j, x, y, there) {
+    if (there === TYPE.LAVA) {
+        w.life[j] = Math.max(1, w.life[j] - WATER_CHILL);
+        if (w.rand() < 0.5) return false;
+        turnInto(d, p, TYPE.STEAM);
+        return true;
+    }
+    if (there === TYPE.ASH || there === TYPE.SLUDGE) {
+        if (w.rand() >= 0.2) return false;
+        w.set(j, x, y, there === TYPE.ASH ? TYPE.EMPTY : TYPE.WATER);
+        return true;
+    }
+    if (ACID_COST[there] === 0 || w.rand() >= 0.07) return false;
+    if (w.rand() * ACID_COST[there] < d[p + LIFE]) eatAway(w, j, x, y, there);
+    return true;
 }
 
 // --- Punch ---
@@ -166,22 +223,24 @@ function strike(w, p, j, x, y, there, type, shot, rate) {
     const d = w.flying.data;
     const chance = punchAt(shot, rate) * d[p + POWER] / HARD[there] - BREAK_FROM;
     if (chance > 0 && w.rand() < chance) {
-        chip(w, p, j, x, y, there);
+        if (there === TYPE.GLASS && (type !== TYPE.WATER || rate < CLEAN_CUT)) shatter(w, j, 15 + Math.floor(80 * rate));
+        else chip(w, p, j, x, y, there, type);
         if (shot.blast) {
             for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
                 const nx = x + dx, ny = y + dy;
                 if (nx < 0 || nx >= w.width || ny < 0 || ny >= w.height) continue;
                 const n = ny * w.width + nx;
-                if (STATE_OF[w.cells[n]] === STATE.STATIC && w.rand() < shot.blast * Math.min(1, chance * 3)) chip(w, p, n, nx, ny, w.cells[n]);
+                if (STATE_OF[w.cells[n]] === STATE.STATIC && w.rand() < shot.blast * Math.min(1, chance * 3)) chip(w, p, n, nx, ny, w.cells[n], type);
             }
         }
         if (chance > 1) return drain(d, p, 1 / chance);
+        if (w.rand() < (shot.wear ?? 0)) { puff(w, p, type); return GONE; } // both are ground to dust
     } else if (chance > 0 && w.rand() < 0.04) spark(w, p, 3);
 
     if (rate > SHATTER_FROM) {
         // Grains don't survive hitting a wall this fast, and water bursts into mist.
         if (type === TYPE.GRAVEL) { if (w.rand() < 0.5) turnInto(d, p, TYPE.SAND); }
-        else if (type === TYPE.SAND || type === TYPE.WATER || type === TYPE.ACID || type === TYPE.OIL) {
+        else if (type === TYPE.SAND || type === TYPE.WET_SAND || type === TYPE.WATER || type === TYPE.ACID || type === TYPE.OIL) {
             if (w.rand() < 0.5) { puff(w, p, type === TYPE.WATER ? TYPE.STEAM : type); return GONE; }
         }
     }
@@ -189,17 +248,34 @@ function strike(w, p, j, x, y, there, type, shot, rate) {
     return BOUNCED;
 }
 
-// Stone breaks into gravel or dust, and wood into splinters.
-function chip(w, p, j, x, y, there) {
-    const shade = w.shade[j];
+// Stone breaks into gravel, sand or dust, and wood into splinters. Fine grains leave
+// mostly dust, so sandblasting a wall ends with less material than it began with.
+function chip(w, p, j, x, y, there, type) {
+    const shade = w.shade[j], r = w.rand();
     w.set(j, x, y, TYPE.EMPTY);
-    const rubble = there === TYPE.STONE && w.rand() < 0.45;
-    toss(w, p, x, y, rubble ? TYPE.GRAVEL : there | DUST, shade, 0, 3);
+    const fine = type === TYPE.SAND || type === TYPE.WET_SAND;
+    const kind = there !== TYPE.STONE ? there | DUST
+        : r < (fine ? 0.12 : 0.4) ? TYPE.GRAVEL
+        : r < (fine ? 0.22 : 0.5) ? TYPE.SAND : there | DUST;
+    toss(w, p, x, y, kind, shade, 0, 3);
+}
+
+// Fast grains wear each other down: gravel to sand, and sand to dust.
+function grind(w, d, p, j, x, y, there, type) {
+    const powder = t => t === TYPE.SAND || t === TYPE.GRAVEL || t === TYPE.WET_SAND;
+    if (!powder(type) || !powder(there)) return false;
+    if (there === TYPE.GRAVEL && w.rand() < 0.6) w.set(j, x, y, TYPE.SAND);
+    else { w.set(j, x, y, TYPE.EMPTY); puff(w, p, there); }
+    if (type === TYPE.GRAVEL && w.rand() < 0.5) turnInto(d, p, TYPE.SAND);
+    return w.rand() < 0.4;
 }
 
 // Throw loose material out of the way.
-function shove(w, p, j, x, y, there, shot, rate, speed) {
+function shove(w, p, j, x, y, there, type, shot, rate, speed) {
     const d = w.flying.data;
+    if (rate > GRINDS_FROM && w.rand() < rate * 0.25 && grind(w, d, p, j, x, y, there, type)) return GONE;
+    if (w.cells[j] === TYPE.EMPTY) return THROUGH;
+    there = w.cells[j];
     const push = shot.mass * rate * d[p + POWER] / HARD[there] - 0.1;
     if (push <= 0 || w.flying.full || w.rand() >= push) return BOUNCED;
     const shade = w.shade[j], life = w.life[j];
@@ -243,6 +319,13 @@ function turnInto(d, p, type) {
 
 // --- Bouncing and passing by ---
 
+// Chance that one particle flying through a flame puts it out.
+const CHOKES = SMOTHER.map(v => v > 0 ? 0.25 + v : 0);
+CHOKES[TYPE.STEAM] = 0.4;
+CHOKES[TYPE.SMOKE] = 0.12;
+CHOKES[TYPE.ASH] = 0.25;
+CHOKES[TYPE.ACID] = 0.4;
+
 // side and flat say which way the surface faces. Returns false when it stays put.
 export function bounce(w, p, side, flat) {
     const d = w.flying.data, { shot } = BY_ID[d[p + KIND] & 31];
@@ -264,11 +347,15 @@ export function passThrough(w, p, j, x, y, there, type) {
     if (type === TYPE.OIL) {
         if (there === TYPE.FIRE && d[p + LIFE] <= 0) d[p + LIFE] = 60 + 30 * w.rand();
         else if (there === TYPE.EMPTY) { if (d[p + LIFE] > 0 && w.rand() < 0.04) w.set(j, x, y, TYPE.FIRE); return; }
-    } else if (type === TYPE.WATER && there === TYPE.FIRE) {
-        w.set(j, x, y, w.rand() < 0.3 ? TYPE.STEAM : TYPE.EMPTY);
+    } else if (there === TYPE.FIRE) {
+        if (type === TYPE.FIRE) return;
+        if (type === TYPE.WATER) { w.set(j, x, y, w.rand() < 0.3 ? TYPE.STEAM : TYPE.EMPTY); return; }
+        if (type === TYPE.NANOBOT && d[p + LIFE] > 0) d[p + LIFE] = -4 - Math.floor(w.rand() * 10); // lands with a lit fuse
+        if (w.rand() < CHOKES[type]) { w.set(j, x, y, TYPE.EMPTY); return; }
+    } else if (there === TYPE.SMOKE && type === TYPE.WATER && w.rand() < 0.2) {
+        w.set(j, x, y, TYPE.EMPTY); // rain washes smoke out of the air
         return;
     }
-    if (type === TYPE.FIRE && there === TYPE.FIRE) return;
     // Blow it along.
     const nx = x + Math.sign(Math.round(d[p + VX])), ny = y + Math.sign(Math.round(d[p + VY]));
     if ((nx === x && ny === y) || nx < 0 || nx >= w.width || ny < 0 || ny >= w.height) return;

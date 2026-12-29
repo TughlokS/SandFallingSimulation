@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE } from '../src/elements.js';
+import { TYPE, BY_ID, ELEMENTS } from '../src/elements.js';
 import { stamp, line, fill } from '../src/input/tools.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
@@ -171,13 +171,13 @@ test('random edits, rewinds, undos and resizes never break anything', () => {
         const n = max => Math.floor(w.rand() * max);
         for (let k = 0; k < 400; k++) {
             const op = n(12);
-            if (op < 3) { undo.record(); stamp(w, n(w.width), n(w.height), 1 + n(20), n(15)); }
+            if (op < 3) { undo.record(); stamp(w, n(w.width), n(w.height), 1 + n(20), n(ELEMENTS.length)); }
             else if (op === 3) for (let i = n(12); i > 0; i--) play.stepBack();
             else if (op === 4) for (let i = n(6); i > 0; i--) play.stepForward();
             else if (op === 5) { undo.undo(); if (play.shown.length !== w.chunkCount * 1024 || play.size !== w.size) { play.reset(); play.size = w.size; } }
             else if (op === 6) { undo.redo(); if (play.size !== w.size) { play.reset(); play.size = w.size; } }
             else if (op === 7 && k % 5 === 0) { w.resize(30 + n(100), 30 + n(60)); play.reset(); play.size = w.size; }
-            else if (op === 8) { undo.record(); fill(w, n(w.width), n(w.height), n(15)); }
+            else if (op === 8) { undo.record(); fill(w, n(w.width), n(w.height), n(ELEMENTS.length)); }
             else for (let i = 0; i < 8; i++) { step(w); play.save(); }
             play.save();
             for (let c = 0; c < w.chunkCount; c++) {
@@ -186,7 +186,7 @@ test('random edits, rewinds, undos and resizes never break anything', () => {
                     assert.equal(play.shown[c * 1024 + (y - y0) * 32 + x - x0], w.packCell(y * w.width + x), `seed ${seed} op ${op}`);
                 }
             }
-            for (let i = 0; i < w.size; i++) if (w.cells[i] > 14) assert.fail('bad cell');
+            for (let i = 0; i < w.size; i++) if (!BY_ID[w.cells[i]]) assert.fail('bad cell');
         }
     }
 });

@@ -1,7 +1,7 @@
 // Draws the world, one pixel per cell. The browser scales the canvas up. Only
 // chunks that changed are drawn again.
 
-import { TYPE, ELEMENTS, SHADES, LAVA_MAX_HEAT } from '../elements.js';
+import { TYPE, ELEMENTS, SHADES, ROCK, LAVA_MAX_HEAT } from '../elements.js';
 import { CHUNK } from '../sim/world.js';
 import { drawStreaks } from './streaks.js';
 
@@ -18,7 +18,8 @@ const COLOR = ELEMENTS.reduce((all, e) => { all[e.id] = e.color; return all; }, 
 const PALETTE = new Int32Array(32 * SHADES);
 for (const e of ELEMENTS) {
     for (let s = 0; s < SHADES; s++) {
-        const d = e.id === TYPE.EMPTY ? 0 : LIFT - s * (e.grain ?? GRAIN);
+        // A few cells of glass catch the light.
+        const d = e.id === TYPE.EMPTY ? 0 : e.glint && s === 0 ? e.glint : LIFT - s * (e.grain ?? GRAIN);
         PALETTE[e.id * SHADES + s] = pack(e.color[0] + d, e.color[1] + d, e.color[2] + d);
     }
 }
@@ -36,8 +37,16 @@ const hotRock = ([r, g, b]) => heatTable((t, d) => {
     const lift = LIFT + 20 * t - d;
     return [r + (255 - r) * t + lift, g + (60 - g) * t + lift * 0.6, b + (20 - b) * t + lift * 0.4];
 });
-const HOT_STONE = hotRock(COLOR[TYPE.STONE]);
-const HOT_GRAVEL = hotRock(COLOR[TYPE.GRAVEL]);
+const HOT_ROCK = [];
+for (const t of [TYPE.STONE, TYPE.GRAVEL, TYPE.GLASS]) HOT_ROCK[t] = hotRock(COLOR[t]);
+const blend = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+// Weak acid looks more like water, and damp wood is darker.
+const ACID = Array.from({ length: 9 }, (_, strength) => blend(COLOR[TYPE.WATER], COLOR[TYPE.ACID], Math.min(1, 0.3 + strength * 0.1)));
+const DAMP = [];
+for (const t of [TYPE.WOOD, TYPE.WOOD_OILED]) DAMP[t] = Array.from({ length: SHADES }, (_, s) => {
+    const [r, g, b] = blend(COLOR[t], [30, 42, 60], 0.45);
+    return pack(r - s * GRAIN, g - s * GRAIN, b - s * GRAIN);
+});
 const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
 
 // Steam thins out into the background as it ages.
@@ -51,12 +60,13 @@ const flicker = () => { // 0 to 31, new for every cell and frame
 };
 
 function hotColor(type, life, shade) {
+    if (life < 0 && DAMP[type]) return DAMP[type][shade];
     if (type === TYPE.STEAM) return STEAM[(life >= STEAM_FADE ? LEVELS - 1 : (life * (LEVELS - 1) / STEAM_FADE) | 0) * SHADES + shade];
     const f = flicker();
-    if (type === TYPE.STONE || type === TYPE.GRAVEL) {
+    if (ROCK[type]) {
         const level = life >= GLOW_HEAT ? LEVELS - 1 : (life * (LEVELS - 1) / GLOW_HEAT) | 0;
         const s = level > LEVELS / 2 ? (f * SHADES) >> 5 : shade; // very hot rock shimmers
-        return (type === TYPE.STONE ? HOT_STONE : HOT_GRAVEL)[level * SHADES + s];
+        return HOT_ROCK[type][level * SHADES + s];
     }
     if (type === TYPE.LAVA) {
         const level = life >= LAVA_MAX_HEAT ? LEVELS - 1 : (life * (LEVELS - 1) / LAVA_MAX_HEAT) | 0;
@@ -68,9 +78,10 @@ function hotColor(type, life, shade) {
         if (life > 40) return pack(255, 95 + f, f >> 1);
         return pack(145 + f, 10 + f, 10);
     }
-    const [r, g, b] = COLOR[type];
+    if (type === TYPE.NANOBOT && life < 0) return f & 8 ? pack(255, 255, 255) : pack(255, 150, 60); // about to explode
+    const [r, g, b] = type === TYPE.ACID ? ACID[life > 8 ? 8 : life < 0 ? 0 : life] : COLOR[type];
     if (type === TYPE.OIL || type === TYPE.WOOD_OILED) {
-        const t = Math.min(1, life / (type === TYPE.OIL ? 90 : 300));
+        const t = life <= 0 ? 0 : Math.min(1, life / (type === TYPE.OIL ? 90 : 300));
         return pack(r + 165 * t + f * 2, g + 55 * t + f, b - 15 * t);
     }
     const d = f - 12; // acid and nano bots shimmer while they move
@@ -79,8 +90,9 @@ function hotColor(type, life, shade) {
 
 const ALWAYS_HOT = new Uint8Array(32);
 for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_HOT[t] = 1;
+// These only when they are hot, burning, damp or fading.
 const HOT_WHEN_ALIVE = new Uint8Array(32);
-for (const t of [TYPE.STONE, TYPE.GRAVEL, TYPE.OIL, TYPE.WOOD_OILED, TYPE.STEAM]) HOT_WHEN_ALIVE[t] = 1;
+for (const t of [TYPE.STONE, TYPE.GRAVEL, TYPE.GLASS, TYPE.OIL, TYPE.WOOD, TYPE.WOOD_OILED, TYPE.STEAM]) HOT_WHEN_ALIVE[t] = 1;
 
 export class Renderer {
     constructor(canvas, world) {
@@ -136,7 +148,7 @@ export class Renderer {
             for (let i = y * width + x0, end = y * width + x1; i < end; i++) {
                 const type = cells[i];
                 pixels[i] = type === TYPE.EMPTY ? background
-                    : ALWAYS_HOT[type] || (HOT_WHEN_ALIVE[type] && life[i] > 0) ? hotColor(type, life[i], shade[i])
+                    : ALWAYS_HOT[type] || (HOT_WHEN_ALIVE[type] && life[i] !== 0 && (life[i] > 0 || type !== TYPE.OIL)) ? hotColor(type, life[i], shade[i])
                     : PALETTE[type * SHADES + shade[i]];
             }
         }

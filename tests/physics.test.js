@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, MATERIALS } from '../src/elements.js';
+import { TYPE, MATERIALS, BY_ID } from '../src/elements.js';
 import { make, box, run, at, heat, particles, awakeCount, meanRow } from './helpers.js';
 import { stamp } from '../src/input/tools.js';
 
@@ -160,7 +160,7 @@ test('oil soaks into wood, then stops', () => {
     assert.equal(awakeCount(w), 0);
 });
 
-test('water turns fire to steam and acid dissolves stone', () => {
+test('water turns fire to steam and acid dissolves a bit more stone than its own amount', () => {
     const w = make();
     box(w, 40, 40, 10, 3, FIRE);
     box(w, 40, 30, 10, 6, WATER);
@@ -171,7 +171,7 @@ test('water turns fire to steam and acid dissolves stone', () => {
     box(a, 40, 40, 10, 5, ACID);
     run(a, 1500);
     assert.equal(a.count(ACID), 0);
-    assert.equal(a.count(STONE), 950);
+    assert.ok(a.count(STONE) > 920 && a.count(STONE) < 950, `${a.count(STONE)} stone left`);
 });
 
 test('a nano bot with nothing to eat explodes and is gone', () => {
@@ -188,9 +188,9 @@ test('every pair of elements runs with valid cells', () => {
         box(w, 8, 6, 32, 12, b.id);
         run(w, 150);
         for (let i = 0; i < w.size; i++) {
-            assert.ok(w.cells[i] <= 14);
+            assert.ok(BY_ID[w.cells[i]]);
             if (w.cells[i] === 0) continue;
-            assert.ok(w.life[i] >= -1, `${a.key} + ${b.key}: life ${w.life[i]}`);
+            assert.ok(w.life[i] >= -700 && w.life[i] < 2400, `${a.key} + ${b.key}: life ${w.life[i]}`);
         }
     }
 });

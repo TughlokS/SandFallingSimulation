@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, ELEMENTS, HARD, STATE, STATE_OF } from '../src/elements.js';
+import { TYPE, ELEMENTS, BY_ID, HARD, STATE, STATE_OF } from '../src/elements.js';
 import { shoot, describe } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
 import { X, Y, KIND, SLOT } from '../src/sim/flying.js';
@@ -149,7 +149,7 @@ test('water puts fire out in flight, and oil catches fire', () => {
     const v = make(200, 100);
     box(v, 40, 30, 20, 40, FIRE);
     fire(w, WATER, 0.6, 20);
-    fire(v, SMOKE, 0.6, 20);
+    run(v, 10);
     assert.ok(w.count(FIRE) < v.count(FIRE) - 60, `${w.count(FIRE)} and ${v.count(FIRE)}`);
     const o = make(200, 100);
     box(o, 40, 30, 20, 40, FIRE);
@@ -204,7 +204,7 @@ test('every jet runs against every element, at every force and angle, with valid
             shoot(w, (t * 7) % 90, (t * 5) % 60, Math.cos(angle), Math.sin(angle), (t % 11) / 10, shot);
             step(w, 1 + (t & 1));
         }
-        assert.ok(w.cells.every(t => t <= NANOBOT || t === GRAVEL));
+        assert.ok(w.cells.every(t => BY_ID[t]));
         assert.ok(w.shade.every(s => s < 30));
         for (let k = 0; k < w.flying.n * SLOT; k++) assert.ok(Number.isFinite(w.flying.data[k]));
     }
@@ -224,5 +224,19 @@ test('the values beside the cursor fit what the jet really does', () => {
         const d = describe(id, f / 10);
         assert.ok(d.name && d.effect && d.metersPerSecond > 0);
         if (/^(Cuts|Vaporizes) stone$/.test(d.effect)) assert.ok(timeThrough(id, f / 10, STONE, { limit: 360 }) < Infinity, `${id} at ${f}0`);
+    }
+});
+
+test('a jet right at the edge of the screen never leaves the grid', () => {
+    const { width, height } = make(60, 40);
+    const spots = [[0, 0], [30, 0], [width, 0], [0, 20], [width, 20], [0, height], [30, height], [width, height]];
+    for (const { id } of ELEMENTS.filter(e => e.shot)) for (const [x, y] of spots) {
+        const w = make(60, 40, id + 1);
+        for (let k = 0; k < 40; k++) {
+            w.cells[Math.floor(w.rand() * w.size)] = GRAVEL;
+            const a = w.rand() * Math.PI * 2;
+            for (let t = 0; t < 4; t++) { shoot(w, x, y, Math.cos(a), Math.sin(a), k / 40, id); step(w); }
+            for (let p = 0; p < w.flying.n * SLOT; p++) assert.ok(!Number.isNaN(w.flying.data[p]));
+        }
     }
 });

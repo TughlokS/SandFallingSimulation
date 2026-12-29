@@ -137,19 +137,19 @@ export class World {
 
     // --- Snapshots ---
 
-    // A particle as one 32-bit number: type (4 bits), shade (5), falling speed (7)
-    // and life (16). Empty is always 0.
+    // A particle as one 32-bit number: type (5 bits), shade (5), falling speed (7)
+    // and life (15). Empty is always 0.
     packCell(i) {
         const type = this.cells[i];
-        return type === TYPE.EMPTY ? 0 : type | (this.shade[i] << 4) | (this.vy[i] << 9) | (this.life[i] << 16);
+        return type === TYPE.EMPTY ? 0 : type | (this.shade[i] << 5) | (this.vy[i] << 10) | (this.life[i] << 17);
     }
 
     unpackCell(i, value) {
-        this.cells[i] = value & 15;
-        this.shade[i] = (value >>> 4) & 31;
-        this.vy[i] = (value >>> 9) & 127;
+        this.cells[i] = value & 31;
+        this.shade[i] = (value >>> 5) & 31;
+        this.vy[i] = (value >>> 10) & 127;
         this.vx[i] = 0;
-        this.life[i] = value >> 16;
+        this.life[i] = value >> 17;
     }
 
     // Only particles are stored, as runs: [start, length, start, length, ...].

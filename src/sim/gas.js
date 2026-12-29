@@ -3,6 +3,9 @@ import { TYPE, STATE, STATE_OF, DENSITY, LIFE_MIN, LIFE_RANGE } from '../element
 const LIFE_MAX = LIFE_MIN[TYPE.STEAM] + LIFE_RANGE[TYPE.STEAM];
 const CONDENSE = 0.01;    // chance per step to become a droplet on a cool surface
 const COOL_SURFACE = 30;  // hotter surfaces than this keep steam from condensing
+const RAINS = 0.012;      // chance per step for steam in thick smoke to become acid rain
+const RAIN_STRENGTH = 2;  // out of 8
+const CLOUD = 5;          // gas cells around it that make a cloud
 
 // Steam slowly fades into the air. It only turns back into water on a cool, solid
 // surface such as a stone roof, where droplets form and drip down.
@@ -13,6 +16,11 @@ export function updateGas(w, i, x, y, c, type) {
     if (type === TYPE.STEAM) {
         if (y === 0) return w.set(i, x, y, TYPE.EMPTY); // drifts out of view
         if (w.reacting && w.rand() < CONDENSE && touchesCoolSurface(w, i, x)) return w.set(i, x, y, TYPE.WATER);
+        if (w.reacting && w.rand() < RAINS && inDirtyCloud(w, i, x, y)) {
+            w.set(i, x, y, TYPE.ACID);
+            life[i] = RAIN_STRENGTH;
+            return;
+        }
         // Fresh steam shoots up, then slows down and spreads out as it cools.
         const fresh = Math.min(1, life[i] / LIFE_MAX);
         rise = 0.12 + 0.5 * fresh;
@@ -32,6 +40,19 @@ function touchesCoolSurface(w, i, x) {
     const { cells, life, width } = w;
     const cool = n => STATE_OF[cells[n]] === STATE.STATIC && life[n] < COOL_SURFACE;
     return cool(i - width) || (x > 0 && cool(i - 1)) || (x < width - 1 && cool(i + 1));
+}
+
+// Surrounded by gas, with smoke in it?
+function inDirtyCloud(w, i, x, y) {
+    const { cells, width } = w;
+    if (x === 0 || x === width - 1 || y === w.height - 1) return false;
+    let gas = 0, smoke = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const t = cells[i + dy * width + dx];
+        if (t === TYPE.STEAM) gas++;
+        else if (t === TYPE.SMOKE) { gas++; smoke++; }
+    }
+    return smoke >= 2 && gas > CLOUD;
 }
 
 // Rise or wander by one cell. Returns the new position.
