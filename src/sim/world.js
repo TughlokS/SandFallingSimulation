@@ -14,6 +14,8 @@ export class World {
     constructor(width, height, seed = 123456789) {
         this.rng = seed | 0 || 1;
         this.steps = 0;
+        this.ticks = 1;       // ticks covered by the current step
+        this.reacting = true; // whether this step runs reactions
         this.liquidFlowed = false; // since the last check of pool edges
         this.allocate(width, height);
     }
@@ -26,6 +28,8 @@ export class World {
         this.life = new Int16Array(this.size);
         this.shade = new Uint8Array(this.size);
         this.moved = new Uint8Array(this.size);
+        this.vy = new Int8Array(this.size); // falling speed, see motion.js
+        this.vx = new Int8Array(this.size); // sideways speed of liquids
 
         this.chunksX = Math.ceil(width / CHUNK);
         this.chunksY = Math.ceil(height / CHUNK);
@@ -79,10 +83,13 @@ export class World {
 
     // Swap two cells. Nothing is ever overwritten by a move.
     move(i, x, y, j, nx, ny) {
-        const { cells, life, shade, moved } = this;
+        const { cells, life, shade, moved, vx, vy } = this;
         const type = cells[i], heat = life[i], tone = shade[i];
         cells[i] = cells[j]; life[i] = life[j]; shade[i] = shade[j];
         cells[j] = type; life[j] = heat; shade[j] = tone;
+        const sx = vx[i], sy = vy[i];
+        vx[i] = vx[j]; vy[i] = vy[j];
+        vx[j] = sx; vy[j] = sy;
         moved[i] = 1; moved[j] = 1;
         this.wake(x, y);
         this.wake(nx, ny);
@@ -93,6 +100,7 @@ export class World {
         if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
         this.cells[i] = type;
         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
+        this.vx[i] = this.vy[i] = 0;
         this.moved[i] = 1;
         this.wake(x, y);
     }
@@ -113,6 +121,8 @@ export class World {
     clear() {
         this.cells.fill(TYPE.EMPTY);
         this.life.fill(0);
+        this.vx.fill(0);
+        this.vy.fill(0);
         this.wakeAll();
     }
 
@@ -124,15 +134,18 @@ export class World {
 
     // --- Snapshots ---
 
-    // A particle as one 32-bit number: type, shade and life. Empty is always 0.
+    // A particle as one 32-bit number: type (4 bits), shade (5), falling speed (7)
+    // and life (16). Empty is always 0.
     packCell(i) {
         const type = this.cells[i];
-        return type === TYPE.EMPTY ? 0 : type | (this.shade[i] << 8) | (this.life[i] << 16);
+        return type === TYPE.EMPTY ? 0 : type | (this.shade[i] << 4) | (this.vy[i] << 9) | (this.life[i] << 16);
     }
 
     unpackCell(i, value) {
-        this.cells[i] = value & 255;
-        this.shade[i] = (value >>> 8) & 255;
+        this.cells[i] = value & 15;
+        this.shade[i] = (value >>> 4) & 31;
+        this.vy[i] = (value >>> 9) & 127;
+        this.vx[i] = 0;
         this.life[i] = value >> 16;
     }
 

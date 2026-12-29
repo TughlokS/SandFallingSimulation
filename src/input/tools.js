@@ -2,6 +2,7 @@
 
 import { TYPE, BY_ID, STATE, STATE_OF, LAVA_MAX_HEAT } from '../elements.js';
 
+const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
 
 // Paint a circle exactly `size` cells wide.
@@ -13,6 +14,8 @@ export function stamp(w, cx, cy, size, type) {
     const state = STATE_OF[type];
     // Walls and the eraser never leave holes.
     const gaps = n > 1 && state !== STATE.STATIC && state !== STATE.AIR ? LOOSE_GAPS : 0;
+
+    const falls = state === STATE.POWDER || state === STATE.LIQUID;
 
     for (let dy = low; dy <= high; dy++) {
         const y = cy + dy;
@@ -34,6 +37,7 @@ export function stamp(w, cx, cy, size, type) {
                 }
             }
             w.paint(i, x, y, type);
+            if (falls) w.vy[i] = POUR_SPEED;
         }
     }
     w.markEdits();

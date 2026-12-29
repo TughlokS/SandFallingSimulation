@@ -10,7 +10,12 @@ import { updateNanobot } from './nanobot.js';
 // Advance the world by one step. Rows run bottom to top so falling particles
 // leave room for the ones above, and each row picks a random direction so
 // nothing drifts to one side.
-export function step(w) {
+//
+// A step covers one tick (1/120 s) or, on slow devices, two at once. Reactions
+// such as burning and melting always run 60 times a second.
+export function step(w, ticks = 1) {
+    w.ticks = ticks;
+    w.reacting = ticks === 2 || (w.steps & 1) === 0;
     const awake = w.nextAwake;
     w.nextAwake = w.awake;
     w.awake = awake;
@@ -34,7 +39,7 @@ export function step(w) {
                 if (type === TYPE.EMPTY || moved[i]) continue;
                 switch (STATE_OF[type]) {
                     case STATE.STATIC:
-                        if (life[i] > 0) {
+                        if (life[i] > 0 && w.reacting) {
                             if (type === TYPE.STONE) updateHotRock(w, i, x, y, c);
                             else if (type === TYPE.WOOD_OILED) updateBurningWood(w, i, x, y, c);
                         }
@@ -42,7 +47,7 @@ export function step(w) {
                     case STATE.POWDER: updatePowder(w, i, x, y, c, type); break;
                     case STATE.LIQUID:
                         if (type === TYPE.LAVA) updateLava(w, i, x, y, c);
-                        else if (type === TYPE.NANOBOT) updateNanobot(w, i, x, y, c);
+                        else if (type === TYPE.NANOBOT) { if (w.reacting) updateNanobot(w, i, x, y, c); }
                         else updateLiquid(w, i, x, y, c, type);
                         break;
                     case STATE.GAS: updateGas(w, i, x, y, c, type); break;
@@ -57,5 +62,7 @@ export function step(w) {
     }
     for (let c = 0; c < w.chunkCount; c++) {
         if (awake[c] || w.nextAwake[c]) w.redraw[c] = w.changed[c] = 1;
+        // Reactions were skipped, so nothing may fall asleep yet.
+        if (awake[c] && !w.reacting) w.nextAwake[c] = 1;
     }
 }

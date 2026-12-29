@@ -9,7 +9,7 @@
 ### 1.1 The "Glass" CSS Recipe
 The AI must strictly adhere to these visual parameters to avoid a "muddy" look:
 * **Surface:** `background: rgba(20, 20, 25, 0.85);` (Dark, so text stays readable over bright particles)
-* **Blur:** `backdrop-filter: blur(12px);` on computers with a mouse only. Phones skip it, because blurring a moving canvas is slow.
+* **Blur:** None. Blurring a moving canvas costs time in every frame and made the first strokes stutter. The dark surface looks almost the same.
 * **Border:** `border: 1px solid rgba(255, 255, 255, 0.15);` (To define edges)
 * **Shadow:** `box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);` (Deep depth)
 * **Rounding:** `border-radius: 20px;` (Pill/Soft shape)

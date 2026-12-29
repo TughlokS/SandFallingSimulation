@@ -1,32 +1,53 @@
 import { TYPE, STATE, STATE_OF, DENSITY, OPEN } from '../elements.js';
 import { updateHotRock } from './heat.js';
+import { fall, slideWay, speedBelow, FALLING } from './motion.js';
 
 const DISPLACE_RANGE = 8;
+const MAX_SLIDE = 4;     // most cells a landing particle slides in one step
+const WATER_DRAG = 0.5;  // chance of not sinking in a tick
 
 export function updatePowder(w, i, x, y, c, type) {
-    const { cells, width } = w;
-    if (type === TYPE.GRAVEL && w.life[i] > 0 && updateHotRock(w, i, x, y, c)) return;
-    if (type === TYPE.SAND && hardenWetSand(w, i, x, y, c)) return;
+    if (w.reacting) {
+        if (type === TYPE.GRAVEL && w.life[i] > 0 && updateHotRock(w, i, x, y, c)) return;
+        if (type === TYPE.SAND && hardenWetSand(w, i, x, y, c)) return;
+    }
+    const { cells, vy, width } = w;
+    // Most grains rest deep inside a pile.
+    const under = i + width;
+    if (vy[i] === 0 && y < w.height - 1 && x > 0 && x < width - 1 &&
+        cells[under] === type && cells[under - 1] === type && cells[under + 1] === type) return;
+    if (fall(w, i, x, y, c, type) === FALLING) return;
+
+    // Landed. Any speed that is left carries the particle down the slope.
+    i = w.landed;
+    y = (i / width) | 0;
+    let left = Math.max(w.ticks, Math.min(MAX_SLIDE, w.spare)), slid = false;
+    while (left-- > 0 && y < w.height - 1) {
+        if (OPEN[cells[i + width]]) {
+            w.move(i, x, y, i + width, x, y + 1);
+            i += width; y++;
+            continue;
+        }
+        const way = slideWay(w, i, x, type);
+        if (way === 0) break;
+        const wet = !OPEN[cells[i + width + way]];
+        if (wet && w.rand() < WATER_DRAG) { w.nextAwake[c] = 1; return; }
+        w.move(i, x, y, i + width + way, x + way, y + 1);
+        i += width + way; x += way; y++;
+        slid = true;
+        if (wet) break;
+    }
+    if (slid) {
+        vy[i] = (vy[i] * 3) >> 2;
+        return;
+    }
+    vy[i] = speedBelow(w, i);
     if (y === w.height - 1) return;
-
-    const below = i + width;
-    const under = cells[below];
-    if (OPEN[under]) {
-        w.move(i, x, y, below, x, y + 1);
-        return;
-    }
-
-    const density = DENSITY[type];
-    const canSlip = t => OPEN[t] === 1 || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < density);
-    const left = x > 0 && canSlip(cells[below - 1]);
-    const right = x < width - 1 && canSlip(cells[below + 1]);
-    if (left || right) {
-        const dx = left && right ? (w.rand() < 0.5 ? -1 : 1) : left ? -1 : 1;
-        w.move(i, x, y, below + dx, x + dx, y + 1);
-        return;
-    }
-
-    if (STATE_OF[under] === STATE.LIQUID && DENSITY[under] < density) sink(w, i, x, y, below);
+    const below = cells[i + width];
+    if (STATE_OF[below] !== STATE.LIQUID || DENSITY[below] >= DENSITY[type]) return;
+    w.nextAwake[c] = 1;
+    if (w.rand() < WATER_DRAG / w.ticks) return;
+    sink(w, i, x, y, i + width);
 }
 
 // Sink into a lighter liquid. The liquid goes to the nearest gap beside it, then

@@ -8,10 +8,11 @@ import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { stamp, line, fill, canFill, pick } from './input/tools.js';
 
-const STEP_MS = 1000 / 60;     // physics always runs 60 steps a second
+const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
 const MAX_FRAME_MS = 100;      // after a pause or a hidden tab, don't try to catch up
 const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
-const REPEAT_DELAY_MS = 100;   // hold this long before a still brush keeps pouring
+const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
+const COARSE_BELOW_MS = 3;
 export const MIN_SIZE = 1, MAX_SIZE = 50;
 
 export class Game extends EventTarget {
@@ -37,6 +38,8 @@ export class Game extends EventTarget {
 
         this.lastTime = performance.now();
         this.owed = 0;
+        this.stepCost = 0;     // average milliseconds per step
+        this.coarse = false;
         requestAnimationFrame(t => this.frame(t));
     }
 
@@ -46,24 +49,37 @@ export class Game extends EventTarget {
 
     frame(now) {
         let elapsed = Math.min(MAX_FRAME_MS, Math.max(0, now - this.lastTime));
-        // On a 60 Hz screen, frame times wobble a little. Without this, some frames
-        // would run no step and others two, which looks like stutter.
-        if (Math.abs(elapsed - STEP_MS) < 2) elapsed = STEP_MS;
+        // On 60 and 120 Hz screens, frame times wobble a little. Without this, some
+        // frames would run a tick less and others one more, which looks like stutter.
+        if (Math.abs(elapsed - TICK_MS) < 1) elapsed = TICK_MS;
+        else if (Math.abs(elapsed - TICK_MS * 2) < 2) elapsed = TICK_MS * 2;
         this.lastTime = now;
         if (!this.paused) {
             this.owed += elapsed;
             const start = performance.now();
-            while (this.owed >= STEP_MS) {
-                this.owed -= STEP_MS;
+            const ticks = this.coarse ? 2 : 1, stepMs = TICK_MS * ticks;
+            let last = start;
+            // The small allowance absorbs rounding, so 1/60 s is always two ticks.
+            while (this.owed >= stepMs - 0.01) {
+                this.owed -= stepMs;
                 this.pourWhileHeld();
-                step(this.world);
-                this.playback.save();
-                if (performance.now() - start > STEP_BUDGET_MS) this.owed %= STEP_MS;
+                this.advance(ticks);
+                const time = performance.now();
+                this.stepCost += (time - last - this.stepCost) * 0.1;
+                last = time;
+                if (time - start > STEP_BUDGET_MS) this.owed = Math.max(0, this.owed % stepMs);
             }
+            this.coarse = this.stepCost > (this.coarse ? COARSE_BELOW_MS : COARSE_ABOVE_MS);
         }
         this.renderer.draw();
         this.dispatchEvent(new Event('frame'));
         requestAnimationFrame(t => this.frame(t));
+    }
+
+    // Playback keeps one frame for every 1/60 s.
+    advance(ticks) {
+        step(this.world, ticks);
+        if (ticks === 2 || !this.world.reacting) this.playback.save();
     }
 
     // --- Size of the world ---
@@ -133,6 +149,7 @@ export class Game extends EventTarget {
 
     togglePause() {
         this.paused = !this.paused;
+        this.playback.save();
         this.owed = 0;
         this.changed();
     }
@@ -147,7 +164,8 @@ export class Game extends EventTarget {
     stepForward() {
         this.paused = true;
         if (!this.playback.stepForward()) {
-            step(this.world);
+            this.advance(1);
+            this.advance(1);
             this.playback.save();
         }
         this.changed();
@@ -185,7 +203,7 @@ export class Game extends EventTarget {
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
         const waiting = shift && from !== null && from.tool === this.tool;
-        this.stroke = { x, y, startX: x, startY: y, since: performance.now(), moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
+        this.stroke = { x, y, startX: x, startY: y, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
         if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
     }
@@ -223,7 +241,7 @@ export class Game extends EventTarget {
 
     pourWhileHeld() {
         const s = this.stroke;
-        if (!s || s.waiting || (!s.moved && performance.now() - s.since < REPEAT_DELAY_MS)) return;
+        if (!s || s.waiting) return;
         stamp(this.world, s.x, s.y, this.size, this.paintType);
     }
 

@@ -388,12 +388,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 }
 #hint.visible { opacity: 1; }
 
-/* Blur costs a lot while the canvas behind it is moving, so only computers with
-   a mouse get it. */
-@media (hover: hover) and (pointer: fine) {
-    .panel { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-}
-
 /* --- Short windows and phones held sideways --- */
 
 @media (max-height: 640px) {

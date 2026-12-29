@@ -9,7 +9,8 @@ export function box(w, x0, y0, width, height, type, life) {
         if (life !== undefined) w.life[i] = life;
     }
 }
-export const run = (w, n) => { for (let i = 0; i < n; i++) step(w); };
+// n is in sixtieths of a second. Set w.coarse to run the slow-device steps.
+export const run = (w, n) => { for (let i = 0; i < n; i++) if (w.coarse) step(w, 2); else { step(w); step(w); } };
 export const at = (w, x, y) => w.cells[y * w.width + x];
 export const heat = (w, x, y) => w.life[y * w.width + x];
 export const particles = w => w.cells.reduce((n, t) => n + (t ? 1 : 0), 0);

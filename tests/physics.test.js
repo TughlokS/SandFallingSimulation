@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, MATERIALS } from '../src/elements.js';
 import { make, box, run, at, heat, particles, awakeCount, meanRow } from './helpers.js';
+import { stamp } from '../src/input/tools.js';
 
 const { SAND, WATER, STONE, FIRE, WOOD, SMOKE, ACID, OIL, LAVA, ASH, GRAVEL, NANOBOT, WOOD_OILED } = TYPE;
 
@@ -201,4 +202,51 @@ test('water levels out across a very wide screen', () => {
     const depths = Array.from({ length: 860 }, (_, x) => { let d = 0; for (let y = 0; y < 100; y++) if (at(w, x, y) === WATER) d++; return d; });
     assert.ok(Math.max(...depths) - Math.min(...depths) <= 1, `depth ${Math.min(...depths)} to ${Math.max(...depths)}`);
     assert.equal(awakeCount(w), 0);
+});
+
+// --- Gravity and flow ---
+
+const meanDepth = (w, type) => {
+    let sum = 0, n = 0;
+    for (let i = 0; i < w.size; i++) if (w.cells[i] === type) { sum += (i / w.width) | 0; n++; }
+    return sum / n;
+};
+
+test('particles fall like real objects, with fine and coarse steps alike', () => {
+    for (const coarse of [false, true]) for (const type of [SAND, WATER]) {
+        const w = make(400, 300);
+        w.coarse = coarse;
+        for (let x = 0; x < 400; x += 4) box(w, x, 0, 1, 1, type);
+        for (const [steps, seconds] of [[15, 0.25], [15, 0.5], [15, 0.75]]) {
+            run(w, steps);
+            const ideal = 0.5 * 900 * seconds * seconds;
+            const depth = meanDepth(w, type);
+            assert.ok(Math.abs(depth - ideal) < ideal * 0.05 + 2, `coarse ${coarse}: ${depth} after ${seconds} s, expected ${ideal}`);
+        }
+    }
+});
+
+test('a poured stream stays together in the air and does not stack into a tower', () => {
+    for (const coarse of [false, true]) for (const type of [SAND, WATER]) {
+        const w = make(300, 170);
+        w.coarse = coarse;
+        for (let i = 0; i < 60; i++) { stamp(w, 150, 22, 12, type); run(w, 1); }
+        for (let y = 0; y < 80; y++) for (let x = 0; x < 300; x++) {
+            if (Math.abs(x - 150) > 8) assert.notEqual(at(w, x, y), type, `stray at ${x},${y}`);
+        }
+        run(w, 90);
+        for (let y = 0; y < 90; y++) for (let x = 0; x < 300; x++) assert.notEqual(at(w, x, y), type, `tower at ${x},${y}`);
+    }
+});
+
+test('water shoots off a ledge in an arc instead of dropping at its edge', () => {
+    const w = make(300, 170);
+    box(w, 120, 80, 60, 2, STONE);
+    let farthest = 0;
+    for (let i = 0; i < 90; i++) {
+        stamp(w, 150, 22, 12, WATER);
+        run(w, 1);
+        for (let y = 90; y < 120; y++) for (let x = 181; x < 300; x++) if (at(w, x, y) === WATER) farthest = Math.max(farthest, x - 180);
+    }
+    assert.ok(farthest > 15, `only ${farthest} cells past the edge`);
 });
