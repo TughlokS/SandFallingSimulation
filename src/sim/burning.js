@@ -166,7 +166,7 @@ function touchFire(w, n, nx, ny) {
     } else if (isWood(t) || t === TYPE.OIL) {
         if (w.rand() < 0.8) light(w, n, nx, ny);
     } else if (t === TYPE.NANOBOT) {
-        if (w.rand() < 0.35) arm(w, n, nx, ny);
+        if (w.rand() < 0.5) arm(w, n, nx, ny);
     } else if (t === TYPE.ACID) {
         if (w.rand() < 0.1) { boilAcid(w, n, nx, ny); return 25; }
     } else if (t === TYPE.WET_SAND || t === TYPE.SLUDGE) {
