@@ -3,11 +3,15 @@
 Python's built-in server only lets a few connections wait at a time, so a browser
 that loads many files at once can be refused and the game doesn't start. It also
 lets browsers keep old copies of files.
+
+To play on a phone on the same Wi-Fi: py serve.py --phone, then open the address
+it prints. Other devices only get the files the game needs.
 """
 
 import functools
 import os
 import socket
+import sys
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -28,6 +32,23 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+class PhoneHandler(Handler):
+    def send_head(self):
+        path = os.path.relpath(self.translate_path(self.path), self.directory)
+        top = path.split(os.sep)[0]
+        if path not in ('.', 'index.html', 'style.css') and not (top == 'src' and path.endswith('.js')):
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+
+def wifi_address():
+    # Choosing a route to an outside address shows which one this computer uses. Nothing is sent.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(('192.0.2.1', 80))
+        return s.getsockname()[0]
+
+
 if __name__ == '__main__':
     folder = os.path.dirname(os.path.abspath(__file__))
     handler = functools.partial(Handler, directory=folder)
@@ -37,5 +58,10 @@ if __name__ == '__main__':
         threading.Thread(target=ipv6.serve_forever, daemon=True).start()
     except OSError:
         pass  # this computer has no IPv6
-    print('Open http://localhost:8000')
+    if '--phone' in sys.argv:
+        address = wifi_address()
+        phone = Server((address, 8000), functools.partial(PhoneHandler, directory=folder))
+        threading.Thread(target=phone.serve_forever, daemon=True).start()
+        print(f'On your phone, open http://{address}:8000', flush=True)
+    print('Open http://localhost:8000', flush=True)
     Server(('127.0.0.1', 8000), handler).serve_forever()

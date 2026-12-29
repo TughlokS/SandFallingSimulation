@@ -12,6 +12,8 @@ py serve.py
 
 Then open http://localhost:8000. Any other static server works too, but Python's own `http.server` can refuse some files when a browser asks for many at once.
 
+To play on a phone on the same Wi-Fi, run `py serve.py --phone` and open the address it prints.
+
 Run the tests with `npm test` (Node 20 or newer, nothing to install).
 
 ## Where things are
