@@ -24,7 +24,7 @@ export const ELEMENTS = [
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', group: 'static', color: [139, 90, 43], density: 100, state: STATE.STATIC },
     { id: TYPE.FIRE, key: 'fire', label: 'Fire', group: 'special', color: [255, 69, 0], density: -1, state: STATE.FIRE, life: [80, 120], glow: true },
     { id: TYPE.SMOKE, key: 'smoke', label: 'Smoke', group: 'gas', color: [136, 136, 136], density: -2, state: STATE.GAS, life: [80, 120] },
-    { id: TYPE.STEAM, key: 'steam', label: 'Steam', group: 'gas', color: [230, 230, 250], density: -1, state: STATE.GAS, life: [100, 100] },
+    { id: TYPE.STEAM, key: 'steam', label: 'Steam', group: 'gas', color: [230, 230, 250], density: -1, state: STATE.GAS, life: [120, 300] },
     { id: TYPE.ACID, key: 'acid', label: 'Acid', group: 'liquid', color: [50, 205, 50], density: 6, state: STATE.LIQUID, maxFall: 96, glow: true },
     { id: TYPE.OIL, key: 'oil', label: 'Oil', group: 'liquid', color: [51, 51, 51], density: 2, state: STATE.LIQUID, maxFall: 80 },
     { id: TYPE.WOOD_OILED, key: 'wood-oiled', label: 'Oiled Wood', group: 'static', color: [74, 59, 42], density: 100, state: STATE.STATIC },

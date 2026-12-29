@@ -266,3 +266,17 @@ test('a flame lives about a second and stays short, with fine and coarse steps a
         assert.equal(w.count(FIRE), 0, 'still burning after 1.5 s');
     }
 });
+
+test('steam fades away in open air, but drips from a cool roof', () => {
+    for (const roof of [false, true]) for (const coarse of [false, true]) {
+        const w = make(200, 160);
+        w.coarse = coarse;
+        if (roof) { box(w, 60, 60, 80, 5, STONE); box(w, 60, 65, 1, 95, STONE); box(w, 139, 65, 1, 95, STONE); }
+        for (let i = 0; i < 60; i++) { stamp(w, 100, 140, 8, TYPE.STEAM); run(w, 1); }
+        let water = 0;
+        for (let i = 0; i < 360; i++) { run(w, 1); water = Math.max(water, w.count(WATER)); }
+        assert.equal(w.count(TYPE.STEAM), 0, 'steam left');
+        if (roof) assert.ok(water > 20, `only ${water} droplets under a roof`);
+        else assert.equal(water, 0, 'rain in open air');
+    }
+});

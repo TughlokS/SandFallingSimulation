@@ -39,6 +39,10 @@ const HOT_STONE = hotRock(COLOR[TYPE.STONE]);
 const HOT_GRAVEL = hotRock(COLOR[TYPE.GRAVEL]);
 const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
 
+// Steam thins out into the background as it ages.
+const STEAM_FADE = 200; // life at which it starts to fade
+const STEAM = heatTable((t, d) => COLOR[TYPE.STEAM].map((v, k) => COLOR[TYPE.EMPTY][k] + (v - d - COLOR[TYPE.EMPTY][k]) * (0.08 + 0.72 * t)));
+
 let seed = 1;
 const flicker = () => { // 0 to 31, new for every cell and frame
     seed = Math.imul(seed, 1664525) + 1013904223 | 0;
@@ -46,6 +50,7 @@ const flicker = () => { // 0 to 31, new for every cell and frame
 };
 
 function hotColor(type, life, shade) {
+    if (type === TYPE.STEAM) return STEAM[(life >= STEAM_FADE ? LEVELS - 1 : (life * (LEVELS - 1) / STEAM_FADE) | 0) * SHADES + shade];
     const f = flicker();
     if (type === TYPE.STONE || type === TYPE.GRAVEL) {
         const level = life >= GLOW_HEAT ? LEVELS - 1 : (life * (LEVELS - 1) / GLOW_HEAT) | 0;
@@ -74,7 +79,7 @@ function hotColor(type, life, shade) {
 const ALWAYS_HOT = new Uint8Array(32);
 for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_HOT[t] = 1;
 const HOT_WHEN_ALIVE = new Uint8Array(32);
-for (const t of [TYPE.STONE, TYPE.GRAVEL, TYPE.OIL, TYPE.WOOD_OILED]) HOT_WHEN_ALIVE[t] = 1;
+for (const t of [TYPE.STONE, TYPE.GRAVEL, TYPE.OIL, TYPE.WOOD_OILED, TYPE.STEAM]) HOT_WHEN_ALIVE[t] = 1;
 
 export class Renderer {
     constructor(canvas, world) {

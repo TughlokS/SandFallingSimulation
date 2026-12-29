@@ -1,24 +1,43 @@
-import { TYPE, STATE, STATE_OF, DENSITY } from '../elements.js';
+import { TYPE, STATE, STATE_OF, DENSITY, LIFE_MIN, LIFE_RANGE } from '../elements.js';
 
+const LIFE_MAX = LIFE_MIN[TYPE.STEAM] + LIFE_RANGE[TYPE.STEAM];
+const CONDENSE = 0.01;    // chance per step to become a droplet on a cool surface
+const COOL_SURFACE = 30;  // hotter surfaces than this keep steam from condensing
+
+// Steam slowly fades into the air. It only turns back into water on a cool, solid
+// surface such as a stone roof, where droplets form and drip down.
 export function updateGas(w, i, x, y, c, type) {
-    const { cells, life, width } = w;
+    const { life, width } = w;
     w.nextAwake[c] = 1;
-    if (w.reacting && --life[i] <= 0) {
-        w.set(i, x, y, type === TYPE.STEAM && w.rand() < 0.1 ? TYPE.WATER : TYPE.EMPTY);
-        return;
+    let rise = 0.7, wander = 0.3;
+    if (type === TYPE.STEAM) {
+        if (y === 0) return w.set(i, x, y, TYPE.EMPTY); // drifts out of view
+        if (w.reacting && w.rand() < CONDENSE && touchesCoolSurface(w, i, x)) return w.set(i, x, y, TYPE.WATER);
+        // Fresh steam shoots up, then slows down and spreads out as it cools.
+        const fresh = Math.min(1, life[i] / LIFE_MAX);
+        rise = 0.12 + 0.5 * fresh;
+        wander = 0.5 - 0.2 * fresh;
     }
+    if (w.reacting && --life[i] <= 0) return w.set(i, x, y, TYPE.EMPTY);
     for (let t = 0; t < w.ticks; t++) {
-        const to = drift(w, i, x, y, type);
+        const to = drift(w, i, x, y, type, rise, wander);
         x = to % width;
         y = (to / width) | 0;
         i = to;
     }
 }
 
+// Above or beside this cell. Steam rarely stays on top of anything.
+function touchesCoolSurface(w, i, x) {
+    const { cells, life, width } = w;
+    const cool = n => STATE_OF[cells[n]] === STATE.STATIC && life[n] < COOL_SURFACE;
+    return cool(i - width) || (x > 0 && cool(i - 1)) || (x < width - 1 && cool(i + 1));
+}
+
 // Rise or wander by one cell. Returns the new position.
-function drift(w, i, x, y, type) {
+function drift(w, i, x, y, type, rise, wander) {
     const { cells, width } = w;
-    if (y > 0 && w.rand() < 0.7) {
+    if (y > 0 && w.rand() < rise) {
         const t = cells[i - width], s = STATE_OF[t];
         if (s === STATE.AIR || s === STATE.FIRE || s === STATE.LIQUID ||
             (s === STATE.GAS && DENSITY[t] > DENSITY[type])) {
@@ -27,7 +46,7 @@ function drift(w, i, x, y, type) {
         }
     }
     const dx = w.rand() < 0.5 ? 1 : -1, nx = x + dx;
-    if (nx >= 0 && nx < width && w.rand() < 0.3) {
+    if (nx >= 0 && nx < width && w.rand() < wander) {
         const t = cells[i + dx];
         if (t === TYPE.EMPTY || t === TYPE.FIRE) {
             w.move(i, x, y, i + dx, nx, y);
