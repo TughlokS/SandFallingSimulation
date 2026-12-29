@@ -1,0 +1,124 @@
+// Draws the world, one pixel per cell. The browser scales the canvas up. Only
+// chunks that changed are drawn again.
+
+import { TYPE, ELEMENTS, SHADES, LAVA_MAX_HEAT } from '../elements.js';
+import { CHUNK } from '../sim/world.js';
+
+const LIFT = 6;      // brightness added before the shade is taken away
+const GRAIN = 0.7;   // default strength of the shade
+const GLOW_HEAT = 200;
+
+const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
+const pack = (r, g, b) => (255 << 24 | clamp(b) << 16 | clamp(g) << 8 | clamp(r));
+
+const COLOR = ELEMENTS.reduce((all, e) => { all[e.id] = e.color; return all; }, []);
+
+// Colors for everything that isn't hot: PALETTE[type * SHADES + shade].
+const PALETTE = new Int32Array(32 * SHADES);
+for (const e of ELEMENTS) {
+    for (let s = 0; s < SHADES; s++) {
+        const d = e.id === TYPE.EMPTY ? 0 : LIFT - s * (e.grain ?? GRAIN);
+        PALETTE[e.id * SHADES + s] = pack(e.color[0] + d, e.color[1] + d, e.color[2] + d);
+    }
+}
+// Large hot areas are common, so lava and hot rock also read from tables, with
+// 64 steps from cold to glowing.
+const LEVELS = 64;
+function heatTable(colorAt) {
+    const table = new Int32Array(LEVELS * SHADES);
+    for (let level = 0; level < LEVELS; level++) {
+        for (let s = 0; s < SHADES; s++) table[level * SHADES + s] = pack(...colorAt(level / (LEVELS - 1), s * GRAIN));
+    }
+    return table;
+}
+const hotRock = ([r, g, b]) => heatTable((t, d) => {
+    const lift = LIFT + 20 * t - d;
+    return [r + (255 - r) * t + lift, g + (60 - g) * t + lift * 0.6, b + (20 - b) * t + lift * 0.4];
+});
+const HOT_STONE = hotRock(COLOR[TYPE.STONE]);
+const HOT_GRAVEL = hotRock(COLOR[TYPE.GRAVEL]);
+const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
+
+let seed = 1;
+const flicker = () => { // 0 to 31, new for every cell and frame
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    return seed >>> 27;
+};
+
+function hotColor(type, life, shade) {
+    const f = flicker();
+    if (type === TYPE.STONE || type === TYPE.GRAVEL) {
+        const level = life >= GLOW_HEAT ? LEVELS - 1 : (life * (LEVELS - 1) / GLOW_HEAT) | 0;
+        const s = level > LEVELS / 2 ? (f * SHADES) >> 5 : shade; // very hot rock shimmers
+        return (type === TYPE.STONE ? HOT_STONE : HOT_GRAVEL)[level * SHADES + s];
+    }
+    if (type === TYPE.LAVA) {
+        const level = life >= LAVA_MAX_HEAT ? LEVELS - 1 : (life * (LEVELS - 1) / LAVA_MAX_HEAT) | 0;
+        const s = shade - (f >> 1);
+        return LAVA[level * SHADES + (s > 0 ? s : 0)];
+    }
+    if (type === TYPE.FIRE) {
+        if (life > 80) return pack(255, 235 + f, 90 + f);
+        if (life > 40) return pack(255, 95 + f, f >> 1);
+        return pack(145 + f, 10 + f, 10);
+    }
+    const [r, g, b] = COLOR[type];
+    if (type === TYPE.OIL || type === TYPE.WOOD_OILED) {
+        const t = Math.min(1, life / (type === TYPE.OIL ? 90 : 300));
+        return pack(r + 165 * t + f * 2, g + 55 * t + f, b - 15 * t);
+    }
+    const d = f - 12; // acid and nano bots shimmer while they move
+    return pack(r + d, g + d, b + d);
+}
+
+const ALWAYS_HOT = new Uint8Array(32);
+for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_HOT[t] = 1;
+const HOT_WHEN_ALIVE = new Uint8Array(32);
+for (const t of [TYPE.STONE, TYPE.GRAVEL, TYPE.OIL, TYPE.WOOD_OILED]) HOT_WHEN_ALIVE[t] = 1;
+
+export class Renderer {
+    constructor(canvas, world) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d', { alpha: false });
+        this.world = world;
+        this.resize();
+    }
+
+    resize() {
+        const { width, height } = this.world;
+        this.canvas.width = width;
+        this.canvas.height = height;
+        this.image = this.ctx.createImageData(width, height);
+        this.pixels = new Int32Array(this.image.data.buffer);
+        this.world.redraw.fill(1);
+    }
+
+    draw() {
+        const w = this.world, { redraw, chunksX, chunksY } = w;
+        for (let cy = 0; cy < chunksY; cy++) {
+            for (let cx = 0; cx < chunksX; cx++) {
+                if (!redraw[cy * chunksX + cx]) continue;
+                // Join neighbors into one strip, so there are fewer canvas calls.
+                const first = cx;
+                while (cx < chunksX && redraw[cy * chunksX + cx]) redraw[cy * chunksX + cx++] = 0;
+                const x0 = first * CHUNK, y0 = cy * CHUNK;
+                const x1 = Math.min(w.width, cx * CHUNK), y1 = Math.min(w.height, y0 + CHUNK);
+                this.paint(x0, y0, x1, y1);
+                this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0);
+            }
+        }
+    }
+
+    paint(x0, y0, x1, y1) {
+        const { cells, life, shade, width } = this.world, pixels = this.pixels;
+        const background = PALETTE[0];
+        for (let y = y0; y < y1; y++) {
+            for (let i = y * width + x0, end = y * width + x1; i < end; i++) {
+                const type = cells[i];
+                pixels[i] = type === TYPE.EMPTY ? background
+                    : ALWAYS_HOT[type] || (HOT_WHEN_ALIVE[type] && life[i] > 0) ? hotColor(type, life[i], shade[i])
+                    : PALETTE[type * SHADES + shade[i]];
+            }
+        }
+    }
+}

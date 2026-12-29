@@ -45,7 +45,7 @@ Implement a unified `update()` function that iterates through the grid (bottom-u
 
 **Interaction:**
 * **Hover:** Reveal sliders for Brush Size/Eraser Size.
-* **Icons:** FontAwesome.
+* **Icons:** SVG, stored in `index.html`.
 
 
 

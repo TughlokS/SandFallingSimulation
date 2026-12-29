@@ -3,13 +3,13 @@
 ## 1. Design Philosophy & Aesthetic
 **Style:** Modern Glassmorphism (Frosted Glass).
 **Core Principles:** Minimalism, Translucency, Soft Shadows, Floating Geometry.
-**Iconography:** FontAwesome 6 (Free Solid).
+**Iconography:** SVG icons stored in `index.html`, so the game works offline.
 **Typography:** System Sans-Serif (Inter, Roboto, or San Francisco). Clean, white text.
 
 ### 1.1 The "Glass" CSS Recipe
 The AI must strictly adhere to these visual parameters to avoid a "muddy" look:
-* **Surface:** `background: rgba(255, 255, 255, 0.05);` (Very subtle)
-* **Blur:** `backdrop-filter: blur(12px);` (Heavy frost effect)
+* **Surface:** `background: rgba(20, 20, 25, 0.85);` (Dark, so text stays readable over bright particles)
+* **Blur:** `backdrop-filter: blur(12px);` on computers with a mouse only. Phones skip it, because blurring a moving canvas is slow.
 * **Border:** `border: 1px solid rgba(255, 255, 255, 0.15);` (To define edges)
 * **Shadow:** `box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);` (Deep depth)
 * **Rounding:** `border-radius: 20px;` (Pill/Soft shape)
@@ -75,7 +75,12 @@ The app consists of three Z-Index layers:
 * **Header:** Small label or icon indicating "Elements".
 * **Scroll Area:** If elements exceed height, use a hidden scrollbar (`scrollbar-width: none`) but allow scrolling.
 * **Items:** Circular color swatches representing the element (Sand=Yellow, Water=Blue).
-* **Tooltip:** Hovering a swatch shows the Element Name (e.g., "Gunpowder") in a small glass tooltip.
+* **Label:** The element name is always visible under its swatch.
+
+### 4.1 Phones
+* **Upright (up to 700px wide):** the elements and tools dock in two rows below the canvas, so the floor is never covered. Undo, redo and playback sit at the top.
+* **Sideways, and windows up to 640px high:** the side panels stay, with smaller buttons, and playback moves to the bottom center.
+* **Sizes:** tap the active tool again to open its slider. Touch targets are at least 44px when upright.
 
 ---
 

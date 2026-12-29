@@ -1,0 +1,190 @@
+// The grid and everything needed to keep track of what changed in it.
+//
+// The grid is split into 32x32 chunks. Any change wakes the chunk it is in, and
+// the neighbor chunk when it is on the edge. A step only visits awake chunks, so
+// a pile that has come to rest costs nothing.
+
+import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES } from '../elements.js';
+
+export const CHUNK_BITS = 5;
+export const CHUNK = 1 << CHUNK_BITS;
+const EDGE = CHUNK - 1;
+
+export class World {
+    constructor(width, height, seed = 123456789) {
+        this.rng = seed | 0 || 1;
+        this.steps = 0;
+        this.liquidFlowed = false; // since the last check of pool edges
+        this.allocate(width, height);
+    }
+
+    allocate(width, height) {
+        this.width = width;
+        this.height = height;
+        this.size = width * height;
+        this.cells = new Uint8Array(this.size);
+        this.life = new Int16Array(this.size);
+        this.shade = new Uint8Array(this.size);
+        this.moved = new Uint8Array(this.size);
+
+        this.chunksX = Math.ceil(width / CHUNK);
+        this.chunksY = Math.ceil(height / CHUNK);
+        this.chunkCount = this.chunksX * this.chunksY;
+        this.awake = new Uint8Array(this.chunkCount);     // visited in this step
+        this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
+        this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
+        this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
+
+        // Shared by the searches through connected wood, so they allocate nothing.
+        this.visited = new Uint32Array(this.size);
+        this.visitMark = 0;
+        this.queue = new Int32Array(this.size);
+        this.queueDepth = new Uint8Array(this.size);
+    }
+
+    // Fast xorshift random number, 0 <= n < 1.
+    rand() {
+        let t = this.rng;
+        t ^= t << 13;
+        t ^= t >>> 17;
+        t ^= t << 5;
+        this.rng = t;
+        return (t >>> 0) / 4294967296;
+    }
+
+    wake(x, y) {
+        const next = this.nextAwake, cx = this.chunksX;
+        const c = (y >> CHUNK_BITS) * cx + (x >> CHUNK_BITS);
+        next[c] = 1;
+        const ex = x & EDGE, ey = y & EDGE;
+        if (ex !== 0 && ex !== EDGE && ey !== 0 && ey !== EDGE) return;
+        const dx = ex === 0 ? (x > 0 ? -1 : 0) : ex === EDGE && x < this.width - 1 ? 1 : 0;
+        const dy = ey === 0 ? (y > 0 ? -cx : 0) : ey === EDGE && y < this.height - 1 ? cx : 0;
+        next[c + dx] = 1;
+        next[c + dy] = 1;
+        next[c + dx + dy] = 1;
+    }
+
+    wakeAll() {
+        this.nextAwake.fill(1);
+        this.markEdits();
+    }
+
+    // Edits made between steps have to reach the screen and the playback history.
+    markEdits() {
+        for (let c = 0; c < this.chunkCount; c++) {
+            if (this.nextAwake[c]) this.redraw[c] = this.changed[c] = 1;
+        }
+    }
+
+    // Swap two cells. Nothing is ever overwritten by a move.
+    move(i, x, y, j, nx, ny) {
+        const { cells, life, shade, moved } = this;
+        const type = cells[i], heat = life[i], tone = shade[i];
+        cells[i] = cells[j]; life[i] = life[j]; shade[i] = shade[j];
+        cells[j] = type; life[j] = heat; shade[j] = tone;
+        moved[i] = 1; moved[j] = 1;
+        this.wake(x, y);
+        this.wake(nx, ny);
+    }
+
+    // Turn a cell into another element, with that element's starting life.
+    set(i, x, y, type) {
+        if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
+        this.cells[i] = type;
+        this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
+        this.moved[i] = 1;
+        this.wake(x, y);
+    }
+
+    // Used by the drawing tools: a fresh particle, whatever was there before.
+    paint(i, x, y, type) {
+        this.set(i, x, y, type);
+        this.shade[i] = this.rand() * SHADES;
+        // Oil that had given up looking for dry wood should look again.
+        if (type === TYPE.WOOD) {
+            const { cells, life, width } = this;
+            for (const n of [y > 0 ? i - width : i, y < this.height - 1 ? i + width : i, x > 0 ? i - 1 : i, x < width - 1 ? i + 1 : i]) {
+                if (cells[n] === TYPE.OIL && life[n] < 0) life[n] = 0;
+            }
+        }
+    }
+
+    clear() {
+        this.cells.fill(TYPE.EMPTY);
+        this.life.fill(0);
+        this.wakeAll();
+    }
+
+    count(type) {
+        let n = 0;
+        for (let i = 0; i < this.size; i++) if (this.cells[i] === type) n++;
+        return n;
+    }
+
+    // --- Snapshots ---
+
+    // A particle as one 32-bit number: type, shade and life. Empty is always 0.
+    packCell(i) {
+        const type = this.cells[i];
+        return type === TYPE.EMPTY ? 0 : type | (this.shade[i] << 8) | (this.life[i] << 16);
+    }
+
+    unpackCell(i, value) {
+        this.cells[i] = value & 255;
+        this.shade[i] = (value >>> 8) & 255;
+        this.life[i] = value >> 16;
+    }
+
+    // Only particles are stored, as runs: [start, length, start, length, ...].
+    snapshot() {
+        const runs = [], { cells, size } = this;
+        let total = 0;
+        for (let i = 0; i < size; i++) {
+            if (cells[i] === TYPE.EMPTY) continue;
+            const start = i;
+            while (i < size && cells[i] !== TYPE.EMPTY) i++;
+            runs.push(start, i - start);
+            total += i - start;
+        }
+        const data = new Int32Array(total);
+        let k = 0;
+        for (let r = 0; r < runs.length; r += 2) {
+            for (let i = runs[r], end = i + runs[r + 1]; i < end; i++) data[k++] = this.packCell(i);
+        }
+        return { width: this.width, height: this.height, runs: Int32Array.from(runs), data };
+    }
+
+    // A snapshot of another size is lined up with the floor and the left edge.
+    restore(snap) {
+        this.cells.fill(TYPE.EMPTY);
+        this.life.fill(0);
+        const { runs, data } = snap;
+        const drop = this.height - snap.height;
+        let k = 0;
+        for (let r = 0; r < runs.length; r += 2) {
+            for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {
+                const x = i % snap.width, y = ((i / snap.width) | 0) + drop;
+                if (x < this.width && y >= 0) this.unpackCell(y * this.width + x, data[k]);
+            }
+        }
+        this.wakeAll();
+    }
+
+    // Would shrinking to this size cut off any particles?
+    losesParticles(width, height) {
+        const top = this.height - height;
+        for (let y = 0; y < this.height; y++) {
+            for (let x = y < top ? 0 : width; x < this.width; x++) {
+                if (this.cells[y * this.width + x] !== TYPE.EMPTY) return true;
+            }
+        }
+        return false;
+    }
+
+    resize(width, height) {
+        const snap = this.snapshot();
+        this.allocate(width, height);
+        this.restore(snap);
+    }
+}

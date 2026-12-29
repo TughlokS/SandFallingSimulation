@@ -1,0 +1,61 @@
+// Nano bots eat the most exposed particle they touch and move into its place.
+// With nothing to eat they wander, then explode.
+
+import { TYPE, OPEN } from '../elements.js';
+
+const DX = [0, 0, -1, 1, -1, 1, -1, 1];
+const DY = [-1, 1, 0, 0, -1, -1, 1, 1];
+const edible = t => !OPEN[t] && t !== TYPE.NANOBOT;
+
+export function updateNanobot(w, i, x, y, c) {
+    const { cells, life, width, height } = w;
+    w.nextAwake[c] = 1;
+
+    let best = -1, bx = 0, by = 0, fewest = 99, ties = 0;
+    for (let k = 0; k < 8; k++) {
+        const nx = x + DX[k], ny = y + DY[k];
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height || !edible(cells[ny * width + nx])) continue;
+        let around = 0;
+        for (let m = 0; m < 8; m++) {
+            const mx = nx + DX[m], my = ny + DY[m];
+            if (mx >= 0 && mx < width && my >= 0 && my < height && edible(cells[my * width + mx])) around++;
+        }
+        if (around > fewest) continue;
+        ties = around < fewest ? 1 : ties + 1;
+        fewest = around;
+        if (w.rand() * ties < 1) { best = ny * width + nx; bx = nx; by = ny; }
+    }
+    if (best >= 0) {
+        w.set(best, bx, by, TYPE.NANOBOT);
+        w.set(i, x, y, TYPE.EMPTY);
+        return;
+    }
+
+    if (--life[i] <= 0) {
+        explode(w, x, y, w.rand() < 0.1 ? 10 : 3);
+        w.set(i, x, y, TYPE.EMPTY);
+        return;
+    }
+
+    let dx = Math.floor(w.rand() * 3) - 1, dy = Math.floor(w.rand() * 3) - 1;
+    if (dx === 0 && dy === 0) return;
+    const at = () => {
+        const nx = x + dx, ny = y + dy;
+        return nx < 0 || nx >= width || ny < 0 || ny >= height ? -1 : cells[ny * width + nx];
+    };
+    if (at() === TYPE.NANOBOT) { dx = -dx; dy = -dy; }
+    if (at() === TYPE.EMPTY) w.move(i, x, y, i + dy * width + dx, x + dx, y + dy);
+}
+
+function explode(w, cx, cy, radius) {
+    for (let dy = -radius; dy <= radius; dy++) {
+        for (let dx = -radius; dx <= radius; dx++) {
+            const x = cx + dx, y = cy + dy;
+            if (dx * dx + dy * dy > radius * radius || x < 0 || x >= w.width || y < 0 || y >= w.height) continue;
+            const i = y * w.width + x;
+            if (w.cells[i] === TYPE.STONE) continue;
+            const r = w.rand();
+            w.set(i, x, y, r > 0.3 ? TYPE.FIRE : r > 0.1 ? TYPE.SMOKE : TYPE.EMPTY);
+        }
+    }
+}
