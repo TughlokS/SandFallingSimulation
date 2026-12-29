@@ -250,3 +250,19 @@ test('water shoots off a ledge in an arc instead of dropping at its edge', () =>
     }
     assert.ok(farthest > 15, `only ${farthest} cells past the edge`);
 });
+
+test('a flame lives about a second and stays short, with fine and coarse steps alike', () => {
+    for (const coarse of [false, true]) {
+        const w = make(200, 300);
+        w.coarse = coarse;
+        let tallest = 0;
+        for (let i = 0; i < 180; i++) {
+            stamp(w, 100, 280, 5, FIRE);
+            run(w, 1);
+            for (let k = 0; k < w.size; k++) if (w.cells[k] === FIRE) { tallest = Math.max(tallest, 280 - ((k / 200) | 0)); break; }
+        }
+        assert.ok(tallest > 40 && tallest < 90, `coarse ${coarse}: ${tallest} cells tall`);
+        run(w, 90);
+        assert.equal(w.count(FIRE), 0, 'still burning after 1.5 s');
+    }
+});

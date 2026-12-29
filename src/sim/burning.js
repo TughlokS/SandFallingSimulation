@@ -78,23 +78,26 @@ export function updateFire(w, i, x, y, c) {
         if (y < w.height - 1) touchFire(w, i + width, x, y + 1);
         if (x > 0) touchFire(w, i - 1, x - 1, y);
         if (x < width - 1) touchFire(w, i + 1, x + 1, y);
+
+        // Flames age whether or not they move, and last about a second. They burn
+        // down quickly at first, then a little slower.
+        life[i] -= life[i] > 60 ? 1 + Math.floor(w.rand() * 3) : w.rand() < 0.35 ? 2 : 1;
+        if (life[i] <= 0) {
+            w.set(i, x, y, w.rand() < 0.05 ? TYPE.SMOKE : TYPE.EMPTY);
+            return;
+        }
     }
 
-    if (y > 0 && cells[i - width] === TYPE.EMPTY && w.rand() < 0.5) {
-        w.move(i, x, y, i - width, x, y - 1);
-        return;
+    for (let t = 0; t < w.ticks; t++) {
+        const dx = w.rand() < 0.5 ? 1 : -1, nx = x + dx;
+        if (y > 0 && cells[i - width] === TYPE.EMPTY && w.rand() < 0.5) {
+            w.move(i, x, y, i - width, x, y - 1);
+            i -= width; y--;
+        } else if (nx >= 0 && nx < width && cells[i + dx] === TYPE.EMPTY && w.rand() < 0.2) {
+            w.move(i, x, y, i + dx, nx, y);
+            i += dx; x = nx;
+        }
     }
-    const dx = w.rand() < 0.5 ? 1 : -1, nx = x + dx;
-    if (nx >= 0 && nx < width && cells[i + dx] === TYPE.EMPTY && w.rand() < 0.2) {
-        w.move(i, x, y, i + dx, nx, y);
-        return;
-    }
-
-    if (!w.reacting) return;
-    // Burns down quickly at first, then lingers.
-    if (life[i] > 60) life[i] -= 1 + Math.floor(w.rand() * 3);
-    else if (w.rand() < 0.7) life[i]--;
-    if (life[i] <= 0) w.set(i, x, y, w.rand() < 0.05 ? TYPE.SMOKE : TYPE.EMPTY);
 }
 
 function touchFire(w, n, nx, ny) {
