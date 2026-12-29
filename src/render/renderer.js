@@ -3,6 +3,7 @@
 
 import { TYPE, ELEMENTS, SHADES, LAVA_MAX_HEAT } from '../elements.js';
 import { CHUNK } from '../sim/world.js';
+import { drawStreaks } from './streaks.js';
 
 const LIFT = 6;      // brightness added before the shade is taken away
 const GRAIN = 0.7;   // default strength of the shade
@@ -96,20 +97,34 @@ export class Renderer {
         this.image = this.ctx.createImageData(width, height);
         this.pixels = new Int32Array(this.image.data.buffer);
         this.world.redraw.fill(1);
+        this.streaked = new Uint8Array(this.world.chunkCount); // chunks with streaks on top
+        this.dirty = new Uint8Array(this.world.chunkCount);    // chunks to send to the canvas
     }
 
     draw() {
-        const w = this.world, { redraw, chunksX, chunksY } = w;
+        const w = this.world, { redraw, chunkCount } = w, { dirty, streaked } = this;
+        // Chunks that had streaks on them are drawn again, to wipe the old ones off.
+        for (let c = 0; c < chunkCount; c++) {
+            dirty[c] = redraw[c] | streaked[c];
+            redraw[c] = streaked[c] = 0;
+        }
+        this.eachStrip((x0, y0, x1, y1) => this.paint(x0, y0, x1, y1));
+        if (w.flying.n > 0) {
+            drawStreaks(w, this.pixels, streaked);
+            for (let c = 0; c < chunkCount; c++) dirty[c] |= streaked[c];
+        }
+        this.eachStrip((x0, y0, x1, y1) => this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0));
+    }
+
+    // Join neighboring dirty chunks into strips, so there are fewer canvas calls.
+    eachStrip(work) {
+        const { width, height, chunksX, chunksY } = this.world, { dirty } = this;
         for (let cy = 0; cy < chunksY; cy++) {
             for (let cx = 0; cx < chunksX; cx++) {
-                if (!redraw[cy * chunksX + cx]) continue;
-                // Join neighbors into one strip, so there are fewer canvas calls.
+                if (!dirty[cy * chunksX + cx]) continue;
                 const first = cx;
-                while (cx < chunksX && redraw[cy * chunksX + cx]) redraw[cy * chunksX + cx++] = 0;
-                const x0 = first * CHUNK, y0 = cy * CHUNK;
-                const x1 = Math.min(w.width, cx * CHUNK), y1 = Math.min(w.height, y0 + CHUNK);
-                this.paint(x0, y0, x1, y1);
-                this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0);
+                while (cx < chunksX && dirty[cy * chunksX + cx]) cx++;
+                work(first * CHUNK, cy * CHUNK, Math.min(width, cx * CHUNK), Math.min(height, (cy + 1) * CHUNK));
             }
         }
     }

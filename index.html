@@ -15,6 +15,7 @@
         <symbol id="icon-eraser" viewBox="0 0 24 24"><path d="M8.500 20 3.700 15.200a2 2 0 0 1 0-2.800l8.700-8.700a2 2 0 0 1 2.800 0l5.100 5.100a2 2 0 0 1 0 2.800L12 20H8.500z"/><path d="m8 8 8 8M12 20h9"/></symbol>
         <symbol id="icon-fill" viewBox="0 0 24 24"><path d="m10.500 4.500 8 8-6.800 6.800a2 2 0 0 1-2.800 0l-5.200-5.200a2 2 0 0 1 0-2.800l6.800-6.800zM8 2l2.500 2.500M3.500 12.500h15"/><path d="M21 16.500s-1.600 1.900-1.600 3a1.600 1.600 0 0 0 3.200 0c0-1.100-1.600-3-1.600-3z"/></symbol>
         <symbol id="icon-picker" viewBox="0 0 24 24"><path d="m13 7 4 4M11.500 8.500 4.600 15.400a2 2 0 0 0-.6 1.400V20h3.200a2 2 0 0 0 1.400-.6l6.900-6.900"/><path d="m12.500 6.500 2.700-2.700a2.800 2.800 0 0 1 4 0l1 1a2.800 2.800 0 0 1 0 4l-2.700 2.700"/></symbol>
+        <symbol id="icon-jet" viewBox="0 0 24 24"><path d="M3 9.500h6l3 1.500v2l-3 1.500H3z"/><path d="M15 12h6M14.500 8.500l4.500-3M14.500 15.500l4.500 3"/></symbol>
         <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="17" height="17" rx="2"/><path d="M3.500 9.200h17M3.500 14.800h17M9.200 3.500v17M14.800 3.500v17"/></symbol>
         <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M4 6.500h16M9 6.500V4h6v2.500M6 6.500 7 20h10l1-13.500M10 10.500v6M14 10.500v6"/></symbol>
         <symbol id="icon-undo" viewBox="0 0 24 24"><path d="M8 4 3.500 8.500 8 13"/><path d="M3.500 8.500H14a6 6 0 0 1 0 12H9"/></symbol>
@@ -47,6 +48,9 @@
         </div>
         <div class="tool" data-tool="picker">
             <button type="button" aria-label="Pick an element from the canvas" title="Picker (I)"><svg><use href="#icon-picker"/></svg><kbd>I</kbd></button>
+        </div>
+        <div class="tool" data-tool="jet">
+            <button type="button" aria-label="Shoot" title="Shoot (Alt)"><svg><use href="#icon-jet"/></svg><kbd>Alt</kbd></button>
         </div>
         <div class="divider"></div>
         <div class="tool" data-tool="grid">
@@ -85,6 +89,12 @@
 
     <div id="cursor" aria-hidden="true"><svg><use href="#icon-fill"/></svg></div>
     <div id="cursor-label" aria-hidden="true"><svg><use href="#icon-brush"/></svg><span class="dot"></span><span class="size"></span></div>
+    <div id="aim-band" aria-hidden="true" hidden></div>
+    <div id="aim-nozzle" aria-hidden="true" hidden></div>
+    <div id="aim-info" aria-hidden="true" hidden>
+        <span id="aim-force"></span>
+        <span class="lines"><span id="aim-name"></span><span id="aim-detail"></span><span id="aim-effect"></span></span>
+    </div>
     <div id="hint" role="status"></div>
 
     <script type="module" src="src/main.js"></script>

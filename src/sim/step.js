@@ -6,6 +6,7 @@ import { updateGas } from './gas.js';
 import { updateFire, updateBurningWood } from './burning.js';
 import { updateHotRock } from './heat.js';
 import { updateNanobot } from './nanobot.js';
+import { fly } from './flight.js';
 
 // Advance the world by one step. Rows run bottom to top so falling particles
 // leave room for the ones above, and each row picks a random direction so
@@ -16,6 +17,7 @@ import { updateNanobot } from './nanobot.js';
 export function step(w, ticks = 1) {
     w.ticks = ticks;
     w.reacting = ticks === 2 || (w.steps & 1) === 0;
+    for (let t = 0; t < ticks; t++) fly(w);
     const awake = w.nextAwake;
     w.nextAwake = w.awake;
     w.awake = awake;

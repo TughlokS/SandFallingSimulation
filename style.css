@@ -349,8 +349,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 }
 #cursor[data-tool="eraser"] { border-color: var(--danger); }
 #cursor svg { display: none; }
-#cursor:is([data-tool="fill"], [data-tool="picker"]) { border: 0; box-shadow: none; }
-#cursor:is([data-tool="fill"], [data-tool="picker"]) svg { display: block; width: 24px; height: 24px; filter: drop-shadow(0 0 2px #000); }
+#cursor:is([data-tool="fill"], [data-tool="picker"], [data-tool="jet"]) { border: 0; box-shadow: none; }
+#cursor:is([data-tool="fill"], [data-tool="picker"], [data-tool="jet"]) svg { display: block; width: 24px; height: 24px; filter: drop-shadow(0 0 2px #000); }
 #cursor.crosshair {
     background:
         linear-gradient(#fff, #fff) center / 13px 1px no-repeat,
@@ -371,6 +371,46 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 #cursor-label svg { width: 15px; height: 15px; }
 #cursor-label .dot { width: 12px; height: 12px; }
 #cursor-label .size:empty { display: none; }
+
+/* --- Aiming the jet --- */
+
+#aim-band, #aim-nozzle, #aim-info {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 6; /* under the panels, over the cursor */
+    pointer-events: none;
+}
+#aim-band {
+    transform-origin: 0 0;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--color), #fff);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
+}
+#aim-nozzle {
+    width: 18px;
+    height: 18px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: var(--color);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+#aim-info {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px 7px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 14px;
+    background: rgba(20, 20, 25, 0.92);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+#aim-force { min-width: 1.75em; font-size: 26px; font-weight: 600; line-height: 1; text-align: center; }
+#aim-info .lines { display: flex; flex-direction: column; min-width: 104px; font-size: 12px; line-height: 1.35; }
+#aim-name { font-weight: 600; }
+#aim-detail, #aim-effect { color: var(--text-soft); }
+.aiming #cursor-label { opacity: 0; }
 
 #hint {
     position: fixed;

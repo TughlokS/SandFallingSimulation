@@ -1,0 +1,66 @@
+// Particles that were shot or thrown. They fly free of the grid, at any speed and
+// angle, and go back into it when they land. All of them live in one flat array.
+
+// Where each value sits in a particle's slot.
+export const X = 0, Y = 1, VX = 2, VY = 3; // cells, and cells per tick
+export const PX = 4, PY = 5;   // position one tick ago, for drawing the streak
+export const POWER = 6;        // share of its strength left after going through things
+export const KIND = 7;         // element id, plus the marks below
+export const SHADE = 8, LIFE = 9; // carried over to and from the grid
+export const FUSE = 10;        // ticks left in flight
+export const PATH = 11;        // cells flown so far
+export const SLOT = 12;
+
+export const DUST = 32;  // only for show: vanishes when it lands
+export const SPENT = 64; // already landed, drawn once more so its streak reaches the wall
+
+const MAX_FLYING = 6000;
+
+export class Flying {
+    constructor() {
+        this.data = new Float32Array(MAX_FLYING * SLOT);
+        this.n = 0;
+        this.version = 0; // goes up whenever anything changes
+    }
+
+    get full() { return this.n === MAX_FLYING; }
+
+    // Returns the slot of the new particle, or -1 when there is no room.
+    add(x, y, vx, vy, kind, shade, life, fuse) {
+        if (this.n === MAX_FLYING) return -1;
+        const p = this.n++ * SLOT, d = this.data;
+        d[p + X] = d[p + PX] = x;
+        d[p + Y] = d[p + PY] = y;
+        d[p + VX] = vx;
+        d[p + VY] = vy;
+        d[p + POWER] = 1;
+        d[p + KIND] = kind;
+        d[p + SHADE] = shade;
+        d[p + LIFE] = life;
+        d[p + FUSE] = fuse;
+        d[p + PATH] = 0;
+        this.version++;
+        return p;
+    }
+
+    // The last particle takes the free slot.
+    remove(p) {
+        const last = --this.n * SLOT;
+        if (p !== last) this.data.copyWithin(p, last, last + SLOT);
+    }
+
+    clear() {
+        if (this.n > 0) this.version++;
+        this.n = 0;
+    }
+
+    // null when nothing is flying.
+    save() { return this.n === 0 ? null : this.data.slice(0, this.n * SLOT); }
+
+    load(saved, drop = 0) {
+        this.n = saved === null ? 0 : saved.length / SLOT;
+        if (saved) this.data.set(saved);
+        if (drop) for (let p = 0; p < this.n * SLOT; p += SLOT) { this.data[p + Y] += drop; this.data[p + PY] += drop; }
+        this.version++;
+    }
+}

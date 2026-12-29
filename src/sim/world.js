@@ -5,6 +5,7 @@
 // a pile that has come to rest costs nothing.
 
 import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES } from '../elements.js';
+import { Flying } from './flying.js';
 
 export const CHUNK_BITS = 5;
 export const CHUNK = 1 << CHUNK_BITS;
@@ -17,6 +18,7 @@ export class World {
         this.ticks = 1;       // ticks covered by the current step
         this.reacting = true; // whether this step runs reactions
         this.liquidFlowed = false; // since the last check of pool edges
+        this.flying = new Flying(); // everything in the air, see flying.js
         this.allocate(width, height);
     }
 
@@ -123,6 +125,7 @@ export class World {
         this.life.fill(0);
         this.vx.fill(0);
         this.vy.fill(0);
+        this.flying.clear();
         this.wakeAll();
     }
 
@@ -165,7 +168,7 @@ export class World {
         for (let r = 0; r < runs.length; r += 2) {
             for (let i = runs[r], end = i + runs[r + 1]; i < end; i++) data[k++] = this.packCell(i);
         }
-        return { width: this.width, height: this.height, runs: Int32Array.from(runs), data };
+        return { width: this.width, height: this.height, runs: Int32Array.from(runs), data, flying: this.flying.save() };
     }
 
     // A snapshot of another size is lined up with the floor and the left edge.
@@ -174,6 +177,7 @@ export class World {
         this.life.fill(0);
         const { runs, data } = snap;
         const drop = this.height - snap.height;
+        this.flying.load(snap.flying, drop);
         let k = 0;
         for (let r = 0; r < runs.length; r += 2) {
             for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {

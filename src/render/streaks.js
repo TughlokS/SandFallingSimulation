@@ -1,0 +1,89 @@
+// Colors and streaks for particles in the air. Each one is drawn as a line along
+// the path of its last tick, so a fast jet becomes a solid beam.
+//
+// Hot and very fast things add light to what is behind them. Where many overlap,
+// the middle turns white and the edge keeps its color.
+
+import { TYPE, BY_ID } from '../elements.js';
+import { CHUNK_BITS } from '../sim/world.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, SLOT, DUST, SPENT } from '../sim/flying.js';
+
+const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
+const DIAMOND = 13;      // cells between the bright spots in a rocket flame
+const LASER_FROM = 0.42; // above this, fire is a clean beam without bright spots
+
+const light = new Float32Array(3);
+
+// Mix a color into a pixel. Returns the new pixel.
+function mix(pixel, r, g, b, a) {
+    const pr = pixel & 255, pg = (pixel >> 8) & 255, pb = (pixel >> 16) & 255;
+    return 255 << 24 | (pb + (b - pb) * a) << 16 | (pg + (g - pg) * a) << 8 | (pr + (r - pr) * a);
+}
+function add(pixel, r, g, b) {
+    const pr = (pixel & 255) + r, pg = ((pixel >> 8) & 255) + g, pb = ((pixel >> 16) & 255) + b;
+    return 255 << 24 | (pb > 255 ? 255 : pb) << 16 | (pg > 255 ? 255 : pg) << 8 | (pr > 255 ? 255 : pr);
+}
+
+export function drawStreaks(w, pixels, touched) {
+    const { data: d, n } = w.flying, { width, height, chunksX } = w;
+    for (let p = 0; p < n * SLOT; p += SLOT) {
+        const kind = d[p + KIND], type = kind & 31, dust = (kind & DUST) !== 0;
+        const { shot, color } = BY_ID[type] ?? BY_ID[TYPE.STONE];
+        const speed = Math.hypot(d[p + VX], d[p + VY]);
+        const rate = shot && !dust ? Math.min(1, speed / shot.top) : 0;
+
+        const x1 = d[p + X], y1 = d[p + Y], x0 = d[p + PX], y0 = d[p + PY];
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+        const hot = type === TYPE.FIRE || (type === TYPE.OIL && d[p + LIFE] > 0);
+        const tone = 6 - d[p + SHADE] * 0.8;
+        let r = color[0] + tone, g = color[1] + tone, b = color[2] + tone, glow = 0;
+
+        if (type === TYPE.OIL) { r += 45; g += 36; b += 24; } // a sheen, or it would be lost on black
+        if (hot && dust) { r = 255; g = 190; b = 90; }
+        else if (hot) {
+            // Orange flames, then a blue-white rocket flame, then a red-edged beam.
+            const t = Math.min(1, rate / GLOW_FROM);
+            r = 255; g = 90 + 90 * t; b = 20 + 110 * t;
+            glow = rate > 0.08 ? 0.3 + 0.7 * t : 0;
+            if (rate > LASER_FROM) { g = 70; b = 40; }
+        } else if (type === TYPE.LAVA) { r = 255; g = 120; b = 20; glow = 0.35 + 0.4 * rate; }
+        else if (rate > GLOW_FROM && (type === TYPE.WATER || type === TYPE.ACID || type === TYPE.STEAM)) {
+            // Fast liquid turns white with froth.
+            const t = (rate - GLOW_FROM) / (1 - GLOW_FROM);
+            r += (235 - r) * t * 0.35; g += (250 - g) * t * 0.35; b += (255 - b) * t * 0.35;
+            glow = 0.3 * t;
+        }
+
+        const path = d[p + PATH] - speed;
+        for (let s = 1; s <= steps; s++) {
+            const t = s / steps;
+            const x = Math.floor(x0 + (x1 - x0) * t), y = Math.floor(y0 + (y1 - y0) * t);
+            if (x < 0 || x >= width || y < 0 || y >= height) continue;
+            const i = y * width + x;
+            touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
+            if (glow === 0) {
+                // A grain with a short tail.
+                const a = steps === 1 ? 1 : 0.12 + 0.88 * t * t;
+                pixels[i] = mix(pixels[i], r, g, b, type === TYPE.STEAM || type === TYPE.SMOKE ? a * 0.5 : dust ? a * 0.8 : a);
+                continue;
+            }
+            let k = glow;
+            if (hot && rate > 0.1 && rate <= LASER_FROM) {
+                const wave = Math.cos((path + speed * t) * Math.PI / DIAMOND);
+                k *= 0.45 + 0.9 * wave ** 8;
+            }
+            light[0] = r * k * 0.55; light[1] = g * k * 0.55; light[2] = b * k * 0.55;
+            pixels[i] = add(pixels[i], light[0], light[1], light[2]);
+            // A soft halo around it.
+            const h = 0.22;
+            if (x > 0) pixels[i - 1] = add(pixels[i - 1], light[0] * h, light[1] * h, light[2] * h);
+            if (x < width - 1) pixels[i + 1] = add(pixels[i + 1], light[0] * h, light[1] * h, light[2] * h);
+            if (y > 0) pixels[i - width] = add(pixels[i - width], light[0] * h, light[1] * h, light[2] * h);
+            if (y < height - 1) pixels[i + width] = add(pixels[i + width], light[0] * h, light[1] * h, light[2] * h);
+            // The halo may reach into the next chunk.
+            const ex = x & 31, ey = y & 31, c = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS);
+            if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
+            if (ey === 0 && y > 0) touched[c - chunksX] = 1; else if (ey === 31 && y < height - 1) touched[c + chunksX] = 1;
+        }
+    }
+}

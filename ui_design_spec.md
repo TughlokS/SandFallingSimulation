@@ -68,6 +68,15 @@ The app consists of three Z-Index layers:
 
 ---
 
+### 3.2 Aiming the jet
+
+- Alt, or the Shoot button, switches jet mode on and off. The button stays lit while it is on.
+- A press pins the nozzle: an 18px ring filled with the material's color.
+- A band stretches from the nozzle to the pointer. It goes from 6px and faint to 2px and bright as the force rises.
+- Full force is a third of the stage's shorter side, between 110px and 420px. The first 8px do nothing.
+- A panel shows the force in large digits, then the jet's name, its speed and angle, and what it can do. It sits below or beside the pointer, and above the finger on touch screens. It never leaves the screen.
+- Solid materials can't be shot. A press then shows a hint instead.
+
 ## 4. Component B: The Right Element Bar (Materials)
 **Position:** Fixed, Vertically Centered, Right: 20px.
 **Shape:** Mirror of the Left Toolbar (Same width, rounded corners, glass style).

@@ -6,6 +6,7 @@ import { Renderer } from './render/renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
+import { shoot, canShoot } from './sim/jet.js';
 import { stamp, line, fill, canFill, pick } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -14,6 +15,10 @@ const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
 const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
 const COARSE_BELOW_MS = 3;
 export const MIN_SIZE = 1, MAX_SIZE = 50;
+
+// The jet: pulling the band this far is force 0, and a third of the stage is full force.
+const NO_FORCE_PX = 8;
+const FULL_FORCE_PX = [110, 420];
 
 export class Game extends EventTarget {
     constructor(stage, canvas) {
@@ -27,6 +32,9 @@ export class Game extends EventTarget {
         this.showGrid = false;
         this.paused = false;
         this.stroke = null;
+        this.aim = null;       // the jet being aimed, see beginAim
+        this.lastForce = 0.5;
+        this.toolBeforeJet = 'brush';
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
 
         const { columns, rows } = this.visibleCells();
@@ -63,6 +71,7 @@ export class Game extends EventTarget {
             while (this.owed >= stepMs - 0.01) {
                 this.owed -= stepMs;
                 this.pourWhileHeld();
+                this.shootWhileHeld(ticks);
                 this.advance(ticks);
                 const time = performance.now();
                 this.stepCost += (time - last - this.stepCost) * 0.1;
@@ -128,7 +137,13 @@ export class Game extends EventTarget {
 
     // --- Settings ---
 
-    setTool(tool) { this.endStroke(); this.tool = tool; this.changed(); }
+    setTool(tool) {
+        this.endStroke();
+        if (tool === 'jet' && this.tool !== 'jet') this.toolBeforeJet = this.tool;
+        this.tool = tool;
+        this.changed();
+    }
+    toggleJet() { this.setTool(this.tool === 'jet' ? this.toolBeforeJet : 'jet'); }
     setElement(key) { this.element = key; this.changed(); }
     get size() { return this.sizes[this.tool]; } // undefined for fill and picker
 
@@ -177,7 +192,7 @@ export class Game extends EventTarget {
     redo() { this.endStroke(); if (this.undoHistory.redo()) this.fit(); }
 
     clear() {
-        if (this.world.cells.some(t => t !== TYPE.EMPTY)) {
+        if (this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
             this.endStroke();
             this.undoHistory.record();
             this.world.clear();
@@ -228,6 +243,7 @@ export class Game extends EventTarget {
     }
 
     endStroke() {
+        this.endAim();
         const s = this.stroke;
         if (!s) return;
         this.stroke = null;
@@ -243,6 +259,50 @@ export class Game extends EventTarget {
         const s = this.stroke;
         if (!s || s.waiting) return;
         stamp(this.world, s.x, s.y, this.size, this.paintType);
+    }
+
+    // --- The jet. It works like a rubber band: the press pins the nozzle, and the
+    // way and distance to the cursor set the direction and force. Positions are in
+    // screen pixels, so aiming is smoother than the cells. ---
+
+    // Returns false when the selected element can't be shot.
+    beginAim(clientX, clientY, lock, touch) {
+        if (!canShoot(this.paintType)) return false;
+        this.undoHistory.record();
+        this.aim = { fromX: clientX, fromY: clientY, toX: clientX, toY: clientY, force: 0, locked: false, touch };
+        this.moveAim(clientX, clientY, lock);
+        this.changed();
+        return true;
+    }
+
+    // Shift keeps the force, so only the direction changes.
+    moveAim(clientX, clientY, lock) {
+        const a = this.aim;
+        if (!a) return;
+        a.toX = clientX; a.toY = clientY;
+        const pull = Math.hypot(clientX - a.fromX, clientY - a.fromY);
+        const full = Math.max(FULL_FORCE_PX[0], Math.min(FULL_FORCE_PX[1], Math.min(this.stage.clientWidth, this.stage.clientHeight) / 3));
+        if (pull <= NO_FORCE_PX) a.force = 0;
+        else if (!lock) a.force = Math.min(1, (pull - NO_FORCE_PX) / (full - NO_FORCE_PX));
+        else if (a.force === 0) a.force = this.lastForce;
+        a.locked = lock;
+        if (a.force > 0) this.lastForce = a.force;
+    }
+
+    endAim() {
+        if (!this.aim) return;
+        this.aim = null;
+        this.changed();
+    }
+
+    shootWhileHeld(ticks) {
+        const a = this.aim;
+        if (!a || a.force === 0) return;
+        const box = this.stage.getBoundingClientRect();
+        const x = (a.fromX - box.left) / this.cellSize;
+        const y = this.world.height - (box.bottom - a.fromY) / this.cellSize;
+        const dx = a.toX - a.fromX, dy = a.toY - a.fromY, length = Math.hypot(dx, dy);
+        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx / length, dy / length, a.force, this.paintType);
     }
 
     pickAt(x, y) {

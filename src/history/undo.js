@@ -3,7 +3,7 @@
 
 const MAX_ENTRIES = 100;
 const MAX_BYTES = 64 * 1024 * 1024;
-const bytes = s => s.data.byteLength + s.runs.byteLength;
+const bytes = s => s.data.byteLength + s.runs.byteLength + (s.flying?.byteLength ?? 0);
 
 export class UndoHistory {
     constructor(world) {

@@ -2,21 +2,24 @@
 
 import { MATERIALS } from '../elements.js';
 
-export function setupPointer(game, stage) {
+export function setupPointer(game, stage, onCantShoot) {
     let active = null; // the pointer that is drawing
 
     const cell = e => game.cellAt(e.clientX, e.clientY);
 
     stage.addEventListener('pointerdown', e => {
         if (e.button !== 0 || active !== null) return;
+        if (game.tool === 'jet' && !game.beginAim(e.clientX, e.clientY, e.shiftKey, e.pointerType === 'touch')) return onCantShoot();
         active = e.pointerId;
         stage.setPointerCapture(e.pointerId); // keeps following outside the stage
+        if (game.aim) return;
         const { x, y } = cell(e);
         game.beginStroke(x, y, e.shiftKey);
     });
 
     stage.addEventListener('pointermove', e => {
         if (e.pointerId !== active) return;
+        if (game.aim) return game.moveAim(e.clientX, e.clientY, e.shiftKey);
         // Fast movements arrive in groups. Using every point keeps curves smooth.
         const points = e.getCoalescedEvents?.() ?? [];
         for (const p of points.length ? points : [e]) {

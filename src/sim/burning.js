@@ -53,12 +53,16 @@ function searchWood(w, start, depth, through, visit) {
     return false;
 }
 
-function igniteWood(w, start) {
+export function igniteWood(w, start) {
     searchWood(w, start, 3, false, (i, x, y) => {
         w.cells[i] = TYPE.WOOD_OILED;
         ignite(w, i, x, y, woodBurnTime(w));
         return false;
     });
+}
+
+export function lightOiledWood(w, i, x, y) {
+    if (w.life[i] === 0 && isExposed(w, i, x, y, true)) ignite(w, i, x, y, woodBurnTime(w));
 }
 
 // One oil particle soaks into the nearest dry wood it is connected to.

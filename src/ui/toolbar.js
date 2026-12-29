@@ -62,7 +62,9 @@ export function setupToolbar(game) {
             closeSliders(tool);
             if (touch && slider && wasActive && !tool.classList.contains('open')) return tool.classList.add('open');
             tool.classList.remove('open');
-            if (name === 'grid') game.toggleGrid(); else game.setTool(name);
+            if (name === 'grid') game.toggleGrid();
+            else if (name === 'jet') game.toggleJet();
+            else game.setTool(name);
         });
 
         if (!slider) continue;
