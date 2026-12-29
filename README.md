@@ -49,7 +49,7 @@ Run the tests with `npm test` (Node 20 or newer, nothing to install).
 | B, E, F, I | Brush, eraser, fill, picker |
 | `[` and `]`, or Ctrl + wheel | Brush size |
 | Wheel | Next or previous element |
-| Alt | Jet mode on or off. Press to pin the nozzle, then drag to aim. A longer drag means more force. |
+| Alt | Jet mode on or off. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. |
 | Shift while aiming | Keep the force and only turn |
 | Hold D | Clear the canvas |
 | Ctrl + Z, Ctrl + Y | Undo, redo |

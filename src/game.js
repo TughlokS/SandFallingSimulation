@@ -301,7 +301,8 @@ export class Game extends EventTarget {
         const box = this.stage.getBoundingClientRect();
         const x = (a.fromX - box.left) / this.cellSize;
         const y = this.world.height - (box.bottom - a.fromY) / this.cellSize;
-        const dx = a.toX - a.fromX, dy = a.toY - a.fromY, length = Math.hypot(dx, dy);
+        // Like a slingshot, it fires away from the pull.
+        const dx = a.fromX - a.toX, dy = a.fromY - a.toY, length = Math.hypot(dx, dy);
         for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx / length, dy / length, a.force, this.paintType);
     }
 

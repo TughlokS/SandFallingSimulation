@@ -32,7 +32,7 @@ export function setupAim(game) {
 
         if (aim.force > 0) {
             const jet = describe(BY_KEY[game.element].id, aim.force);
-            const degrees = Math.round(Math.atan2(-dy, dx) * 180 / Math.PI + 360) % 360;
+            const degrees = Math.round(Math.atan2(dy, -dx) * 180 / Math.PI + 360) % 360;
             const speed = jet.metersPerSecond;
             put(name, jet.name);
             put(force, `${Math.max(1, Math.round(aim.force * 100))}`);
@@ -41,21 +41,33 @@ export function setupAim(game) {
         } else {
             put(name, BY_KEY[game.element].label);
             put(force, '0');
-            put(detail, 'Drag to aim');
+            put(detail, 'Pull back to aim');
             put(effect, '');
         }
-        // Beside the jet, never on top of it. Fingers hide what is under them, so on
-        // touch screens the values sit above the finger.
+        // On the side the cursor was pulled to, because the jet leaves on the other one.
+        // Fingers hide what is under them, so on touch screens the values sit above the finger.
         const w = info.offsetWidth, h = info.offsetHeight, gap = 26;
-        let x = aim.toX - w / 2, y;
+        const beside = at => {
+            const right = at + gap, left = at - gap - w;
+            const fits = dx >= 0 ? right + w < innerWidth - 8 : left < 8;
+            return fits ? right : left;
+        };
+        const sideways = Math.abs(dx) >= Math.abs(dy);
+        let x = sideways ? aim.toX - w / 2 : beside(aim.toX), y;
         if (aim.touch) {
             y = aim.toY - h - 64;
             if (y < 8) y = aim.toY + 64;
-        } else if (Math.abs(dx) >= Math.abs(dy)) {
-            y = aim.toY + gap + h < innerHeight - 8 ? aim.toY + gap : aim.toY - gap - h;
+            else if (dy > 0) {
+                // Pulled down, the jet goes up past the values, so they move aside. Where
+                // the screen is too narrow for that, they stay below the nozzle.
+                x = dx >= 0 ? aim.fromX + gap : aim.fromX - gap - w;
+                if (x < 8 || x + w > innerWidth - 8) y = Math.max(y, aim.fromY + 14);
+            }
+        } else if (sideways) {
+            const below = aim.toY + gap, above = aim.toY - gap - h;
+            y = (dy >= 0 ? below + h < innerHeight - 8 : above < 8) ? below : above;
         } else {
             y = aim.toY - h / 2;
-            x = aim.toX + gap + w < innerWidth - 8 ? aim.toX + gap : aim.toX - gap - w;
         }
         x = Math.max(8, Math.min(innerWidth - w - 8, x));
         y = Math.max(8, Math.min(innerHeight - h - 8, y));
