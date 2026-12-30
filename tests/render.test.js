@@ -1,0 +1,71 @@
+// What ends up on the screen.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TYPE } from '../src/elements.js';
+import { step } from '../src/sim/step.js';
+import { shoot } from '../src/sim/jet.js';
+import { stamp } from '../src/input/tools.js';
+import { Renderer } from '../src/render/renderer.js';
+import { make, box } from './helpers.js';
+
+const { STEEL, ELECTRIC, MOLTEN_METAL } = TYPE;
+
+// A canvas that only holds the pixels.
+const canvas = () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) });
+const channels = pixel => [pixel & 255, (pixel >> 8) & 255, (pixel >> 16) & 255];
+
+// Relative luminance, 0 to 1, as the web guidelines define it.
+const linear = v => v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4;
+const luminance = pixel => { const [r, g, b] = channels(pixel); return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b); };
+
+// How often this gets brighter and darker again by a tenth or more.
+function flashes(series) {
+    let turns = 0, rising = true, end = series[0];
+    for (const v of series) {
+        if (rising ? v > end : v < end) end = v;
+        else if (Math.abs(v - end) >= 0.1) { turns++; rising = !rising; end = v; }
+    }
+    return turns / 2;
+}
+
+test('lightning held on a sheet of steel flashes less than three times a second', () => {
+    const jet = w => shoot(w, w.width / 2, 5, 0, 1, 1, ELECTRIC), brush = w => stamp(w, w.width >> 1, 10, 5, ELECTRIC);
+    for (const [name, draw] of [['jet', jet], ['brush', brush]]) {
+        const w = make(200, 120), renderer = new Renderer(canvas(), w), seconds = 4;
+        box(w, 0, 20, 200, 100, STEEL);
+        // One part of the screen as a whole, and single cells near and far from the bolt.
+        const spots = [[100, 22], [100, 60], [30, 70], [190, 115]], whole = [], single = spots.map(() => []);
+        for (let t = 0; t < seconds * 120; t++) {
+            draw(w);
+            step(w);
+            if (t % 2 === 0) continue;
+            renderer.draw();
+            let sum = 0;
+            for (let y = 22; y < 86; y++) for (let x = 58; x < 143; x++) sum += luminance(renderer.pixels[y * 200 + x]);
+            whole.push(sum / 64 / 85);
+            spots.forEach(([x, y], k) => single[k].push(luminance(renderer.pixels[y * 200 + x])));
+        }
+        for (const series of [whole, ...single]) assert.ok(flashes(series) < 3 * seconds, `${name}: ${flashes(series)} in ${seconds} s`);
+        assert.ok(flashes(whole) >= 1, `${name}: it can be seen`);
+    }
+});
+
+test('steel that has cooled down looks cold again', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+        const w = make(128, 96, seed), renderer = new Renderer(canvas(), w);
+        box(w, 60, 0, 68, 96, STEEL);
+        for (let t = 0; t < 120 * 12; t++) {
+            if (t < 12) shoot(w, 10, 48, 1, 0, 1, MOLTEN_METAL);
+            step(w);
+            if (t % 2) renderer.draw();
+        }
+        const shown = renderer.pixels.slice();
+        w.redraw.fill(1);
+        renderer.draw();
+        w.cells.forEach((type, i) => {
+            if (type !== STEEL || w.temp[i] > 440) return;
+            const was = channels(shown[i]), is = channels(renderer.pixels[i]);
+            assert.ok(was.every((v, k) => Math.abs(v - is[k]) < 3), `${was} instead of ${is} at ${w.temp[i].toFixed()} degrees, seed ${seed}`);
+        });
+    }
+});

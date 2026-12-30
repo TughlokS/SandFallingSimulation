@@ -1,14 +1,18 @@
 // Moving everything that is in the air. A particle checks every cell on its way,
 // so even the fastest one can't skip through a thin wall.
 
-import { TYPE, STATE, STATE_OF, BY_ID, OPEN, MAX_FALL } from '../elements.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, SPENT } from './flying.js';
+import { TYPE, STATE, STATE_OF, BY_ID, OPEN, DENSITY, MAX_FALL } from '../elements.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, BOLT, SPENT } from './flying.js';
 import { UNIT } from './motion.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
 const PULL = 1 / UNIT;   // gravity, in cells per tick squared
-const DUST_DRAG = 0.04;
-const GAS_DRIFTS = 0.7;  // slower gas and fire go back to drifting
+const DUST_DRAG = 0.04, DUST_PULL = 0.6 * PULL;
+const DRIFTS = 0.7;      // slower gas, fire and nano bots go back to moving by themselves
+
+// Speed lost to the air, as a share per tick. A full-force jet keeps going.
+export const dragAt = (shot, speed) => shot.drag * Math.max(0, 1 - speed / shot.top);
+export const pullOn = shot => PULL * (shot.lift ?? 1);
 
 // One tick for everything in the air.
 export function fly(w) {
@@ -16,7 +20,9 @@ export function fly(w) {
     if (f.n === 0) return;
     f.version++;
     for (let p = (f.n - 1) * SLOT; p >= 0; p -= SLOT) {
-        if (f.data[p + KIND] >= SPENT) f.remove(p); // was drawn, now gone
+        const kind = f.data[p + KIND];
+        if (kind >= SPENT) f.remove(p); // was drawn, now gone
+        else if (kind === BOLT) { if (--f.data[p + FUSE] <= 0) f.remove(p); } // stands still
         else fly1(w, p, 1);
     }
 }
@@ -31,11 +37,9 @@ export function fly1(w, p, share) {
     d[p + PY] = d[p + Y];
 
     const speed = Math.hypot(d[p + VX], d[p + VY]);
-    // Slow particles lose speed to the air first. A full-force jet keeps going.
-    const drag = dust ? DUST_DRAG : shot.drag * Math.max(0, 1 - speed / shot.top);
-    const keep = 1 - drag * share;
+    const keep = 1 - (dust ? DUST_DRAG : dragAt(shot, speed)) * share;
     d[p + VX] *= keep;
-    d[p + VY] = d[p + VY] * keep + PULL * (dust ? 0.6 : shot.lift ?? 1) * share;
+    d[p + VY] = d[p + VY] * keep + (dust ? DUST_PULL : pullOn(shot)) * share;
 
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(d[p + VX]), Math.abs(d[p + VY])) * share));
     let x = d[p + X], y = d[p + Y], cx = Math.floor(x), cy = Math.floor(y);
@@ -46,7 +50,7 @@ export function fly1(w, p, share) {
         if (tx === cx && ty === cy) { x = nx; y = ny; continue; }
 
         if (tx < 0 || tx >= width || ty >= height) { // the edges of the screen are walls
-            if (dust || shot.fuse) { alive = false; break; }
+            if (dust || (OPEN[type] && DENSITY[type] <= 0)) { alive = false; break; } // fire and light gases leave the screen
             d[p + X] = x; d[p + Y] = y;
             if (!bounce(w, p, tx < 0 || tx >= width, ty >= height)) { land(w, p); alive = false; }
             break;
@@ -86,7 +90,7 @@ export function fly1(w, p, share) {
     if (!alive) { d[p + KIND] |= SPENT; return; }
 
     d[p + FUSE] -= share;
-    if (d[p + FUSE] <= 0 || (!dust && shot.fuse && speed < GAS_DRIFTS)) {
+    if (d[p + FUSE] <= 0 || (!dust && shot.fuse && speed < DRIFTS)) {
         if (!dust) land(w, p);
         d[p + KIND] |= SPENT;
     }

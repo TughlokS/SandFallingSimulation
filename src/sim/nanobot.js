@@ -3,9 +3,11 @@
 
 import { TYPE, OPEN, HARD } from '../elements.js';
 import { explode, arm } from './blast.js';
+import { isLit } from './electric.js';
 
 const DX = [0, 0, -1, 1, -1, 1, -1, 1];
 const DY = [-1, 1, 0, 0, -1, -1, 1, 1];
+const CHEWS = 225;   // hard things take longer to chew, and this hard would take forever
 const CATCHES = 0.3; // chance per step for each flame beside a bot to light its fuse
 const edible = t => !OPEN[t] && t !== TYPE.NANOBOT;
 
@@ -21,8 +23,9 @@ export function updateNanobot(w, i, x, y, c) {
     for (let k = 0; k < 8; k++) {
         const nx = x + DX[k], ny = y + DY[k];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        const t = cells[ny * width + nx];
+        const n = ny * width + nx, t = cells[n];
         if (t === TYPE.FIRE && w.rand() < CATCHES) return arm(w, i, x, y);
+        if (isLit(w, n)) return arm(w, i, x, y);
         if (!edible(t)) continue;
         let around = 0;
         for (let m = 0; m < 8; m++) {
@@ -36,7 +39,7 @@ export function updateNanobot(w, i, x, y, c) {
     }
     if (best >= 0) {
         const food = cells[best];
-        if (HARD[food] > 8 && w.rand() < 0.35) return; // hard things take longer to chew
+        if (HARD[food] > 8 && w.rand() < Math.max(0.35, HARD[food] / CHEWS)) return;
         if (food === TYPE.LAVA && w.rand() < 0.3) return arm(w, i, x, y);
         if (food === TYPE.WATER && w.rand() < 0.02) return arm(w, i, x, y); // short circuit
         if (food === TYPE.ACID && w.rand() < 0.4) return w.set(i, x, y, TYPE.SMOKE);

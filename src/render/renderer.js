@@ -4,13 +4,14 @@
 import {
     TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROUS, DRY_AS, HOLDS
 } from '../elements.js';
-import { CHUNK } from '../sim/world.js';
-import { drawStreaks } from './streaks.js';
+import { CHUNK, CHUNK_BITS } from '../sim/world.js';
+import { drawStreaks, drawCharge } from './streaks.js';
 
 const LIFT = 6;      // brightness added before the shade is taken away
 const GRAIN = 0.7;   // default strength of the shade
 const GLOWS_FROM = 450, GLOWS_FULLY = 1000; // degrees
 const LAVA_DARK = 740, LAVA_BRIGHT = 1250;  // stored temperatures, so lava darkens while it sets
+const MOLTEN_DARK = 1000, MOLTEN_BRIGHT = 1650;
 
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
 const pack = (r, g, b) => (255 << 24 | clamp(b) << 16 | clamp(g) << 8 | clamp(r));
@@ -67,19 +68,23 @@ function stain(type, life, shade) {
     return STAIN[(at * STAINS + (((oily ? -life - OILY : -life) * (STAINS - 1) / HOLDS[at]) | 0)) * SHADES + shade];
 }
 const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
+const MOLTEN = heatTable((t, d) => [220 + 60 * t - d, 110 + 135 * t - d, 40 + 130 * t - d]);
 
-// Steam thins out into the background as it ages.
-const STEAM_FADE = 200; // life at which it starts to fade
-const STEAM = heatTable((t, d) => COLOR[TYPE.STEAM].map((v, k) => COLOR[TYPE.EMPTY][k] + (v - d - COLOR[TYPE.EMPTY][k]) * (0.08 + 0.72 * t)));
+// Steam and nitrogen thin out into the background as they age.
+const THINS_FROM = 200; // life
+const thinning = (color, least, most) => heatTable((t, d) => blend(COLOR[TYPE.EMPTY], color.map(v => v - d), least + (most - least) * t));
+const THINS = COLOR.map(() => null);
+THINS[TYPE.STEAM] = thinning(COLOR[TYPE.STEAM], 0.08, 0.8);
+THINS[TYPE.NITROGEN] = thinning(COLOR[TYPE.NITROGEN], 0.1, 0.7);
 
 // The heat view, like a thermal camera: blue is cold, room temperature is dark, and hot
 // goes from red to white. Materials keep a hint of how bright they are, or a cold scene
 // would be one dark patch.
 const HEAT_STOPS = [
-    [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
+    [-190, [170, 238, 255]], [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
     [300, [214, 50, 70]], [600, [244, 118, 28]], [950, [255, 200, 60]], [1300, [255, 255, 235]]
 ];
-const HEAT_FROM = -80, HEAT_TO = 1300, HEAT_STEP = 2; // degrees
+const HEAT_FROM = HEAT_STOPS[0][0], HEAT_TO = 1300, HEAT_STEP = 2; // degrees
 const HEAT_STEPS = (HEAT_TO - HEAT_FROM) / HEAT_STEP + 1, HINT = 0.14;
 const HEAT = new Int32Array(32 * HEAT_STEPS);
 for (const { id, color: [r, g, b] } of ELEMENTS) {
@@ -110,17 +115,20 @@ function glow(type, degrees, shade) {
 }
 
 function liveColor(type, life, shade, degrees) {
-    if (type === TYPE.STEAM) return STEAM[(life >= STEAM_FADE ? LEVELS - 1 : (life * (LEVELS - 1) / STEAM_FADE) | 0) * SHADES + shade];
+    const thins = THINS[type];
+    if (thins !== null) return thins[levelOf(life, 0, THINS_FROM) * SHADES + shade];
     const f = flicker();
-    if (type === TYPE.LAVA) {
-        const s = shade - (f >> 1);
-        return LAVA[levelOf(degrees, LAVA_DARK, LAVA_BRIGHT) * SHADES + (s > 0 ? s : 0)];
+    if (type === TYPE.LAVA || type === TYPE.MOLTEN_METAL) {
+        const s = shade - (f >> 1), at = s > 0 ? s : 0;
+        return type === TYPE.LAVA ? LAVA[levelOf(degrees, LAVA_DARK, LAVA_BRIGHT) * SHADES + at]
+            : MOLTEN[levelOf(degrees, MOLTEN_DARK, MOLTEN_BRIGHT) * SHADES + at];
     }
     if (type === TYPE.FIRE) {
         if (life > 80) return pack(255, 235 + f, 90 + f);
         if (life > 40) return pack(255, 95 + f, f >> 1);
         return pack(145 + f, 10 + f, 10);
     }
+    if (type === TYPE.ELECTRIC) return f & 8 ? pack(235, 245, 255) : pack(70 + 3 * f, 110 + 3 * f, 255);
     if (type === TYPE.NANOBOT && life < 0) return f & 8 ? pack(255, 255, 255) : pack(255, 150, 60); // about to explode
     const [r, g, b] = type === TYPE.ACID ? ACID[life > 8 ? 8 : life < 0 ? 0 : life] : COLOR[type];
     if (BURNS[type] !== 0) {
@@ -133,9 +141,9 @@ function liveColor(type, life, shade, degrees) {
 
 // Colors that change all the time, and those that do while something burns or fades.
 const ALWAYS_LIVE = new Uint8Array(32);
-for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_LIVE[t] = 1;
+for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.MOLTEN_METAL, TYPE.ACID, TYPE.NANOBOT, TYPE.ELECTRIC]) ALWAYS_LIVE[t] = 1;
 const LIVE = new Uint8Array(32);
-for (const { id } of ELEMENTS) if (id === TYPE.STEAM || BURNS[id] !== 0) LIVE[id] = 1;
+for (const { id } of ELEMENTS) if (THINS[id] || BURNS[id] !== 0) LIVE[id] = 1;
 
 export class Renderer {
     constructor(canvas, world) {
@@ -170,8 +178,9 @@ export class Renderer {
             redraw[c] = streaked[c] = 0;
         }
         this.eachStrip((x0, y0, x1, y1) => heatView ? this.paintHeat(x0, y0, x1, y1) : this.paint(x0, y0, x1, y1));
-        if (w.flying.n > 0) {
+        if (w.flying.n > 0 || w.litCount > 0) {
             drawStreaks(w, this.pixels, streaked);
+            drawCharge(w, this.pixels, streaked);
             for (let c = 0; c < chunkCount; c++) dirty[c] |= streaked[c];
         }
         this.eachStrip((x0, y0, x1, y1) => this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0));
@@ -191,16 +200,18 @@ export class Renderer {
     }
 
     paint(x0, y0, x1, y1) {
-        const { cells, life, shade, temp, width } = this.world, pixels = this.pixels;
+        const { cells, life, shade, temp, glows, width, chunksX } = this.world, pixels = this.pixels;
         const background = PALETTE[0];
         for (let y = y0; y < y1; y++) {
-            for (let i = y * width + x0, end = y * width + x1; i < end; i++) {
+            const row = y * width, chunks = (y >> CHUNK_BITS) * chunksX;
+            for (let i = row + x0, end = row + x1; i < end; i++) {
                 const type = cells[i];
-                pixels[i] = type === TYPE.EMPTY ? background
-                    : ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0) ? liveColor(type, life[i], shade[i], temp[i])
-                    : temp[i] > GLOWS_FROM && CAP[type] !== 0 ? glow(type, temp[i], shade[i])
-                    : life[i] < 0 && POROUS[type] ? stain(type, life[i], shade[i])
-                    : PALETTE[type * SHADES + shade[i]];
+                if (type === TYPE.EMPTY) pixels[i] = background;
+                else if (ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0)) pixels[i] = liveColor(type, life[i], shade[i], temp[i]);
+                else if (temp[i] > GLOWS_FROM && CAP[type] !== 0) {
+                    pixels[i] = glow(type, temp[i], shade[i]);
+                    glows[chunks + ((i - row) >> CHUNK_BITS)] = 1; // it has to be drawn again when it has cooled
+                } else pixels[i] = life[i] < 0 && POROUS[type] ? stain(type, life[i], shade[i]) : PALETTE[type * SHADES + shade[i]];
             }
         }
     }

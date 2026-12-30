@@ -1,4 +1,7 @@
-// The tool buttons, their size sliders, and the playback bar.
+// The tool buttons, their sliders, and the playback bar.
+
+import { SETTINGS } from '../tool-state.js';
+import { fitSlider, moveSlider } from './tool-menu.js';
 
 const CLEAR_HOLD_MS = 500;
 const $ = id => document.getElementById(id);
@@ -47,7 +50,8 @@ export function createClearHold(game) {
 export function setupToolbar(game) {
     const tools = [...document.querySelectorAll('.tool')];
     const preview = $('size-preview');
-    const isOn = name => name === 'grid' ? game.showGrid : name === 'heat' ? game.heatView : game.tool === name;
+    const isOn = name => name === 'grid' ? game.showGrid : name === 'heat' ? game.heatView
+        : name === 'jet' ? game.jetOn : game.tool === name;
     const closeSliders = except => tools.forEach(t => { if (t !== except) t.classList.remove('open'); });
 
     for (const tool of tools) {
@@ -57,26 +61,29 @@ export function setupToolbar(game) {
         if (name === 'clear') continue;
 
         button.addEventListener('click', e => {
-            // Without a mouse there is no hover, so a second tap opens the slider.
-            const wasActive = isOn(name);
+            // Without a mouse there is no hover, so a tap on a lit button opens its slider,
+            // and the next one closes it. Only the grid goes off with that. The jet stays on
+            // until another tool is chosen.
             const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-            closeSliders(tool);
-            if (touch && slider && wasActive && !tool.classList.contains('open')) return tool.classList.add('open');
-            tool.classList.remove('open');
-            if (name === 'grid') game.toggleGrid();
+            const opens = touch && !!slider && isOn(name) && !tool.classList.contains('open');
+            closeSliders();
+            tool.classList.toggle('open', opens);
+            if (name === 'grid') { if (!opens) game.toggleGrid(); }
             else if (name === 'heat') game.toggleHeatView();
-            else if (name === 'jet') game.toggleJet();
+            else if (name === 'jet') { if (!touch || !game.jetOn) game.toggleJet(); }
             else game.setTool(name);
         });
 
         if (!slider) continue;
+        const setting = SETTINGS[name]; // the grid has none, it belongs to the screen
+        if (setting) fitSlider(slider, setting);
         const showPreview = () => {
             const value = Number(slider.value);
             const isGrid = name === 'grid';
-            const px = isGrid ? value : value * game.cellSize;
-            preview.classList.toggle('square', isGrid);
-            preview.style.setProperty('--size', `${px}px`);
-            preview.dataset.label = isGrid ? `${value / 4}x cells` : `${value} wide`;
+            preview.dataset.shape = isGrid ? 'square' : name === 'jet' ? 'none' : 'circle';
+            preview.style.setProperty('--size', `${isGrid ? value : value * game.cellSize}px`);
+            preview.dataset.label = isGrid ? `${value / 4}x cells`
+                : name === 'jet' ? `${setting.label}: ${setting.says(value)}` : setting.says(value);
             preview.classList.add('visible');
         };
         const hidePreview = () => preview.classList.remove('visible');
@@ -84,8 +91,8 @@ export function setupToolbar(game) {
             const value = Number(slider.value);
             if (name === 'grid') game.setCellSize(value);
             else {
-                if (game.tool !== name) game.setTool(name);
-                game.setSize(name, value);
+                if (!isOn(name)) game.setTool(name);
+                game.changeSetting(name, value);
             }
             showPreview();
         });
@@ -114,7 +121,8 @@ export function setupToolbar(game) {
             if (name === 'clear') continue;
             tool.querySelector('button').setAttribute('aria-pressed', isOn(name));
             const slider = tool.querySelector('input');
-            if (slider) slider.value = name === 'grid' ? game.cellSize : game.sizes[name];
+            if (name === 'grid') slider.value = game.cellSize;
+            else if (slider) moveSlider(slider, SETTINGS[name], game.tools.settings[name]);
         }
         $('undo').disabled = !game.undoHistory.canUndo;
         $('redo').disabled = !game.undoHistory.canRedo;

@@ -1,12 +1,12 @@
 // Fire, and what burns: wood, oil and oily grains.
 
-import { TYPE, OPEN, SMOTHER, FUEL, HOLDS, OILY, IN_WATER, isDamp, isOily } from '../elements.js';
+import { TYPE, OPEN, SMOTHER, BURNS, FUEL, HOLDS, OILY, IN_WATER, isDamp, isOily } from '../elements.js';
 import { vent } from './mud.js';
 import { arm, fireball } from './blast.js';
 import { CHUNK_BITS } from './world.js';
 
 export const SMOTHERED = -180; // oil that was put out can't catch fire again for three seconds
-const WET_WOOD = 95;       // degrees; water cools things that burn at least to this
+const DOUSED = 95;         // degrees; water and cold gas cool things that burn at least to this
 const VERY_DAMP = -30;     // wood damper than this puts out burning wood it touches
 
 const woodBurnTime = w => 120 + Math.floor(w.rand() * 80);
@@ -42,7 +42,7 @@ export function dampen(w, n, nx, ny) {
         w.set(n, nx, ny, TYPE.WOOD); // any oil in it has burned off
         w.life[n] = -HOLDS[TYPE.WOOD | IN_WATER];
     } else w.life[n] = -w.life[n];
-    w.temp[n] = Math.min(w.temp[n], WET_WOOD);
+    w.temp[n] = Math.min(w.temp[n], DOUSED);
     w.wake(nx, ny);
 }
 
@@ -72,8 +72,21 @@ export function putOut(w, n, nx, ny) {
     return false;
 }
 
+// Cold gas also takes the heat along, from a little below the surface too, or the wood
+// would light again at once.
+export function freezeOut(w, cx, cy) {
+    for (let y = Math.max(0, cy - 2); y <= Math.min(w.height - 1, cy + 2); y++) {
+        for (let x = Math.max(0, cx - 2); x <= Math.min(w.width - 1, cx + 2); x++) {
+            const n = y * w.width + x;
+            if (BURNS[w.cells[n]] === 0) continue;
+            if (w.life[n] > 0) putOut(w, n, x, y);
+            w.temp[n] = Math.min(w.temp[n], DOUSED);
+        }
+    }
+}
+
 // Fire needs air. Smoke and steam have none to spare.
-const isAir = t => t === TYPE.EMPTY || t === TYPE.FIRE;
+const isAir = t => t === TYPE.EMPTY || t === TYPE.FIRE || t === TYPE.ELECTRIC;
 export const hasAir = (w, i, x, y) => (y > 0 && isAir(w.cells[i - w.width])) || (x > 0 && isAir(w.cells[i - 1])) ||
     (x < w.width - 1 && isAir(w.cells[i + 1])) || (y < w.height - 1 && isAir(w.cells[i + w.width]));
 
@@ -156,6 +169,7 @@ function emitFlame(w, i, x, y) {
 }
 
 const EMBERS = 0.0012; // chance per reaction for a burning cell
+const GAS_SMOTHERS = 0.25; // how well a gas smothers wood, next to what it does to a flame
 
 let air = false; // set by goesOut: is there air next to the cell?
 
@@ -172,6 +186,11 @@ function goesOut(w, i, x, y) {
         else { if (x === width - 1) continue; n = i + 1; nx++; }
         const t = cells[n];
         if (OPEN[t]) {
+            if (SMOTHER[t] > 0) { // a gas that takes the air away
+                if (w.rand() >= SMOTHER[t] * GAS_SMOTHERS) continue;
+                freezeOut(w, x, y);
+                return true;
+            }
             const past = k === 1 ? n + width : n - width;
             if (past < 0 || past >= w.size || OPEN[cells[past]]) air = true;
             else bubble = true;

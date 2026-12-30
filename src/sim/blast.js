@@ -1,11 +1,12 @@
 // Explosions. Loose things are thrown away from the middle, the rest burns or breaks.
 
-import { TYPE, STATE, STATE_OF, OPEN, CAP } from '../elements.js';
+import { TYPE, STATE, STATE_OF, OPEN, CAP, HARD } from '../elements.js';
 import { light } from './burning.js';
 import { shatter } from './glass.js';
 
 const NO_LIMIT = 1200;  // ticks
 const BLAST_HEAT = 300; // joules at the middle
+const UNBROKEN = 100;   // things as hard as this only get hot
 
 // Send a particle flying away from a point. Returns false if it has to stay.
 export function fling(w, i, x, y, cx, cy, speed) {
@@ -39,6 +40,7 @@ export function explode(w, cx, cy, radius) {
         if (STATE_OF[t] === STATE.STATIC) { w.temp[i] += BLAST_HEAT * (1 - far) / CAP[t]; w.markWarm(x, y); }
         if (t === TYPE.NANOBOT) arm(w, i, x, y);
         else if (OPEN[t]) { if (r < 0.7) w.set(i, x, y, r < 0.55 ? TYPE.FIRE : TYPE.SMOKE); }
+        else if (HARD[t] >= UNBROKEN) return;
         else if (t === TYPE.STONE) { if (far < 0.4 && r < 0.3) w.set(i, x, y, TYPE.GRAVEL); }
         else if (t === TYPE.WOOD || t === TYPE.WOOD_OILED) { if (r < 0.35) w.set(i, x, y, TYPE.FIRE); else light(w, i, x, y); }
         else if (t === TYPE.ICE) { if (r < 0.35) w.set(i, x, y, TYPE.STEAM); }

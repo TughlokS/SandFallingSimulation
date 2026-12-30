@@ -4,13 +4,16 @@
 // Hot and very fast things add light to what is behind them. Where many overlap,
 // the middle turns white and the edge keeps its color.
 
-import { TYPE, BY_ID } from '../elements.js';
+import { TYPE, BY_ID, STATE, STATE_OF, LOSES } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, SLOT, DUST, SPENT } from '../sim/flying.js';
+import { LIT, RESTS } from '../sim/electric.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT } from '../sim/flying.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
 const DIAMOND = 13;      // cells between the bright spots in a rocket flame
 const LASER_FROM = 0.42; // above this, fire is a clean beam without bright spots
+
+const REDDENS = 300, YELLOWS = 1200; // degrees between which grains hot from friction change color
 
 const light = new Float32Array(3);
 
@@ -47,12 +50,17 @@ export function drawStreaks(w, pixels, touched) {
             glow = rate > 0.08 ? 0.3 + 0.7 * t : 0;
             if (rate > LASER_FROM) { g = 70; b = 40; }
         } else if (type === TYPE.LAVA) { r = 255; g = 120; b = 20; glow = 0.35 + 0.4 * rate; }
-        else if (rate > GLOW_FROM && (type === TYPE.WATER || type === TYPE.ACID || type === TYPE.STEAM)) {
-            // Fast liquid turns white with froth.
+        else if (type === TYPE.MOLTEN_METAL) { r = 255; g = 180; b = 80; glow = 0.45 + 0.4 * rate; }
+        else if (rate > GLOW_FROM && (type === TYPE.WATER || type === TYPE.ACID || type === TYPE.STEAM || type === TYPE.NITROGEN)) {
+            // Fast liquid and gas turn white with froth.
             const t = (rate - GLOW_FROM) / (1 - GLOW_FROM);
             r += (235 - r) * t * 0.35; g += (250 - g) * t * 0.35; b += (255 - b) * t * 0.35;
             glow = 0.3 * t;
-        }
+        } else if (d[p + TEMP] > REDDENS && STATE_OF[type] === STATE.POWDER) {
+            const t = Math.min(1, (d[p + TEMP] - REDDENS) / (YELLOWS - REDDENS));
+            r += (255 - r) * t; g += (150 + 70 * t - g) * t; b += (40 + 60 * t - b) * t;
+            if (t > 0.25) glow = 0.25 + 0.6 * t;
+        } else if (kind === BOLT) glow = d[p + POWER] * (d[p + FUSE] > 1 ? 1.2 : 0.6); // fades before it goes
 
         const path = d[p + PATH] - speed;
         for (let s = 1; s <= steps; s++) {
@@ -64,7 +72,7 @@ export function drawStreaks(w, pixels, touched) {
             if (glow === 0) {
                 // A grain with a short tail.
                 const a = steps === 1 ? 1 : 0.12 + 0.88 * t * t;
-                pixels[i] = mix(pixels[i], r, g, b, type === TYPE.STEAM || type === TYPE.SMOKE ? a * 0.5 : dust ? a * 0.8 : a);
+                pixels[i] = mix(pixels[i], r, g, b, STATE_OF[type] === STATE.GAS ? a * 0.5 : dust ? a * 0.8 : a);
                 continue;
             }
             let k = glow;
@@ -85,5 +93,16 @@ export function drawStreaks(w, pixels, touched) {
             if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
             if (ey === 0 && y > 0) touched[c - chunksX] = 1; else if (ey === 31 && y < height - 1) touched[c + chunksX] = 1;
         }
+    }
+}
+
+// Cells with a charge light up and fade.
+export function drawCharge(w, pixels, touched) {
+    const { cells, charge, lit, litCount, width, chunksX } = w;
+    for (let k = 0; k < litCount; k++) {
+        const i = lit[k], t = (charge[i] - RESTS) / LIT, x = i % width, y = (i / width) | 0;
+        if (t <= 0) continue;
+        touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
+        if (LOSES[cells[i]] !== 0) pixels[i] = add(pixels[i], 90 * t * t, 130 * t * t, 60 * t + 130 * t * t); // or it has moved on
     }
 }

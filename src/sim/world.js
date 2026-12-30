@@ -11,6 +11,9 @@ export const CHUNK_BITS = 5;
 export const CHUNK = 1 << CHUNK_BITS;
 const EDGE = CHUNK - 1;
 
+export const MOST_LIT = 60000; // cells with a charge at once
+const newFront = () => ({ cells: new Int32Array(MOST_LIT), strength: new Float32Array(MOST_LIT), count: 0 });
+
 // History keeps temperatures as whole eighths of a degree.
 export const packTemp = degrees => Math.round(degrees * 8);
 export const unpackTemp = eighths => eighths / 8;
@@ -31,6 +34,11 @@ export class World {
         this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(); // everything in the air, see flying.js
+        // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
+        this.lit = new Int32Array(MOST_LIT); // cells that have some
+        this.litCount = 0;
+        this.front = newFront();             // those it runs on from, and how strong it is there
+        this.nextFront = newFront();
         this.allocate(width, height);
     }
 
@@ -46,6 +54,7 @@ export class World {
         this.vx = new Int8Array(this.size); // sideways speed of liquids
         this.fed = new Uint8Array(this.size); // how well water feeds a damp cell, see soak.js
         this.temp = new Float32Array(this.size).fill(AMBIENT); // see the heat notes in elements.js
+        this.charge = new Uint8Array(this.size); // ticks until a cell takes the next one
 
         this.chunksX = Math.ceil(width / CHUNK);
         this.chunksY = Math.ceil(height / CHUNK);
@@ -57,6 +66,7 @@ export class World {
         this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
         this.heatRates = heatRatesFor(this.size);
         this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
+        this.glows = new Uint8Array(this.chunkCount);     // was drawn with something red hot in it
         this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
 
         // Shared by the searches through connected cells, so they allocate nothing.
@@ -157,6 +167,11 @@ export class World {
         this.shade[i] = this.rand() * SHADES;
     }
 
+    uncharge() {
+        this.charge.fill(0);
+        this.litCount = this.front.count = 0;
+    }
+
     clear() {
         this.cells.fill(TYPE.EMPTY);
         this.life.fill(0);
@@ -164,6 +179,7 @@ export class World {
         this.vy.fill(0);
         this.temp.fill(AMBIENT);
         this.flying.clear();
+        this.uncharge();
         this.wakeAll();
     }
 
@@ -220,6 +236,7 @@ export class World {
         const { runs, data, temps } = snap;
         const drop = this.height - snap.height;
         this.flying.load(snap.flying, drop);
+        this.uncharge();
         let k = 0;
         for (let r = 0; r < runs.length; r += 2) {
             for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {

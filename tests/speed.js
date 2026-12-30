@@ -47,7 +47,10 @@ const SCENES = [
     // Every chunk is warm in this one, so nearly all of the time goes to heat.
     ['whole screen of hot stone', w => { box(w, 0, 0, W, H, T.STONE); if (w.temp) { w.temp.forEach((_, i) => { w.temp[i] = 300 + 200 * w.rand(); }); w.warm.fill(1); } }, 20, 240],
     ['five jets on stone', () => {}, 60, 120, jets],
-    ...(T.ICE ? [['whole screen of ice', w => box(w, 0, 0, W, H, T.ICE), 120, 240]] : [])
+    ...(T.ICE ? [['whole screen of ice', w => box(w, 0, 0, W, H, T.ICE), 120, 240]] : []),
+    ...(T.STEEL ? [['whole screen of hot steel', w => { box(w, 0, 0, W, H, T.STEEL); w.temp.forEach((_, i) => { w.temp[i] = 300 + 200 * w.rand(); }); w.warm.fill(1); }, 20, 240]] : []),
+    ...(T.NITROGEN ? [['nitrogen over a lake', w => { box(w, 0, 200, W, 160, T.WATER); box(w, 0, 100, W, 100, T.NITROGEN); }, 20, 240]] : []),
+    ...(T.ELECTRIC ? [['lightning into steel', w => box(w, 60, 0, W - 60, H, T.STEEL), 60, 240, w => shoot(w, 20, 180, 1, 0, 1, T.ELECTRIC)]] : [])
 ];
 
 for (const [name, fill, before, ticks, each = () => {}] of SCENES) {

@@ -7,6 +7,7 @@ import { updateFire, updateBurningWood } from './burning.js';
 import { updateNanobot } from './nanobot.js';
 import { updateSludge } from './mud.js';
 import { fly } from './flight.js';
+import { runCharge, updateSpark } from './electric.js';
 import { heatPass } from './thermal.js';
 import { seep } from './soak.js';
 
@@ -19,7 +20,7 @@ import { seep } from './soak.js';
 export function step(w, ticks = 1) {
     w.ticks = ticks;
     w.reacting = ticks === 2 || (w.steps & 1) === 0;
-    for (let t = 0; t < ticks; t++) fly(w);
+    for (let t = 0; t < ticks; t++) { fly(w); runCharge(w); }
     const awake = w.nextAwake;
     w.nextAwake = w.awake;
     w.awake = awake;
@@ -47,13 +48,14 @@ export function step(w, ticks = 1) {
                         break;
                     case STATE.POWDER: updatePowder(w, i, x, y, c, type); break;
                     case STATE.LIQUID:
-                        if (type === TYPE.LAVA) updateLava(w, i, x, y, c);
+                        if (type === TYPE.LAVA || type === TYPE.MOLTEN_METAL) updateLava(w, i, x, y, c, type);
                         else if (type === TYPE.NANOBOT) { if (w.reacting) updateNanobot(w, i, x, y, c); }
                         else if (type === TYPE.SLUDGE) updateSludge(w, i, x, y, c);
                         else updateLiquid(w, i, x, y, c, type);
                         break;
                     case STATE.GAS: updateGas(w, i, x, y, c, type); break;
                     case STATE.FIRE: updateFire(w, i, x, y, c); break;
+                    case STATE.SPARK: updateSpark(w, i, x, y, c); break;
                 }
             }
         }

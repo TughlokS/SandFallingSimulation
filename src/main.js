@@ -5,7 +5,7 @@ import { setupToolbar, createClearHold, showHint } from './ui/toolbar.js';
 import { setupElements } from './ui/elements-panel.js';
 import { setupCursor } from './ui/cursor.js';
 import { setupAim } from './ui/aim.js';
-import { BY_KEY } from './elements.js';
+import { setupToolMenu } from './ui/tool-menu.js';
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('sim');
@@ -15,7 +15,8 @@ setupToolbar(game);
 const dialog = setupElements(game);
 setupCursor(game, stage);
 setupAim(game);
-setupPointer(game, stage, () => showHint(`${BY_KEY[game.element].label} is solid. Pick something loose to shoot.`));
+setupPointer(game, stage);
+setupToolMenu(game, stage, showHint);
 setupKeyboard(game, createClearHold(game), dialog);
 
 new ResizeObserver(() => game.fit()).observe(stage);
