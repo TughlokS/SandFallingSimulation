@@ -22,8 +22,9 @@ export function updateNanobot(w, i, x, y, c) {
     for (let k = 0; k < 8; k++) {
         const nx = x + DX[k], ny = y + DY[k];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        const t = cells[ny * width + nx];
+        const n = ny * width + nx, t = cells[n];
         if (t === TYPE.FIRE && w.rand() < CATCHES) return arm(w, i, x, y);
+        if (w.charge[n] !== 0) return arm(w, i, x, y);
         if (!edible(t)) continue;
         let around = 0;
         for (let m = 0; m < 8; m++) {

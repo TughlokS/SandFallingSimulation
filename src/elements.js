@@ -1,17 +1,17 @@
 // Every material is defined here once. The simulation, the renderer and the
 // menus all read this table, so a new element or color only changes this file.
 
-export const STATE = { AIR: 0, POWDER: 1, LIQUID: 2, GAS: 3, FIRE: 4, STATIC: 5 };
+export const STATE = { AIR: 0, POWDER: 1, LIQUID: 2, GAS: 3, FIRE: 4, STATIC: 5, SPARK: 6 };
 
 export const TYPE = {
     EMPTY: 0, SAND: 1, WATER: 2, STONE: 3, FIRE: 4, WOOD: 5, SMOKE: 6, STEAM: 7,
     ACID: 8, OIL: 9, WOOD_OILED: 10, LAVA: 11, ASH: 12, NANOBOT: 13, GRAVEL: 14, GLASS: 15,
     WET_SAND: 16, SLUDGE: 17, ICE: 18, NITROGEN: 19,
-    STEEL: 20, MOLTEN_METAL: 21 // ids stop at 31, see World.packCell
+    STEEL: 20, MOLTEN_METAL: 21, ELECTRIC: 22 // ids stop at 31, see World.packCell
 };
 
 // life: [min, max] steps a new particle starts with.
-//   fire, gases, nanobot: steps left to live. Gases stay below 256, see OILY
+//   fire, gases, nanobot, electricity: steps left to live. Gases stay below 256, see OILY
 //   oil, wood, oiled wood: burn timer, 0 = not burning
 //   wood, sand, gravel, ash: below 0 is what has soaked in, see OILY
 //   acid: strength, from 8 (pure) to 1 (mostly water)
@@ -29,9 +29,12 @@ export const TYPE = {
 //   drag: speed lost per tick     lift: share of gravity it feels, negative rises
 //   bounce: speed kept off a wall     blast: chance of taking neighbor cells along
 //   fuse: ticks in flight before gas, fire and nano bots go back to moving by themselves
+//   reach: cells a bolt gets, for electricity. It doesn't fly, it is there at once.
 //   gentle: what it does when it is too weak to break anything
 //   wear: chance that a grain is ground to dust when it breaks something
 // acid: [strength it takes to dissolve one particle, chance per reaction].
+// wire: [strength a charge loses per cell, joules a full one of 1000 leaves in each]. Only
+// what has this conducts, see electric.js.
 // smother: how well it puts out flames it touches.
 // grain: how strongly the per-particle shade darkens the color.
 // heat: how it takes up, passes on and loses heat. Temperatures are in degrees Celsius.
@@ -100,13 +103,13 @@ export const ELEMENTS = [
         heat: { c: 1.4, k: 0.7, high: [850, 3060, TYPE.LAVA], flameMax: 800, gone: 16000 },
         soak: GRAVEL_SOAKS },
     { id: TYPE.WATER, key: 'water', label: 'Water', group: 'liquid', color: [79, 164, 184], density: 5, state: STATE.LIQUID, maxFall: 100,
-        hard: 1.5, shot: { top: 50, rub: 75, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, gentle: 'Puts out fire' },
+        wire: [50, 8], hard: 1.5, shot: { top: 50, rub: 75, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, gentle: 'Puts out fire' },
         heat: { c: 4.2, k: 0.6, stir: 3, low: [0, 80, TYPE.ICE], high: [100, 600, TYPE.STEAM], gone: 936 } },
     { id: TYPE.STONE, key: 'stone', label: 'Stone', group: 'static', color: [82, 79, 69], density: 100, state: STATE.STATIC,
         acid: [6, 0.035], hard: 60,
         heat: { c: 2.2, k: 1.7, high: [850, 2400, TYPE.LAVA], cracks: [450, 0.01], flameMax: 800, gone: 23000 } },
     { id: TYPE.STEEL, key: 'steel', label: 'Steel', group: 'static', color: [126, 138, 152], density: 100, state: STATE.STATIC, grain: 1.1,
-        acid: [6, 0.02], hard: 180, brittle: [-50, 0.25],
+        wire: [1.4, 14], acid: [6, 0.02], hard: 180, brittle: [-50, 0.25],
         heat: { c: 3.9, k: 45, most: 600, hops: 6, air: 2, high: [1450, 2100, TYPE.MOLTEN_METAL], gone: 45000 } },
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', group: 'static', color: [139, 90, 43], density: 100, state: STATE.STATIC,
         acid: [4, 0.07], hard: 18,
@@ -115,6 +118,9 @@ export const ELEMENTS = [
     { id: TYPE.FIRE, key: 'fire', label: 'Fire', group: 'special', color: [255, 69, 0], density: -1, state: STATE.FIRE, life: [80, 120], glow: true,
         shot: { top: 50, hot: [1200, 4000], punch: 0, mass: 3, heat: [10, 24000], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], gentle: 'Sets wood on fire' },
         heat: { start: 1100 } },
+    { id: TYPE.ELECTRIC, key: 'electricity', label: 'Electricity', group: 'special', color: [140, 180, 255], density: -1, state: STATE.SPARK, life: [12, 30], glow: true,
+        shot: { top: 50, reach: [14, 700], punch: 0, mass: 0, heat: [30, 2600], flow: [0.6, 2.4], width: [2, 1], spread: [0.35, 0.02], drag: 0, lift: 0, gentle: 'Runs through metal and water' },
+        heat: { start: 3000 } },
     { id: TYPE.SMOKE, key: 'smoke', label: 'Smoke', group: 'gas', color: [136, 136, 136], density: -2, state: STATE.GAS, life: [80, 120],
         shot: { top: 12, rub: 40, punch: 0, mass: 1.2, flow: [4, 10], width: [5, 4], spread: [0.4, 0.12], drag: 0.05, lift: -0.2, fuse: [12, 90] } },
     { id: TYPE.STEAM, key: 'steam', label: 'Steam', group: 'gas', color: [230, 230, 250], density: -1, state: STATE.GAS, life: [120, 300],
@@ -124,7 +130,7 @@ export const ELEMENTS = [
         shot: { top: 26, hot: [-190, 40], punch: 1.5, mass: 3, heat: [20, 500], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: 0.15, fuse: [12, 90], gentle: 'Freezes water' },
         heat: { start: -190, gas: { rate: 0.2, stops: -150, most: 20, cost: 0.35 } } },
     { id: TYPE.ACID, key: 'acid', label: 'Acid', group: 'liquid', color: [50, 205, 50], density: 6, state: STATE.LIQUID, maxFall: 96, glow: true, life: [8, 8],
-        hard: 1.5, shot: { top: 44, rub: 70, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, gentle: 'Dissolves slowly' },
+        wire: [30, 8], hard: 1.5, shot: { top: 44, rub: 70, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, gentle: 'Dissolves slowly' },
         heat: { c: 3.9, k: 0.55, stir: 3, high: [110, 600, TYPE.STEAM], gone: 950 } },
     { id: TYPE.OIL, key: 'oil', label: 'Oil', group: 'liquid', color: [51, 51, 51], density: 2, state: STATE.LIQUID, maxFall: 80,
         acid: [3, 0.015], hard: 1.2, shot: { top: 40, rub: 130, punch: 5, mass: 6, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.015], drag: 0.006, bounce: 0.2, gentle: 'Soaks wood' },
@@ -134,10 +140,10 @@ export const ELEMENTS = [
         heat: { c: 1.2, k: 0.14, fire: { flash: 200, auto: 320, burns: 1000 }, gone: 2700 },
         soak: WOOD_SOAKS },
     { id: TYPE.LAVA, key: 'lava', label: 'Lava', group: 'liquid', color: [255, 100, 0], density: 50, state: STATE.LIQUID, maxFall: 56,
-        hard: 7, shot: { top: 26, rub: 250, punch: 16, mass: 16, heat: [200, 7000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
+        wire: [40, 6], hard: 7, shot: { top: 26, rub: 250, punch: 16, mass: 16, heat: [200, 7000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
         heat: { start: 1250, c: 3.5, k: 0.6, stir: 5, air: 0.3, low: [850, 2400, TYPE.STONE], gone: 23000 } },
     { id: TYPE.MOLTEN_METAL, key: 'molten-metal', label: 'Molten Metal', group: 'liquid', color: [255, 176, 64], density: 70, state: STATE.LIQUID, maxFall: 70, glow: true,
-        hard: 9, shot: { top: 26, rub: 200, punch: 18, mass: 18, heat: [250, 8000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
+        wire: [2, 10], hard: 9, shot: { top: 26, rub: 200, punch: 18, mass: 18, heat: [250, 8000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
         heat: { start: 1600, c: 5.5, k: 30, stir: 1, air: 0.3, low: [1450, 2100, TYPE.STEEL], gone: 45000 } },
     { id: TYPE.ASH, key: 'ash', label: 'Ash', group: 'powder', color: [160, 160, 160], density: 3, state: STATE.POWDER, maxFall: 12,
         hard: 0.6, shot: { top: 16, rub: 80, punch: 0.8, mass: 2, flow: [5, 12], width: [5, 4], spread: [0.4, 0.1], drag: 0.03, lift: 0.3, bounce: 0.1 },
@@ -150,11 +156,11 @@ export const ELEMENTS = [
         hard: 9,
         heat: { c: 2.0, k: 1.0, high: [1400, 1470, TYPE.LAVA], cracks: [100, 0.1], gone: 20000 } },
     { id: TYPE.WET_SAND, key: 'wet-sand', label: 'Wet Sand', group: 'powder', color: [158, 122, 66], density: 11, state: STATE.POWDER, maxFall: 106, life: [-84, -84],
-        acid: [8, 0.015], smother: 0.3, hard: 3, shot: { top: 24, rub: 75, punch: 8, wear: 0.5, mass: 11, flow: [5, 11], width: [5, 4], spread: [0.24, 0.04], drag: 0.003, bounce: 0.05, gentle: 'Smothers fire' },
+        wire: [80, 14], acid: [8, 0.015], smother: 0.3, hard: 3, shot: { top: 24, rub: 75, punch: 8, wear: 0.5, mass: 11, flow: [5, 11], width: [5, 4], spread: [0.24, 0.04], drag: 0.003, bounce: 0.05, gentle: 'Smothers fire' },
         heat: { c: 2.6, k: 2.0, gone: 15000 },
         soak: SAND_SOAKS },
     { id: TYPE.SLUDGE, key: 'sludge', label: 'Sludge', group: 'liquid', color: [66, 76, 94], density: 8, state: STATE.LIQUID, maxFall: 64, life: [-144, -144],
-        smother: 0.4, hard: 2.5, shot: { top: 20, rub: 70, punch: 3, mass: 12, flow: [5, 10], width: [5, 4], spread: [0.26, 0.05], drag: 0.008, bounce: 0, gentle: 'Smothers fire' },
+        wire: [70, 12], smother: 0.4, hard: 2.5, shot: { top: 20, rub: 70, punch: 3, mass: 12, flow: [5, 10], width: [5, 4], spread: [0.26, 0.05], drag: 0.008, bounce: 0, gentle: 'Smothers fire' },
         heat: { c: 3.2, k: 1.2, stir: 2, gone: 3500 },
         soak: ASH_SOAKS },
     { id: TYPE.ICE, key: 'ice', label: 'Ice', group: 'static', color: [150, 205, 240], density: 100, state: STATE.STATIC, hard: 7,
@@ -176,7 +182,7 @@ export const STATE_OF = new Uint8Array(size);
 export const MAX_FALL = new Int8Array(size);
 export const LIFE_MIN = new Int16Array(size);
 export const LIFE_RANGE = new Int16Array(size);
-// 1 for cells other particles can move into: air, gas and fire.
+// 1 for cells other particles can move into: air, gas, fire and sparks.
 export const OPEN = new Uint8Array(size);
 for (const e of ELEMENTS) {
     DENSITY[e.id] = e.density;
@@ -186,7 +192,7 @@ for (const e of ELEMENTS) {
         LIFE_MIN[e.id] = e.life[0];
         LIFE_RANGE[e.id] = e.life[1] - e.life[0];
     }
-    OPEN[e.id] = e.state === STATE.AIR || e.state === STATE.GAS || e.state === STATE.FIRE ? 1 : 0;
+    OPEN[e.id] = e.state === STATE.POWDER || e.state === STATE.LIQUID || e.state === STATE.STATIC ? 0 : 1;
 }
 
 // Heat. A stored temperature may run past the point where the material changes. What it
@@ -296,11 +302,13 @@ export const BRITTLE_AT = new Float32Array(size).fill(-Infinity), BRITTLE = new 
 export const ACID_COST = new Uint8Array(size); // 0: acid leaves it alone
 export const ACID_RATE = new Float32Array(size);
 export const SMOTHER = new Float32Array(size);
+export const LOSES = new Float32Array(size), WIRE_HEAT = new Float32Array(size); // 0: does not conduct
 for (const e of ELEMENTS) {
     HARD[e.id] = e.hard ?? 0;
     if (e.brittle) [BRITTLE_AT[e.id], BRITTLE[e.id]] = e.brittle;
     [ACID_COST[e.id], ACID_RATE[e.id]] = e.acid ?? [0, 0];
     SMOTHER[e.id] = e.smother ?? 0;
+    if (e.wire) [LOSES[e.id], WIRE_HEAT[e.id]] = e.wire;
 }
 
 export const SHADES = 30;

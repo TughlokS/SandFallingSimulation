@@ -3,7 +3,9 @@
 import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START } from '../elements.js';
 import { fly1, dragAt, pullOn } from './flight.js';
 import { isFalling } from './impact.js';
+import { bolt, FULL } from './electric.js';
 
+const CELLS_PER_METER = 100, TICKS_PER_SECOND = 120;
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
 const between = ([a, b], t) => a + (b - a) * t;
 
@@ -41,6 +43,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
         const side = (w.rand() - 0.5) * (width - 1);
         // A wide jet at the edge of the screen must not start outside it.
         const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
+        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force)); continue; }
         const p = w.flying.add(px, py, dx * cos - dy * sin, dx * sin + dy * cos, type,
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
             shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT, temp);
@@ -49,6 +52,9 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
         fly1(w, p, w.rand());
     }
 }
+
+// Of a bolt from the jet, up to FULL.
+const chargeOf = force => FULL * (0.05 + 0.95 * force * force);
 
 // What one particle does at this share of its top speed. Energy grows with the
 // square of the speed, like the wear from a real sandblaster or water jet.
@@ -63,7 +69,8 @@ export function firstHit(w, x, y, dx, dy, force, type) {
     const { shot } = BY_ID[type], speed = speedFor(shot, force), { cells, width, height } = w;
     const stops = (tx, ty) => !OPEN[cells[ty * width + tx]] && !isFalling(w, ty * width + tx, ty);
     let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y);
-    for (let ticks = shot.fuse ? shot.fuse[1] : NO_LIMIT; ticks > 0; ticks--) {
+    const most = shot.reach ? between(shot.reach, force) / speed : shot.fuse ? shot.fuse[1] : NO_LIMIT;
+    for (let ticks = most; ticks > 0; ticks--) {
         const keep = 1 - dragAt(shot, Math.hypot(vx, vy));
         vx *= keep;
         vy = vy * keep + pullOn(shot);
@@ -106,6 +113,11 @@ const VAPORIZES = 18000; // joules per hit
 // For the values beside the cursor.
 export function describe(type, force) {
     const { shot } = BY_ID[type];
+    if (shot.reach) return {
+        volts: 1000 * 10 ** (4 * force),
+        reach: between(shot.reach, force) / CELLS_PER_METER,
+        effect: heatAt(shot, force) * between(shot.flow, force) >= MELTS ? 'Melts stone' : shot.gentle
+    };
     const rate = speedFor(shot, force) / shot.top;
     const heat = heatAt(shot, rate), punch = punchAt(shot, rate);
     const stone = punch / HARD[TYPE.STONE] - BREAK_FROM, wood = punch / HARD[TYPE.WOOD] - BREAK_FROM;
@@ -124,7 +136,7 @@ export function describe(type, force) {
     else effect = shot.gentle ?? 'Gentle push';
     return {
         celsius: Math.round(jetTemp(shot, rate, START[type])),
-        metersPerSecond: speedFor(shot, force) * 1.2, // 120 ticks a second, 100 cells a meter
+        metersPerSecond: speedFor(shot, force) * TICKS_PER_SECOND / CELLS_PER_METER,
         effect
     };
 }

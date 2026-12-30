@@ -4,6 +4,9 @@ import { BY_KEY, cssColor } from '../elements.js';
 import { describe, spreadFor } from '../sim/jet.js';
 import { degrees, describeCell, READ_MS } from './cursor.js';
 
+const short = v => v < 10 ? v.toFixed(1) : `${Math.round(v)}`;
+const voltage = v => v < 1e6 ? `${short(v / 1e3)} kV` : `${short(v / 1e6)} MV`;
+
 const GAP = 26, MARGIN = 8; // pixels between the values and the cursor, and to the edge of the screen
 
 export function setupAim(game) {
@@ -46,9 +49,9 @@ export function setupAim(game) {
             readAt = 0;
             return;
         }
-        const jet = describe(material.id, aim.force), v = jet.metersPerSecond;
-        put(heat, degrees(jet.celsius));
-        put(speed, `${v < 10 ? v.toFixed(1) : Math.round(v)} m/s${aim.locked ? ' \u00b7 locked' : ''}`);
+        const jet = describe(material.id, aim.force), bolt = jet.volts !== undefined;
+        put(heat, bolt ? voltage(jet.volts) : degrees(jet.celsius));
+        put(speed, `${bolt ? `Reaches ${short(jet.reach)} m` : `${short(jet.metersPerSecond)} m/s`}${aim.locked ? ' \u00b7 locked' : ''}`);
         put(effect, jet.effect);
         const now = performance.now();
         if (now - readAt < READ_MS) return;

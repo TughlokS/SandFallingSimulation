@@ -2,7 +2,7 @@
 // so even the fastest one can't skip through a thin wall.
 
 import { TYPE, STATE, STATE_OF, BY_ID, OPEN, DENSITY, MAX_FALL } from '../elements.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, SPENT } from './flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, BOLT, SPENT } from './flying.js';
 import { UNIT } from './motion.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
@@ -20,7 +20,9 @@ export function fly(w) {
     if (f.n === 0) return;
     f.version++;
     for (let p = (f.n - 1) * SLOT; p >= 0; p -= SLOT) {
-        if (f.data[p + KIND] >= SPENT) f.remove(p); // was drawn, now gone
+        const kind = f.data[p + KIND];
+        if (kind >= SPENT) f.remove(p); // was drawn, now gone
+        else if (kind === BOLT) { if (--f.data[p + FUSE] <= 0) f.remove(p); } // stands still
         else fly1(w, p, 1);
     }
 }

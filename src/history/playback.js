@@ -153,6 +153,7 @@ export class Playback {
     apply(frame, flying) {
         const { world: w, shown, shownTemps, buffer, halves } = this;
         w.flying.load(flying);
+        w.uncharge();
         this.flying = flying;
         this.flyingVersion = w.flying.version;
         for (let r = 0; r < frame.count; r++) {

@@ -86,7 +86,7 @@ export function freezeOut(w, cx, cy) {
 }
 
 // Fire needs air. Smoke and steam have none to spare.
-const isAir = t => t === TYPE.EMPTY || t === TYPE.FIRE;
+const isAir = t => t === TYPE.EMPTY || t === TYPE.FIRE || t === TYPE.ELECTRIC;
 export const hasAir = (w, i, x, y) => (y > 0 && isAir(w.cells[i - w.width])) || (x > 0 && isAir(w.cells[i - 1])) ||
     (x < w.width - 1 && isAir(w.cells[i + 1])) || (y < w.height - 1 && isAir(w.cells[i + w.width]));
 

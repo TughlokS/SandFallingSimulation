@@ -7,6 +7,7 @@ import { updateFire, updateBurningWood } from './burning.js';
 import { updateNanobot } from './nanobot.js';
 import { updateSludge } from './mud.js';
 import { fly } from './flight.js';
+import { runCharge, updateSpark } from './electric.js';
 import { heatPass } from './thermal.js';
 import { seep } from './soak.js';
 
@@ -19,7 +20,7 @@ import { seep } from './soak.js';
 export function step(w, ticks = 1) {
     w.ticks = ticks;
     w.reacting = ticks === 2 || (w.steps & 1) === 0;
-    for (let t = 0; t < ticks; t++) fly(w);
+    for (let t = 0; t < ticks; t++) { fly(w); runCharge(w); }
     const awake = w.nextAwake;
     w.nextAwake = w.awake;
     w.awake = awake;
@@ -54,6 +55,7 @@ export function step(w, ticks = 1) {
                         break;
                     case STATE.GAS: updateGas(w, i, x, y, c, type); break;
                     case STATE.FIRE: updateFire(w, i, x, y, c); break;
+                    case STATE.SPARK: updateSpark(w, i, x, y, c); break;
                 }
             }
         }

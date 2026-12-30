@@ -1,7 +1,7 @@
 // Particles that were shot or thrown. They fly free of the grid, at any speed and
 // angle, and go back into it when they land. All of them live in one flat array.
 
-import { START } from '../elements.js';
+import { START, TYPE } from '../elements.js';
 
 // Where each value sits in a particle's slot.
 export const X = 0, Y = 1, VX = 2, VY = 3; // cells, and cells per tick
@@ -15,6 +15,7 @@ export const TEMP = 12;        // its temperature
 export const SLOT = 13;
 
 export const DUST = 32;  // only for show: vanishes when it lands
+export const BOLT = TYPE.ELECTRIC | DUST; // a piece of lightning, from PX, PY to X, Y
 export const SPENT = 64; // already landed, drawn once more so its streak reaches the wall
 
 const MAX_FLYING = 6000;

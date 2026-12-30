@@ -5,7 +5,7 @@ import {
     TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROUS, DRY_AS, HOLDS
 } from '../elements.js';
 import { CHUNK } from '../sim/world.js';
-import { drawStreaks } from './streaks.js';
+import { drawStreaks, drawCharge } from './streaks.js';
 
 const LIFT = 6;      // brightness added before the shade is taken away
 const GRAIN = 0.7;   // default strength of the shade
@@ -128,6 +128,7 @@ function liveColor(type, life, shade, degrees) {
         if (life > 40) return pack(255, 95 + f, f >> 1);
         return pack(145 + f, 10 + f, 10);
     }
+    if (type === TYPE.ELECTRIC) return f & 8 ? pack(235, 245, 255) : pack(70 + 3 * f, 110 + 3 * f, 255);
     if (type === TYPE.NANOBOT && life < 0) return f & 8 ? pack(255, 255, 255) : pack(255, 150, 60); // about to explode
     const [r, g, b] = type === TYPE.ACID ? ACID[life > 8 ? 8 : life < 0 ? 0 : life] : COLOR[type];
     if (BURNS[type] !== 0) {
@@ -140,7 +141,7 @@ function liveColor(type, life, shade, degrees) {
 
 // Colors that change all the time, and those that do while something burns or fades.
 const ALWAYS_LIVE = new Uint8Array(32);
-for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.MOLTEN_METAL, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_LIVE[t] = 1;
+for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.MOLTEN_METAL, TYPE.ACID, TYPE.NANOBOT, TYPE.ELECTRIC]) ALWAYS_LIVE[t] = 1;
 const LIVE = new Uint8Array(32);
 for (const { id } of ELEMENTS) if (THINS[id] || BURNS[id] !== 0) LIVE[id] = 1;
 
@@ -177,8 +178,9 @@ export class Renderer {
             redraw[c] = streaked[c] = 0;
         }
         this.eachStrip((x0, y0, x1, y1) => heatView ? this.paintHeat(x0, y0, x1, y1) : this.paint(x0, y0, x1, y1));
-        if (w.flying.n > 0) {
+        if (w.flying.n > 0 || w.litCount > 0) {
             drawStreaks(w, this.pixels, streaked);
+            drawCharge(w, this.pixels, streaked);
             for (let c = 0; c < chunkCount; c++) dirty[c] |= streaked[c];
         }
         this.eachStrip((x0, y0, x1, y1) => this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0));
