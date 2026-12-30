@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { TYPE, STATE, STATE_OF, BY_ID, CAP } from '../src/elements.js';
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
-import { zap, FULL, LIT } from '../src/sim/electric.js';
+import { zap, isLit, FULL, LIT, RESTS } from '../src/sim/electric.js';
 import { shoot, describe, firstHit, canShoot } from '../src/sim/jet.js';
 import { KIND, X, Y, PX, PY, SLOT, DUST } from '../src/sim/flying.js';
 import { UndoHistory } from '../src/history/undo.js';
@@ -82,12 +82,15 @@ test('a closed ring of steel goes dark again', () => each((world, at) => {
     assert.equal(w.count(STEEL), 3600 - 2704, at);
 }, 1));
 
-test('a cell that is lit takes no other charge', () => {
+test('a cell that is lit, or was a moment ago, takes no other charge', () => {
     const w = make(20, 20);
     box(w, 0, 10, 20, 2, STEEL);
     assert.equal(zap(w, 10 * 20 + 5, FULL), true);
     assert.equal(zap(w, 10 * 20 + 5, FULL), false);
     for (let t = 0; t < LIT; t++) step(w);
+    assert.equal(isLit(w, 10 * 20 + 5), false);
+    assert.equal(zap(w, 10 * 20 + 5, FULL), false);
+    for (let t = 0; t < RESTS; t++) step(w);
     assert.equal(zap(w, 10 * 20 + 5, FULL), true);
 });
 
@@ -98,7 +101,7 @@ test('charge warms what it runs through, less the weaker it gets', () => {
     zap(w, 5 * 60, FULL);
     for (let t = 0; t < 10; t++) step(w);
     const warmth = x => temp(w, x, 5) - 20;
-    between(warmth(1), 1, 3, 'beside it');
+    between(warmth(1), 2, 5, 'beside it');
     assert.ok(warmth(16) < warmth(1) / 2 && warmth(16) > 0, `${warmth(16)}`);
     assert.equal(temp(w, 40, 5), 20);
 });

@@ -6,7 +6,7 @@
 
 import { TYPE, BY_ID, STATE, STATE_OF, LOSES } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
-import { LIT } from '../sim/electric.js';
+import { LIT, RESTS } from '../sim/electric.js';
 import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT } from '../sim/flying.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
@@ -100,7 +100,8 @@ export function drawStreaks(w, pixels, touched) {
 export function drawCharge(w, pixels, touched) {
     const { cells, charge, lit, litCount, width, chunksX } = w;
     for (let k = 0; k < litCount; k++) {
-        const i = lit[k], t = charge[i] / LIT, x = i % width, y = (i / width) | 0;
+        const i = lit[k], t = (charge[i] - RESTS) / LIT, x = i % width, y = (i / width) | 0;
+        if (t <= 0) continue;
         touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
         if (LOSES[cells[i]] !== 0) pixels[i] = add(pixels[i], 90 * t * t, 130 * t * t, 60 * t + 130 * t * t); // or it has moved on
     }

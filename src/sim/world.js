@@ -54,7 +54,7 @@ export class World {
         this.vx = new Int8Array(this.size); // sideways speed of liquids
         this.fed = new Uint8Array(this.size); // how well water feeds a damp cell, see soak.js
         this.temp = new Float32Array(this.size).fill(AMBIENT); // see the heat notes in elements.js
-        this.charge = new Uint8Array(this.size); // ticks a cell stays lit
+        this.charge = new Uint8Array(this.size); // ticks until a cell takes the next one
 
         this.chunksX = Math.ceil(width / CHUNK);
         this.chunksY = Math.ceil(height / CHUNK);
@@ -66,6 +66,7 @@ export class World {
         this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
         this.heatRates = heatRatesFor(this.size);
         this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
+        this.glows = new Uint8Array(this.chunkCount);     // was drawn with something red hot in it
         this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
 
         // Shared by the searches through connected cells, so they allocate nothing.

@@ -4,7 +4,7 @@
 import {
     TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROUS, DRY_AS, HOLDS
 } from '../elements.js';
-import { CHUNK } from '../sim/world.js';
+import { CHUNK, CHUNK_BITS } from '../sim/world.js';
 import { drawStreaks, drawCharge } from './streaks.js';
 
 const LIFT = 6;      // brightness added before the shade is taken away
@@ -200,16 +200,18 @@ export class Renderer {
     }
 
     paint(x0, y0, x1, y1) {
-        const { cells, life, shade, temp, width } = this.world, pixels = this.pixels;
+        const { cells, life, shade, temp, glows, width, chunksX } = this.world, pixels = this.pixels;
         const background = PALETTE[0];
         for (let y = y0; y < y1; y++) {
-            for (let i = y * width + x0, end = y * width + x1; i < end; i++) {
+            const row = y * width, chunks = (y >> CHUNK_BITS) * chunksX;
+            for (let i = row + x0, end = row + x1; i < end; i++) {
                 const type = cells[i];
-                pixels[i] = type === TYPE.EMPTY ? background
-                    : ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0) ? liveColor(type, life[i], shade[i], temp[i])
-                    : temp[i] > GLOWS_FROM && CAP[type] !== 0 ? glow(type, temp[i], shade[i])
-                    : life[i] < 0 && POROUS[type] ? stain(type, life[i], shade[i])
-                    : PALETTE[type * SHADES + shade[i]];
+                if (type === TYPE.EMPTY) pixels[i] = background;
+                else if (ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0)) pixels[i] = liveColor(type, life[i], shade[i], temp[i]);
+                else if (temp[i] > GLOWS_FROM && CAP[type] !== 0) {
+                    pixels[i] = glow(type, temp[i], shade[i]);
+                    glows[chunks + ((i - row) >> CHUNK_BITS)] = 1; // it has to be drawn again when it has cooled
+                } else pixels[i] = life[i] < 0 && POROUS[type] ? stain(type, life[i], shade[i]) : PALETTE[type * SHADES + shade[i]];
             }
         }
     }

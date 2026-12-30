@@ -6,7 +6,7 @@
 
 import {
     TYPE, STATE, STATE_OF, OPEN, AMBIENT, START, CAP, LOW, HIGH, LOW_DONE, HIGH_DONE, LOW_TO, HIGH_TO,
-    HOPS, GAS_STOPS, GAS_MOST, GAS_COST, FLAME_MAX, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, DROP, IN_WATER, isDamp
+    HOPS, GAS_STOPS, GAS_MOST, GAS_COST, FLAME_MAX, SPARED, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, DROP, IN_WATER, isDamp
 } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from './world.js';
 import { boilAcid } from './acid.js';
@@ -118,7 +118,8 @@ function conduct(w, c, cx, cy, leftward) {
                     if (side === 0 ? x === coldX : y === coldY) continue;
                     const tn = near < LOW[b] ? LOW[b] : near > HIGH[b] ? HIGH[b] : near;
                     if (tn === t) continue;
-                    if ((burning && t > tn && tn > FLAME_MAX[b]) || (burningToo && tn > t && t > FLAME_MAX[a])) continue;
+                    // Some things get only so hot from it.
+                    if (t > tn ? tn > (burning ? FLAME_MAX[b] : SPARED[a << 5 | b]) : t > (burningToo ? FLAME_MAX[a] : SPARED[b << 5 | a])) continue;
                     const both = a << 5 | b, most = limit[both];
                     let share = pair[both];
                     if (share < flame && (burning || burningToo || (fuel && tn > GLOW) || (fuelToo && t > GLOW))) share = flame;
@@ -177,7 +178,10 @@ function conduct(w, c, cx, cy, leftward) {
         edges |= sidesOf(x, y, x0, y0, x1, y1);
     }
     for (let m = 0; m < METALS.length; m++) if (kinds >>> METALS[m] & 1) hop(w, METALS[m], c, x0, y0, x1, y1, leftward);
-    if (most > REDDENS - AMBIENT) w.redraw[c] = 1;
+    if (most > REDDENS - AMBIENT || w.glows[c] !== 0) {
+        w.redraw[c] = 1;
+        w.glows[c] = 0;
+    }
     if (edges & 1 && cx > 0) ask(w, c - 1);
     if (edges & 2 && cx < w.chunksX - 1) ask(w, c + 1);
     if (edges & 4 && cy > 0) ask(w, c - w.chunksX);

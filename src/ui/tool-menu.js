@@ -11,6 +11,13 @@ export function fitSlider(slider, { label, min, max, step }) {
     slider.step = step;
     slider.setAttribute('aria-label', label);
 }
+// Move it there. Returns what that is called, which screen readers say too.
+export function moveSlider(slider, setting, value) {
+    const words = setting.says(value);
+    slider.value = value;
+    slider.setAttribute('aria-valuetext', words);
+    return words;
+}
 
 export function setupToolMenu(game, stage, showHint) {
     const menu = document.getElementById('tool-menu');
@@ -22,12 +29,7 @@ export function setupToolMenu(game, stage, showHint) {
         menu.hidden = true;
         slider.blur(); // or the arrow keys would still go to it
     };
-    const show = () => {
-        const now = game.tools.settings[tool];
-        slider.value = now;
-        value.textContent = SETTINGS[tool].says(now);
-        slider.setAttribute('aria-valuetext', value.textContent);
-    };
+    const show = () => { value.textContent = moveSlider(slider, SETTINGS[tool], game.tools.settings[tool]); };
 
     function open(clientX, clientY) {
         tool = game.tool;
@@ -49,6 +51,8 @@ export function setupToolMenu(game, stage, showHint) {
         else showHint('This tool has no settings');
     });
     menu.addEventListener('contextmenu', e => e.preventDefault());
+    // A click beside the slider would take the arrow keys away from it.
+    menu.addEventListener('mousedown', e => { if (e.target !== slider) e.preventDefault(); });
     slider.addEventListener('input', () => game.changeSetting(tool, Number(slider.value)));
 
     // The cursor is still beside the panel when it opens, so the wheel works there too.
@@ -61,7 +65,7 @@ export function setupToolMenu(game, stage, showHint) {
 
     // Anything else closes it. A click goes on to where it landed, so it draws at once.
     window.addEventListener('pointerdown', e => { if (tool && !menu.contains(e.target)) close(); }, { capture: true });
-    window.addEventListener('keydown', e => { if (tool && (e.key === 'Escape' || e.key === 'Enter')) close(); });
+    window.addEventListener('keydown', e => { if (tool && ['Escape', 'Enter', 'Tab'].includes(e.key)) close(); });
     window.addEventListener('resize', close);
     game.addEventListener('change', () => { if (tool) tool === game.tool ? show() : close(); });
 }

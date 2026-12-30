@@ -1,7 +1,7 @@
 // The tool buttons, their sliders, and the playback bar.
 
 import { SETTINGS } from '../tool-state.js';
-import { fitSlider } from './tool-menu.js';
+import { fitSlider, moveSlider } from './tool-menu.js';
 
 const CLEAR_HOLD_MS = 500;
 const $ = id => document.getElementById(id);
@@ -121,7 +121,8 @@ export function setupToolbar(game) {
             if (name === 'clear') continue;
             tool.querySelector('button').setAttribute('aria-pressed', isOn(name));
             const slider = tool.querySelector('input');
-            if (slider) slider.value = name === 'grid' ? game.cellSize : game.tools.settings[name];
+            if (name === 'grid') slider.value = game.cellSize;
+            else if (slider) moveSlider(slider, SETTINGS[name], game.tools.settings[name]);
         }
         $('undo').disabled = !game.undoHistory.canUndo;
         $('redo').disabled = !game.undoHistory.canRedo;

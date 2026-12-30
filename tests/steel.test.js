@@ -10,7 +10,7 @@ import { ToolState } from '../src/tool-state.js';
 import { X, KIND, SLOT, DUST } from '../src/sim/flying.js';
 import { make, box, hotBox, run, each, between, awakeCount, meanRow, secondsUntil, flames, hottest, insulate, temp } from './helpers.js';
 
-const { EMPTY, SAND, WATER, STONE, FIRE, OIL, LAVA, NANOBOT, GRAVEL, STEEL, MOLTEN_METAL, NITROGEN, ACID, ICE } = TYPE;
+const { EMPTY, SAND, WATER, STONE, FIRE, OIL, LAVA, NANOBOT, GRAVEL, STEEL, MOLTEN_METAL, NITROGEN, ACID, ICE, GLASS } = TYPE;
 
 const inAir = (w, type) => {
     let n = 0;
@@ -202,6 +202,18 @@ test('molten metal boils water, melts ice, lights oil and leaves stone solid', (
     run(stone, 1200);
     assert.equal(stone.count(LAVA), 0, at);
     assert.equal(stone.count(STONE), 1600, at);
+}, 1));
+
+test('a deep pool of molten metal melts no stone, gravel or glass, not even for a while', () => each((world, at) => {
+    for (const type of [STONE, GRAVEL, GLASS]) {
+        const w = world(60, 60);
+        box(w, 0, 10, 60, 50, type);
+        box(w, 10, 10, 40, 40, MOLTEN_METAL);
+        for (let t = 0; t < 40; t++) {
+            run(w, 30);
+            assert.equal(w.count(LAVA), 0, `${BY_ID[type].key} after ${t / 2} s, ${at}`);
+        }
+    }
 }, 1));
 
 test('the thermometer and the jet say what the metal does', () => {

@@ -1,8 +1,8 @@
 // Electricity: bolts through the air, and charge that runs through whatever conducts.
 //
 // A charge is a front that moves out from where it was put in. Every cell it enters
-// lights up, takes some heat and passes on a little less than it got. A cell that is lit
-// takes no other charge, so a front never turns back and always runs out.
+// lights up, takes some heat and passes on a little less than it got. A cell that is lit,
+// or was a moment ago, takes no other charge, so a front never turns back and always runs out.
 
 import { TYPE, OPEN, CAP, MAX_TEMP, LOSES, WIRE_HEAT } from '../elements.js';
 import { MOST_LIT } from './world.js';
@@ -13,6 +13,9 @@ import { arm } from './blast.js';
 
 export const FULL = 1000;  // strength of the strongest bolt
 export const LIT = 24;     // ticks a cell stays lit
+// Ticks it stays dark after that. A large area that flashes more than three times a second
+// can set off seizures, so together these have to be more than 40.
+export const RESTS = 24;
 const RINGS = 6;           // cells a front moves per tick
 const LIGHTS = 0.2;        // chance that a bolt lights fuel, however weak it is
 
@@ -27,11 +30,13 @@ function enter(w, i, x, y, strength) {
     const type = w.cells[i], front = w.front, at = front.count++;
     front.cells[at] = i;
     front.strength[at] = strength;
-    w.charge[i] = LIT;
+    w.charge[i] = LIT + RESTS;
     w.lit[w.litCount++] = i;
     w.temp[i] = Math.min(MAX_TEMP, w.temp[i] + WIRE_HEAT[type] * strength / FULL / CAP[type]);
     w.markWarm(x, y);
 }
+
+export const isLit = (w, i) => w.charge[i] > RESTS;
 
 // One tick for all the charge there is.
 export function runCharge(w) {
@@ -115,7 +120,7 @@ function show(w, x0, y0, x1, y1, shines) {
 function strike(w, i, strength, joules) {
     const type = w.cells[i], x = i % w.width, y = (i / w.width) | 0;
     if (type === TYPE.NANOBOT) return arm(w, i, x, y);
-    if (LOSES[type] !== 0) return zap(w, i, strength); // or it is lit already
+    if (LOSES[type] !== 0) return zap(w, i, strength); // or it takes none yet
     w.temp[i] = Math.min(MAX_TEMP, w.temp[i] + joules / CAP[type]);
     w.markWarm(x, y);
     w.wake(x, y);
