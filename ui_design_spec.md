@@ -76,7 +76,7 @@ The app consists of three Z-Index layers:
 - A band stretches from the nozzle to the pointer. It goes from 6px and faint to 2px and bright as the force rises.
 - Full force is a seventh of the window's shorter side, between 72px and 180px. Toward an edge that is closer than that, the room that is left is enough, but never less than 40px. The first 8px do nothing.
 - Two dashed lines show how far the jet spreads.
-- A panel shows the force in large digits, then the temperature of the jet, its speed, what it can do, and what it is about to hit and how hot that is. Electricity shows its voltage and its reach instead of temperature and speed. The panel sits beside the pointer on the side away from the jet. On touch screens it sits at the top, or at the bottom while the hand is up there. It never leaves the screen.
+- A panel shows the force in large digits, then the temperature of the jet, its speed, what it can do, and what it is about to hit and how hot that is. Electricity shows its voltage and its reach instead of temperature and speed, and also its temperature once it is a beam. The panel sits beside the pointer on the side away from the jet. On touch screens it sits at the top, or at the bottom while the hand is up there. It never leaves the screen.
 
 ### 3.3 Tool settings
 

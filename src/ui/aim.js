@@ -49,9 +49,10 @@ export function setupAim(game) {
             readAt = 0;
             return;
         }
-        const jet = describe(material.id, aim.force), bolt = jet.volts !== undefined;
+        const jet = describe(material.id, aim.force, game.spread), bolt = jet.volts !== undefined;
         put(heat, bolt ? voltage(jet.volts) : degrees(jet.celsius));
-        put(speed, `${bolt ? `Reaches ${short(jet.reach)} m` : `${short(jet.metersPerSecond)} m/s`}${aim.locked ? ' \u00b7 locked' : ''}`);
+        const reach = bolt && `${jet.celsius === null ? 'Reaches' : `${degrees(jet.celsius)}, reaches`} ${short(jet.reach)} m`;
+        put(speed, `${bolt ? reach : `${short(jet.metersPerSecond)} m/s`}${aim.locked ? ' \u00b7 locked' : ''}`);
         put(effect, jet.effect);
         const now = performance.now();
         if (now - readAt < READ_MS) return;

@@ -16,6 +16,7 @@ export const SLOT = 13;
 
 export const DUST = 32;  // only for show: vanishes when it lands
 export const BOLT = TYPE.ELECTRIC | DUST; // a piece of lightning, from PX, PY to X, Y
+export const ARC = 0, BEAM = 1, BURSTS = 2; // the SHADE of a bolt: thin, straight and thick, or that with a flash at its end
 export const SPENT = 64; // already landed, drawn once more so its streak reaches the wall
 
 const MAX_FLYING = 6000;

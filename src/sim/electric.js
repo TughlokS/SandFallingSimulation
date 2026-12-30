@@ -6,7 +6,7 @@
 
 import { TYPE, OPEN, CAP, MAX_TEMP, LOSES, WIRE_HEAT } from '../elements.js';
 import { MOST_LIT } from './world.js';
-import { BOLT, PX, PY, POWER } from './flying.js';
+import { BOLT, ARC, BEAM, BURSTS, PX, PY, POWER } from './flying.js';
 import { light } from './burning.js';
 import { settle } from './thermal.js';
 import { arm } from './blast.js';
@@ -70,6 +70,7 @@ const LOOKS_WIDE = 0.6, BENDS = 0.75; // radians to each side
 const PIECE = [2, 7];      // cells
 const SEES = [6, 26];      // cells ahead, more for a bolt that reaches further
 const DIMMEST = 0.35;
+const FORKS = 0.12;        // chance per piece for a side branch
 
 // A bolt gets where it goes at once. It is made of short pieces that point roughly the
 // same way, until it sees something that conducts and goes for that. It ends at the first
@@ -102,6 +103,7 @@ export function bolt(w, x, y, angle, reach, strength, joules) {
             else { cx = tx; cy = ty; }
         }
         show(w, fromX, fromY, x, y, shines);
+        if (w.rand() < FORKS) wander(w, fromX, fromY, aim + (w.rand() < 0.5 ? -1 : 1) * (0.4 + w.rand() * 0.6), 2 + w.rand() * 4 | 0, shines * 0.55);
         if (hits >= 0) strike(w, hits, strength, joules);
         if (hits >= 0 || left) return;
         reach -= length;
@@ -109,12 +111,104 @@ export function bolt(w, x, y, angle, reach, strength, joules) {
 }
 
 // Only for show, see fly in flight.js.
-function show(w, x0, y0, x1, y1, shines) {
-    const p = w.flying.add(x1, y1, x1 - x0, y1 - y0, BOLT, 0, 0, SHOWS), d = w.flying.data;
+function show(w, x0, y0, x1, y1, shines, look = ARC, ticks = SHOWS) {
+    const p = w.flying.add(x1, y1, x1 - x0, y1 - y0, BOLT, look, 0, ticks), d = w.flying.data;
     if (p < 0) return;
     d[p + PX] = x0;
     d[p + PY] = y0;
     d[p + POWER] = shines;
+}
+
+// Can something that is only for show go there in a straight line? Not through two corners either.
+function isClear(w, x0, y0, x1, y1) {
+    const open = (x, y) => x >= 0 && x < w.width && y >= 0 && y < w.height && OPEN[w.cells[y * w.width + x]] === 1;
+    const steps = Math.ceil(2 * Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 0.5));
+    let cx = Math.floor(x0), cy = Math.floor(y0);
+    for (let s = 1; s <= steps; s++) {
+        const x = Math.floor(x0 + (x1 - x0) * s / steps), y = Math.floor(y0 + (y1 - y0) * s / steps);
+        if (!open(x, y) || (x !== cx && y !== cy && !open(x, cy) && !open(cx, y))) return false;
+        cx = x;
+        cy = y;
+    }
+    return true;
+}
+
+// A side branch that leads nowhere.
+function wander(w, x, y, angle, pieces, shines) {
+    for (; pieces > 0; pieces--) {
+        const a = angle + (w.rand() * 2 - 1) * BENDS, length = 2 + w.rand() * 4;
+        const toX = x + Math.cos(a) * length, toY = y + Math.sin(a) * length;
+        if (!isClear(w, x, y, toX, toY)) return;
+        show(w, x, y, toX, toY, shines);
+        x = toX;
+        y = toY;
+        shines *= 0.8;
+    }
+}
+
+// --- The beam that bolts join into at high force ---
+
+const SPOTS = 3;           // cells a tick it heats
+const RUNS_OFF = 0.85;     // share of its heat that a conductor carries away
+const ARC_EVERY = 45;      // cells of beam for each arc around it that starts in a tick
+const ARC_LONG = [12, 50], ARC_OUT = [3, 9]; // cells
+
+// A straight line to the first thing in the way. focus says how much of a beam it is yet.
+export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees) {
+    const { cells, width, height } = w;
+    let far = 0, cx = Math.floor(x), cy = Math.floor(y), hits = -1;
+    while (far < reach) {
+        const tx = Math.floor(x + dx * (far + 0.5)), ty = Math.floor(y + dy * (far + 0.5));
+        if (tx < 0 || tx >= width || ty < 0 || ty >= height) break;
+        if (!OPEN[cells[ty * width + tx]]) hits = ty * width + tx;
+        else if (tx !== cx && ty !== cy && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) hits = cy * width + tx;
+        if (hits >= 0) break;
+        cx = tx;
+        cy = ty;
+        far += 0.5;
+    }
+    if (far > 0) show(w, x, y, x + dx * far, y + dy * far, focus, hits >= 0 ? BURSTS : BEAM, w.ticks + 1); // until the next one is there
+    arcs(w, x, y, dx, dy, far, focus);
+    if (hits < 0) return;
+    const hx = hits % width, hy = (hits / width) | 0;
+    for (let k = 0; k < SPOTS; k++) {
+        const nx = k === 0 ? hx : hx + (w.rand() * 3 | 0) - 1, ny = k === 0 ? hy : hy + (w.rand() * 3 | 0) - 1;
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height || OPEN[cells[ny * width + nx]]) continue;
+        burn(w, ny * width + nx, nx, ny, strength, joules / SPOTS, degrees);
+    }
+    // Sparks fly back from where it lands.
+    if (w.rand() < 0.5 * focus) wander(w, x + dx * (far - 1), y + dy * (far - 1), Math.atan2(-dy, -dx) + (w.rand() * 2 - 1) * 1.3, 2 + w.rand() * 3 | 0, 0.8 * focus);
+}
+
+// Like strike, but it also heats what conducts, and nothing gets hotter than the beam.
+function burn(w, i, x, y, strength, joules, degrees) {
+    const type = w.cells[i];
+    if (type === TYPE.NANOBOT) return arm(w, i, x, y);
+    if (LOSES[type] !== 0) { zap(w, i, strength); joules *= 1 - RUNS_OFF; }
+    if (w.temp[i] < degrees) w.temp[i] = Math.min(degrees, w.temp[i] + joules / CAP[type]);
+    w.markWarm(x, y);
+    w.wake(x, y);
+    if (w.rand() < LIGHTS) light(w, i, x, y);
+    settle(w, i, x, y, true);
+}
+
+// Thin lightning that leaves the beam, swings around it and comes back.
+function arcs(w, x, y, dx, dy, far, focus) {
+    for (let n = Math.floor(far / ARC_EVERY + w.rand()); n > 0; n--) {
+        const length = Math.min(far, ARC_LONG[0] + w.rand() * (ARC_LONG[1] - ARC_LONG[0]));
+        const from = w.rand() * (far - length), out = (ARC_OUT[0] + w.rand() * (ARC_OUT[1] - ARC_OUT[0])) * (w.rand() < 0.5 ? -1 : 1);
+        const pieces = Math.max(2, Math.round(length / 4));
+        let px = x + dx * from, py = y + dy * from;
+        for (let k = 1; k <= pieces; k++) {
+            const along = from + length * k / pieces;
+            const side = k === pieces ? 0 : out * Math.sin(Math.PI * k / pieces) + (w.rand() * 2 - 1) * 1.8;
+            const nx = x + dx * along - dy * side, ny = y + dy * along + dx * side;
+            if (!isClear(w, px, py, nx, ny)) break;
+            show(w, px, py, nx, ny, (0.45 + 0.4 * w.rand()) * focus);
+            px = nx;
+            py = ny;
+        }
+    }
 }
 
 function strike(w, i, strength, joules) {

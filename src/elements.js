@@ -30,6 +30,8 @@ export const TYPE = {
 //   bounce: speed kept off a wall     blast: chance of taking neighbor cells along
 //   fuse: ticks in flight before gas, fire and nano bots go back to moving by themselves
 //   reach: cells a bolt gets, for electricity. It doesn't fly, it is there at once.
+//   beam: what bolts join into at high force, see focusOf in jet.js
+//     hot: [degrees when it starts to form, degrees gained when it is one line]      joules: per tick
 //   gentle: what it does when it is too weak to break anything
 //   wear: chance that a grain is ground to dust when it breaks something
 // acid: [strength it takes to dissolve one particle, chance per reaction].
@@ -123,7 +125,7 @@ export const ELEMENTS = [
         shot: { top: 50, hot: [1200, 4000], punch: 0, mass: 3, heat: [10, 24000], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], gentle: 'Sets wood on fire' },
         heat: { start: 1100 } },
     { id: TYPE.ELECTRIC, key: 'electricity', label: 'Electricity', group: 'special', color: [140, 180, 255], density: -1, state: STATE.SPARK, life: [12, 30], glow: true,
-        shot: { top: 50, reach: [14, 700], punch: 0, mass: 0, heat: [30, 2600], flow: [0.6, 2.4], width: [2, 1], spread: [0.35, 0.02], drag: 0, lift: 0, gentle: 'Runs through metal and water' },
+        shot: { top: 50, reach: [14, 700], beam: { hot: [1000, 2200], joules: 12000 }, punch: 0, mass: 0, heat: [30, 2600], flow: [0.6, 2.4], width: [2, 1], spread: [0.35, 0.02], drag: 0, lift: 0, gentle: 'Runs through metal and water' },
         heat: { start: 3000 } },
     { id: TYPE.SMOKE, key: 'smoke', label: 'Smoke', group: 'gas', color: [136, 136, 136], density: -2, state: STATE.GAS, life: [80, 120],
         shot: { top: 12, rub: 40, punch: 0, mass: 1.2, flow: [4, 10], width: [5, 4], spread: [0.4, 0.12], drag: 0.05, lift: -0.2, fuse: [12, 90] } },
