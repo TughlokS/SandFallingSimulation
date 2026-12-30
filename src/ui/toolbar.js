@@ -47,7 +47,8 @@ export function createClearHold(game) {
 export function setupToolbar(game) {
     const tools = [...document.querySelectorAll('.tool')];
     const preview = $('size-preview');
-    const isOn = name => name === 'grid' ? game.showGrid : name === 'heat' ? game.heatView : game.tool === name;
+    const isOn = name => name === 'grid' ? game.showGrid : name === 'heat' ? game.heatView
+        : name === 'jet' ? game.jetOn : game.tool === name;
     const closeSliders = except => tools.forEach(t => { if (t !== except) t.classList.remove('open'); });
 
     for (const tool of tools) {
@@ -114,7 +115,7 @@ export function setupToolbar(game) {
             if (name === 'clear') continue;
             tool.querySelector('button').setAttribute('aria-pressed', isOn(name));
             const slider = tool.querySelector('input');
-            if (slider) slider.value = name === 'grid' ? game.cellSize : game.sizes[name];
+            if (slider) slider.value = name === 'grid' ? game.cellSize : game.tools.sizes[name];
         }
         $('undo').disabled = !game.undoHistory.canUndo;
         $('redo').disabled = !game.undoHistory.canRedo;

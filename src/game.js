@@ -6,7 +6,8 @@ import { Renderer } from './render/renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
-import { shoot, canShoot } from './sim/jet.js';
+import { shoot } from './sim/jet.js';
+import { ToolState } from './tool-state.js';
 import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -25,18 +26,14 @@ export class Game extends EventTarget {
         super();
         this.stage = stage;
         this.canvas = canvas;
-        this.tool = 'brush';
-        this.element = 'sand';
-        this.sizes = { brush: 5, eraser: 10 };
+        this.tools = new ToolState();
         this.cellSize = 4;
         this.showGrid = false;
         this.heatView = false; // color everything by its temperature
         this.paused = false;
-        this.stroke = null;
         this.aim = null;       // the jet being aimed, see beginAim
         this.probe = null;     // where a finger holds the picker, in screen pixels
         this.lastForce = 0.5;
-        this.toolBeforeJet = 'brush';
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
 
         const { columns, rows } = this.visibleCells();
@@ -58,6 +55,7 @@ export class Game extends EventTarget {
     // --- Loop ---
 
     frame(now) {
+        requestAnimationFrame(t => this.frame(t)); // first, so an error costs one frame and not the game
         let elapsed = Math.min(MAX_FRAME_MS, Math.max(0, now - this.lastTime));
         // On 60 and 120 Hz screens, frame times wobble a little. Without this, some
         // frames would run a tick less and others one more, which looks like stutter.
@@ -84,7 +82,6 @@ export class Game extends EventTarget {
         }
         this.renderer.draw();
         this.dispatchEvent(new Event('frame'));
-        requestAnimationFrame(t => this.frame(t));
     }
 
     // Playback keeps one frame for every 1/60 s.
@@ -139,18 +136,17 @@ export class Game extends EventTarget {
 
     // --- Settings ---
 
-    setTool(tool) {
-        this.endStroke();
-        if (tool === 'jet' && this.tool !== 'jet') this.toolBeforeJet = this.tool;
-        this.tool = tool;
-        this.changed();
-    }
-    toggleJet() { this.setTool(this.tool === 'jet' ? this.toolBeforeJet : 'jet'); }
-    setElement(key) { this.element = key; this.changed(); }
-    get size() { return this.sizes[this.tool]; } // undefined for fill and picker
+    get tool() { return this.tools.tool; }
+    get jetOn() { return this.tools.jetOn; }
+    get element() { return this.tools.element; }
+    get size() { return this.tools.size; }
+
+    setTool(tool) { this.endStroke(); this.tools.setTool(tool); this.changed(); }
+    toggleJet() { this.endStroke(); this.tools.toggleJet(); this.changed(); }
+    setElement(key) { this.tools.element = key; this.changed(); }
 
     setSize(tool, size) {
-        this.sizes[tool] = Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
+        this.tools.sizes[tool] = Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
         this.changed();
     }
 
@@ -226,13 +222,13 @@ export class Game extends EventTarget {
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
         const waiting = shift && from !== null && from.tool === this.tool;
-        this.stroke = { x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
+        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
         if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
     }
 
     moveStroke(x, y, shift) {
-        const s = this.stroke;
+        const s = this.tools.stroke;
         if (!s) return;
         if (shift && !s.shift) { s.axis = null; s.axisX = s.x; s.axisY = s.y; }
         s.shift = shift;
@@ -252,20 +248,20 @@ export class Game extends EventTarget {
 
     endStroke() {
         this.endAim();
-        const s = this.stroke;
+        const s = this.tools.stroke;
         if (!s) return;
-        this.stroke = null;
         this.world.torch = null;
         if (s.waiting) {
             const from = this.lastPoint;
             line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
         }
         this.lastPoint = { x: s.x, y: s.y, size: this.size, tool: this.tool };
+        this.tools.stroke = null; // last, because it decides the tool and the size
         this.changed();
     }
 
     pourWhileHeld() {
-        const s = this.stroke;
+        const s = this.tools.stroke;
         if (!s || s.waiting) return;
         s.size = this.size;
         this.world.torch = this.paintType === TYPE.FIRE ? s : null;
@@ -276,14 +272,11 @@ export class Game extends EventTarget {
     // way and distance to the cursor set the direction and force. Positions are in
     // screen pixels, so aiming is smoother than the cells. ---
 
-    // Returns false when the selected element can't be shot.
     beginAim(clientX, clientY, lock, touch) {
-        if (!canShoot(this.paintType)) return false;
         this.undoHistory.record();
         this.aim = { fromX: clientX, fromY: clientY, toX: clientX, toY: clientY, force: 0, locked: false, touch };
         this.moveAim(clientX, clientY, lock);
         this.changed();
-        return true;
     }
 
     // Shift keeps the force, so only the direction changes.
@@ -308,7 +301,8 @@ export class Game extends EventTarget {
 
     shootWhileHeld(ticks) {
         const a = this.aim;
-        if (!a || a.force === 0) return;
+        // A solid chosen in the middle of a shot only pauses it.
+        if (!a || a.force === 0 || this.tool !== 'jet') return;
         const box = this.stage.getBoundingClientRect();
         const x = (a.fromX - box.left) / this.cellSize;
         const y = this.world.height - (box.bottom - a.fromY) / this.cellSize;
@@ -340,7 +334,7 @@ export class Game extends EventTarget {
         const type = pick(this.world, x, y);
         if (type === null) return;
         if (type === TYPE.EMPTY) return this.setTool('eraser');
-        this.element = BY_ID[type].key;
+        this.tools.element = BY_ID[type].key;
         this.setTool('brush');
     }
 }

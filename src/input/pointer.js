@@ -2,18 +2,18 @@
 
 import { MATERIALS } from '../elements.js';
 
-export function setupPointer(game, stage, onCantShoot) {
+export function setupPointer(game, stage) {
     let active = null; // the pointer that is drawing
 
     const cell = e => game.cellAt(e.clientX, e.clientY);
 
     stage.addEventListener('pointerdown', e => {
         if (e.button !== 0 || active !== null) return;
-        if (game.tool === 'jet' && !game.beginAim(e.clientX, e.clientY, e.shiftKey, e.pointerType === 'touch')) return onCantShoot();
         active = e.pointerId;
         stage.setPointerCapture(e.pointerId); // keeps following outside the stage
-        if (game.aim) return;
-        if (game.tool === 'picker' && e.pointerType === 'touch') return game.moveProbe(e.clientX, e.clientY);
+        const touch = e.pointerType === 'touch';
+        if (game.tool === 'jet') return game.beginAim(e.clientX, e.clientY, e.shiftKey, touch);
+        if (game.tool === 'picker' && touch) return game.moveProbe(e.clientX, e.clientY);
         const { x, y } = cell(e);
         game.beginStroke(x, y, e.shiftKey);
     });

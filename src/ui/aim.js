@@ -30,7 +30,11 @@ export function setupAim(game) {
         band.style.opacity = 0.35 + 0.65 * aim.force;
         band.style.transform = `translate(${aim.fromX}px, ${aim.fromY}px) rotate(${Math.atan2(dy, dx)}rad) translateY(-50%)`;
 
-        if (aim.force > 0) {
+        if (game.tool !== 'jet') {
+            put(name, BY_KEY[game.element].label);
+            put(detail, 'Solid, let go to draw it');
+            put(effect, '');
+        } else if (aim.force > 0) {
             const jet = describe(BY_KEY[game.element].id, aim.force);
             const degrees = Math.round(Math.atan2(dy, -dx) * 180 / Math.PI + 360) % 360;
             const speed = jet.metersPerSecond;
