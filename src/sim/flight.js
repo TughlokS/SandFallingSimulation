@@ -8,7 +8,7 @@ import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
 const PULL = 1 / UNIT;   // gravity, in cells per tick squared
 const DUST_DRAG = 0.04;
-const GAS_DRIFTS = 0.7;  // slower gas and fire go back to drifting
+const DRIFTS = 0.7;      // slower gas, fire and nano bots go back to moving by themselves
 
 // One tick for everything in the air.
 export function fly(w) {
@@ -46,7 +46,7 @@ export function fly1(w, p, share) {
         if (tx === cx && ty === cy) { x = nx; y = ny; continue; }
 
         if (tx < 0 || tx >= width || ty >= height) { // the edges of the screen are walls
-            if (dust || shot.fuse) { alive = false; break; }
+            if (dust || OPEN[type]) { alive = false; break; } // gas and fire leave the screen
             d[p + X] = x; d[p + Y] = y;
             if (!bounce(w, p, tx < 0 || tx >= width, ty >= height)) { land(w, p); alive = false; }
             break;
@@ -86,7 +86,7 @@ export function fly1(w, p, share) {
     if (!alive) { d[p + KIND] |= SPENT; return; }
 
     d[p + FUSE] -= share;
-    if (d[p + FUSE] <= 0 || (!dust && shot.fuse && speed < GAS_DRIFTS)) {
+    if (d[p + FUSE] <= 0 || (!dust && shot.fuse && speed < DRIFTS)) {
         if (!dust) land(w, p);
         d[p + KIND] |= SPENT;
     }

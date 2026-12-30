@@ -24,7 +24,7 @@ export const TYPE = {
 //   flow: particles per tick      width: of the nozzle      spread: of the cone, in radians
 //   drag: speed lost per tick     lift: share of gravity it feels, negative rises
 //   bounce: speed kept off a wall     blast: chance of taking neighbor cells along
-//   fuse: ticks in flight before gas and fire go back to drifting
+//   fuse: ticks in flight before gas, fire and nano bots go back to moving by themselves
 //   names: what the jet is called at low, middle and high force
 //   gentle: what it does when it is too weak to break anything
 //   wear: chance that a grain is ground to dust when it breaks something
@@ -126,7 +126,7 @@ export const ELEMENTS = [
         heat: { c: 0.4, k: 0.08, reacts: 450, gone: 1000 },
         soak: ASH_SOAKS },
     { id: TYPE.NANOBOT, key: 'nanobot', label: 'Nano Bot', group: 'special', color: [255, 50, 110], density: 15, state: STATE.LIQUID, life: [90, 90], glow: true,
-        acid: [4, 0.08], hard: 5, shot: { top: 36, punch: 10, mass: 8, flow: [1, 2], width: [4, 2], spread: [0.3, 0.02], drag: 0.002, bounce: 0.2, names: ['Nano swarm', 'Nano darts', 'Nano needle'], gentle: 'Eats what it hits' },
+        acid: [4, 0.08], hard: 5, shot: { top: 36, punch: 10, mass: 8, flow: [1, 2], width: [4, 2], spread: [0.3, 0.02], drag: 0.04, lift: 0, fuse: [20, 70], bounce: 0.2, names: ['Nano swarm', 'Nano darts', 'Nano needle'], gentle: 'Eats what it hits' },
         heat: { c: 2.0, k: 5.0, reacts: 200 } },
     { id: TYPE.GLASS, key: 'glass', label: 'Glass', group: 'static', color: [178, 206, 204], density: 100, state: STATE.STATIC, grain: 0.6, glint: 50,
         hard: 9,

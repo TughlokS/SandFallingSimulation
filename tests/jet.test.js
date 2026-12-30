@@ -346,3 +346,42 @@ test('an explosion lights wood, warms stone and turns ice to steam', () => each(
     const ice = blow(ICE);
     assert.ok(ice.count(STEAM) + ice.count(WATER) > 0, at);
 }, 2));
+
+// --- Nano bots ---
+
+// Bots shot to the right from row 60, high above the floor: all that there are, in the air and landed.
+function swarm(world, force, ticks, width = 320) {
+    const w = world(width, 180);
+    fire(w, NANOBOT, force, 20, { y: 60, coarse: w.coarse });
+    const shot = flying(w, NANOBOT) + w.count(NANOBOT);
+    run(w, ticks);
+    const rows = [];
+    w.cells.forEach((t, i) => { if (t === NANOBOT) rows.push(Math.floor(i / width)); });
+    for (let p = 0; p < w.flying.n * SLOT; p += SLOT) if (w.flying.data[p + KIND] === NANOBOT) rows.push(w.flying.data[p + Y]);
+    return { w, shot, rows };
+}
+
+test('nano bots from the jet float on when its force is spent', () => each((world, at) => {
+    for (const force of [0.1, 0.3, 0.5, 0.8]) {
+        const { rows } = swarm(world, force, 60);
+        between(rows.reduce((sum, row) => sum + row, 0) / rows.length, 50, 70, `${at}, force ${force}`);
+    }
+}));
+
+test('the edge of the screen takes no nano bots away', () => each((world, at) => {
+    const { shot, rows } = swarm(world, 1, 30, 60);
+    assert.ok(shot > 10, at);
+    assert.equal(rows.length, shot, at);
+}));
+
+test('nano bots from the jet still eat, and explode when they find nothing', () => each((world, at) => {
+    const alone = swarm(world, 0.5, 60);
+    assert.equal(alone.rows.length, alone.shot, at);
+    run(alone.w, 100);
+    assert.equal(alone.w.count(NANOBOT) + flying(alone.w, NANOBOT), 0, at);
+    const w = world(200, 100);
+    box(w, 60, 0, 40, 100, SAND);
+    fire(w, NANOBOT, 0.5, 20, { coarse: w.coarse });
+    run(w, 60);
+    assert.ok(w.count(SAND) < 3990, `${w.count(SAND)}, ${at}`);
+}));
