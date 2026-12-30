@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, MATERIALS, BY_ID } from '../src/elements.js';
-import { make, box, run, at, heat, particles, awakeCount, meanRow } from './helpers.js';
+import { make, box, hotBox, run, at, temp, particles, awakeCount, meanRow, secondsUntil, flames, wood, hottest } from './helpers.js';
 import { stamp } from '../src/input/tools.js';
 
 const { SAND, WATER, STONE, FIRE, WOOD, SMOKE, ACID, OIL, LAVA, ASH, GRAVEL, NANOBOT, WOOD_OILED } = TYPE;
@@ -27,32 +27,30 @@ test('water cools lava it touches, not lava across a gap (F2)', () => {
         box(w, 0, 50, 100, 10, STONE);
         box(w, 40, 49, 20, 1, STONE);
         for (let y = 40; y < 50; y++) { box(w, 39, y, 1, 1, STONE); box(w, 60, y, 1, 1, STONE); }
-        box(w, 45, 49 - 1, 1, 1, LAVA, 1500);
-        box(w, 45 + gap, 48, 1, 1, WATER);
+        box(w, 45, 48, 1, 1, LAVA);
+        box(w, 45 + gap, 41, 1, 8, WATER);
         for (let y = 40; y < 49; y++) { box(w, 44, y, 1, 1, STONE); if (gap > 1) box(w, 46, y, 1, 1, STONE); box(w, 46 + gap, y, 1, 1, STONE); }
-        run(w, 5);
-        return 1500 - heat(w, 45, 48);
+        run(w, 20);
+        return 1250 - temp(w, 45, 48);
     };
-    assert.ok(cooled(1) > 200, `touching lost ${cooled(1)}`);
-    assert.ok(cooled(3) < 60, `behind a wall lost ${cooled(3)}`);
+    assert.ok(cooled(1) > cooled(3) + 40, `touching lost ${cooled(1)}, behind a wall ${cooled(3)}`);
 });
 
 test('water puts lava out completely', () => {
     const w = make();
-    box(w, 20, 50, 60, 5, LAVA);
-    box(w, 20, 20, 60, 20, WATER);
-    run(w, 1000);
-    assert.ok(w.count(LAVA) < 30, `${w.count(LAVA)} lava left`);
+    box(w, 20, 55, 60, 5, LAVA);
+    box(w, 20, 20, 60, 25, WATER);
+    const out = secondsUntil(w, 40, w => w.count(LAVA) === 0);
+    assert.ok(out < 40, `${w.count(LAVA)} lava left`);
 });
 
 test('water cools hot stone', () => {
-    const w = make();
-    box(w, 30, 50, 40, 10, STONE, 300);
-    box(w, 30, 30, 40, 15, WATER);
-    run(w, 200);
-    let hot = 0;
-    for (let i = 0; i < w.size; i++) if (w.cells[i] === STONE) hot = Math.max(hot, w.life[i]);
-    assert.ok(hot < 60, `hottest ${hot}`);
+    const w = make(100, 80);
+    box(w, 29, 0, 1, 80, STONE); box(w, 70, 0, 1, 80, STONE);
+    hotBox(w, 30, 76, 40, 4, STONE, 800);
+    box(w, 30, 46, 40, 30, WATER);
+    const cool = secondsUntil(w, 40, w => hottest(w, STONE) < 100);
+    assert.ok(cool < 40, `hottest ${hottest(w, STONE)}`);
 });
 
 test('lava heats stone, then the heat fades away', () => {
@@ -61,12 +59,12 @@ test('lava heats stone, then the heat fades away', () => {
     box(w, 40, 40, 20, 10, LAVA);
     run(w, 150);
     let hot = 0;
-    for (let x = 40; x < 60; x++) hot = Math.max(hot, heat(w, x, 51));
+    for (let x = 40; x < 60; x++) hot = Math.max(hot, temp(w, x, 51));
     assert.ok(hot > 100, `hottest ${hot}`);
-    run(w, 12000);
+    const rest = secondsUntil(w, 240, w => awakeCount(w) === 0);
+    assert.ok(rest < 240, `${awakeCount(w)} chunks awake or warm`);
     assert.equal(w.count(LAVA), 0);
-    assert.equal(Math.max(...w.life), 0);
-    assert.equal(awakeCount(w), 0);
+    assert.ok(w.temp.every(t => t === 20));
 });
 
 test('water comes to rest, level, and costs nothing (F7, P4)', () => {
@@ -140,9 +138,9 @@ test('fire burns a whole block of wood', () => {
         for (let seed = 1; seed < 6; seed++) {
             const w = make(100, 60, seed * 31);
             box(w, 30, 30, 30, 20, type);
-            box(w, 30, 29, 30, 1, FIRE);
-            run(w, 8000);
-            assert.equal(w.count(WOOD) + w.count(WOOD_OILED), 0, `type ${type} seed ${seed}`);
+            for (let t = 0; t < 60; t++) { flames(w, 30, 60, 29); run(w, 1); }
+            run(w, 6000);
+            assert.equal(wood(w), 0, `type ${type} seed ${seed}`);
         }
     }
 });
@@ -160,12 +158,13 @@ test('oil soaks into wood, then stops', () => {
     assert.equal(awakeCount(w), 0);
 });
 
-test('water turns fire to steam and acid dissolves a bit more stone than its own amount', () => {
+test('water puts out fire and gets warmer, and acid dissolves a bit more stone than its own amount', () => {
     const w = make();
     box(w, 40, 40, 10, 3, FIRE);
     box(w, 40, 30, 10, 6, WATER);
-    run(w, 30);
-    assert.ok(w.count(TYPE.STEAM) > 0);
+    run(w, 60);
+    assert.equal(w.count(FIRE), 0);
+    assert.ok(hottest(w, WATER) > 21, `${hottest(w, WATER)}`);
     const a = make();
     box(a, 0, 50, 100, 10, STONE);
     box(a, 40, 40, 10, 5, ACID);

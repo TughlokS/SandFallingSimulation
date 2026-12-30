@@ -218,7 +218,7 @@ export class Game extends EventTarget {
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
         const waiting = shift && from !== null && from.tool === this.tool;
-        this.stroke = { x, y, startX: x, startY: y, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
+        this.stroke = { x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
         if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
     }
@@ -247,6 +247,7 @@ export class Game extends EventTarget {
         const s = this.stroke;
         if (!s) return;
         this.stroke = null;
+        this.world.torch = null;
         if (s.waiting) {
             const from = this.lastPoint;
             line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
@@ -258,6 +259,8 @@ export class Game extends EventTarget {
     pourWhileHeld() {
         const s = this.stroke;
         if (!s || s.waiting) return;
+        s.size = this.size;
+        this.world.torch = this.paintType === TYPE.FIRE ? s : null;
         stamp(this.world, s.x, s.y, this.size, this.paintType);
     }
 

@@ -1,6 +1,6 @@
 // Drawing on the world: brush, eraser, lines, fill and picking.
 
-import { TYPE, BY_ID, STATE, STATE_OF, ROCK, LAVA_MAX_HEAT } from '../elements.js';
+import { TYPE, BY_ID, STATE, STATE_OF, OPEN, START } from '../elements.js';
 
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
@@ -27,15 +27,9 @@ export function stamp(w, cx, cy, size, type) {
             if (ox * ox + oy * oy > r2 || (gaps && w.rand() < gaps)) continue;
             const i = y * w.width + x;
             const now = w.cells[i];
-            if (now === type && !BY_ID[type].life && w.life[i] === 0) continue;
-            if (type === TYPE.FIRE) {
-                if (ROCK[now]) continue; // fireproof
-                if (now === TYPE.LAVA) {
-                    w.life[i] = Math.max(w.life[i], Math.min(LAVA_MAX_HEAT, w.life[i] + 200));
-                    w.wake(x, y);
-                    continue;
-                }
-            }
+            // Leave a particle alone that is as good as new.
+            if (now === type && !BY_ID[type].life && w.life[i] === 0 && Math.abs(w.temp[i] - START[type]) <= 0.5) continue;
+            if (type === TYPE.FIRE && !OPEN[now]) continue; // heats it instead, see World.torch
             w.paint(i, x, y, type);
             if (falls) w.vy[i] = POUR_SPEED;
         }

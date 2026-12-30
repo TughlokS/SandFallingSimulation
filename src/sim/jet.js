@@ -1,6 +1,6 @@
 // The jet: how force turns into speed, spread and power, and what it can do.
 
-import { TYPE, BY_ID, HARD, SHADES, LIFE_MIN, LIFE_RANGE, VAPOR_HEAT } from '../elements.js';
+import { TYPE, BY_ID, HARD, SHADES, LIFE_MIN, LIFE_RANGE } from '../elements.js';
 import { fly1 } from './flight.js';
 
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
@@ -37,8 +37,11 @@ export function shoot(w, x, y, dx, dy, force, type) {
 // What one particle does at this share of its top speed. Energy grows with the
 // square of the speed, like the wear from a real sandblaster or water jet.
 export const punchAt = (shot, rate) => shot.punch * rate * rate;
-export const heatAt = (shot, rate) => shot.heat ? shot.heat[0] + shot.heat[1] * rate * rate : 0;
+// Joules in one hit. It grows even faster, so only a strong flame cuts.
+export const heatAt = (shot, rate) => shot.heat ? shot.heat[0] + shot.heat[1] * rate ** 3 : 0;
 export const BREAK_FROM = 0.008; // weaker hits than this never leave a mark
+
+const MELTS = 700, VAPORIZES = 18000; // joules per hit that do this to stone soon enough to notice
 
 // For the values beside the cursor.
 export function describe(type, force) {
@@ -48,8 +51,8 @@ export function describe(type, force) {
     const stone = punch / HARD[TYPE.STONE] - BREAK_FROM, wood = punch / HARD[TYPE.WOOD] - BREAK_FROM;
     let effect;
     if (type === TYPE.STEAM) effect = wood > 0.04 ? 'Strips wood' : shot.mass * rate > 0.6 ? 'Blows piles away' : shot.gentle;
-    else if (heat >= VAPOR_HEAT * 0.8) effect = 'Vaporizes stone';
-    else if (heat >= 60) effect = 'Melts stone';
+    else if (heat >= VAPORIZES) effect = 'Vaporizes stone';
+    else if (heat >= MELTS) effect = 'Melts stone';
     else if (heat > 0) effect = shot.gentle;
     else if (stone > 0.05) effect = 'Cuts stone';
     else if (stone > 0) effect = 'Wears stone down';

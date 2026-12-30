@@ -1,10 +1,11 @@
 // Explosions. Loose things are thrown away from the middle, the rest burns or breaks.
 
-import { TYPE, STATE, STATE_OF, OPEN } from '../elements.js';
+import { TYPE, STATE, STATE_OF, OPEN, CAP } from '../elements.js';
 import { light } from './burning.js';
 import { shatter } from './glass.js';
 
-const NO_LIMIT = 1200; // ticks
+const NO_LIMIT = 1200;  // ticks
+const BLAST_HEAT = 300; // joules at the middle
 
 // Send a particle flying away from a point. Returns false if it has to stay.
 export function fling(w, i, x, y, cx, cy, speed) {
@@ -35,10 +36,12 @@ export function explode(w, cx, cy, radius) {
     });
     eachInside(w, cx, cy, radius, (i, x, y, far) => {
         const t = w.cells[i], r = w.rand();
+        if (STATE_OF[t] === STATE.STATIC) { w.temp[i] += BLAST_HEAT * (1 - far) / CAP[t]; w.markWarm(x, y); }
         if (t === TYPE.NANOBOT) arm(w, i, x, y);
         else if (OPEN[t]) { if (r < 0.7) w.set(i, x, y, r < 0.55 ? TYPE.FIRE : TYPE.SMOKE); }
         else if (t === TYPE.STONE) { if (far < 0.4 && r < 0.3) w.set(i, x, y, TYPE.GRAVEL); }
-        else if (t === TYPE.WOOD || t === TYPE.WOOD_OILED) { if (r < 0.35) w.set(i, x, y, TYPE.FIRE); else light(w, i, x, y, true); }
+        else if (t === TYPE.WOOD || t === TYPE.WOOD_OILED) { if (r < 0.35) w.set(i, x, y, TYPE.FIRE); else light(w, i, x, y); }
+        else if (t === TYPE.ICE) { if (r < 0.35) w.set(i, x, y, TYPE.STEAM); }
         else if (r > 0.6 || !fling(w, i, x, y, cx, cy, 1.5 + radius * 0.35)) w.set(i, x, y, r > 0.85 ? TYPE.EMPTY : TYPE.FIRE);
     });
 }
@@ -57,7 +60,7 @@ export function fireball(w, cx, cy) {
         if (t === TYPE.EMPTY || t === TYPE.SMOKE || t === TYPE.STEAM) { if (r < 0.75) w.set(i, x, y, TYPE.FIRE); }
         else if (t === TYPE.WATER) { if (r < 0.5) w.set(i, x, y, TYPE.STEAM); }
         else if (t === TYPE.OIL) {
-            light(w, i, x, y, true);
+            light(w, i, x, y);
             if (r < 0.35) fling(w, i, x, y, cx, cy + 3, 3.4);
         }
     });

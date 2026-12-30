@@ -4,7 +4,6 @@ import { updatePowder } from './powder.js';
 import { updateLiquid, updateLava, wakePoolEdges } from './liquid.js';
 import { updateGas } from './gas.js';
 import { updateFire, updateBurningWood } from './burning.js';
-import { updateHotRock } from './heat.js';
 import { updateNanobot } from './nanobot.js';
 import { updateSludge } from './mud.js';
 import { fly } from './flight.js';
@@ -43,10 +42,7 @@ export function step(w, ticks = 1) {
                 if (type === TYPE.EMPTY || moved[i]) continue;
                 switch (STATE_OF[type]) {
                     case STATE.STATIC:
-                        if (life[i] > 0 && w.reacting) {
-                            if (type === TYPE.STONE || type === TYPE.GLASS) updateHotRock(w, i, x, y, c);
-                            else if (type === TYPE.WOOD_OILED) updateBurningWood(w, i, x, y, c);
-                        }
+                        if (life[i] > 0 && w.reacting) updateBurningWood(w, i, x, y, c);
                         break;
                     case STATE.POWDER: updatePowder(w, i, x, y, c, type); break;
                     case STATE.LIQUID:

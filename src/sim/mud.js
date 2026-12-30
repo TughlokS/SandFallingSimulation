@@ -110,3 +110,11 @@ function dropAhead(w, i, x, dir) {
     }
     return false;
 }
+
+// A puff of steam next to a cell, if there is room.
+export function vent(w, n, x, y) {
+    const { cells, width } = w;
+    if (y > 0 && cells[n - width] === TYPE.EMPTY) w.set(n - width, x, y - 1, TYPE.STEAM);
+    else if (x > 0 && cells[n - 1] === TYPE.EMPTY) w.set(n - 1, x - 1, y, TYPE.STEAM);
+    else if (x < width - 1 && cells[n + 1] === TYPE.EMPTY) w.set(n + 1, x + 1, y, TYPE.STEAM);
+}

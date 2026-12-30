@@ -23,6 +23,10 @@ const box = (w, x0, y0, width, height, type) => {
     for (let y = y0; y < y0 + height; y++) for (let x = x0; x < x0 + width; x++) w.set(y * w.width + x, x, y, type);
 };
 const lake = (bed, liquid) => w => { box(w, 0, 160, W, 200, bed); box(w, 0, 100, W, 60, liquid); };
+// Flames that last for the first ticks.
+const flames = (w, y, ticks) => {
+    if (w.steps < ticks) for (let x = 0; x < W; x++) if (w.cells[y * W + x] === T.EMPTY) w.set(y * W + x, x, y, T.FIRE);
+};
 const jets = w => {
     if (w.steps === 0) box(w, 400, 0, 60, H, T.STONE);
     for (const type of [T.FIRE, T.WATER, T.LAVA, T.SAND, T.STEAM]) shoot(w, 20, 30 + type * 25, 1, 0, 0.8, type);
@@ -38,8 +42,8 @@ const SCENES = [
     ['oil lake on wood', lake(T.WOOD, T.OIL), 240, 480],
     ['wet sand drying', w => box(w, 0, 20, W, 340, T.WET_SAND), 240, 480],
     ['water through gravel', w => { box(w, 0, 160, W, 200, T.GRAVEL); box(w, 0, 60, W, 100, T.WATER); }, 60, 480],
-    ['burning wood', w => { box(w, 0, 160, W, 200, T.WOOD); box(w, 0, 150, W, 10, T.FIRE); }, 600, 240],
-    ['burning oil', w => { box(w, 0, 260, W, 100, T.OIL); box(w, 0, 250, W, 10, T.FIRE); }, 600, 240],
+    ['burning wood', w => box(w, 0, 160, W, 200, T.WOOD), 600, 240, w => flames(w, 159, 200)],
+    ['burning oil', w => box(w, 0, 260, W, 100, T.OIL), 600, 240, w => flames(w, 259, 100)],
     // Every chunk is warm in this one, so nearly all of the time goes to heat.
     ['whole screen of hot stone', w => { box(w, 0, 0, W, H, T.STONE); if (w.temp) { w.temp.forEach((_, i) => { w.temp[i] = 300 + 200 * w.rand(); }); w.warm.fill(1); } }, 20, 240],
     ['five jets on stone', () => {}, 60, 120, jets],

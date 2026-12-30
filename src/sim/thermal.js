@@ -4,22 +4,47 @@
 // Only warm chunks are visited, 30 times a second each. Every tick takes a quarter
 // of them, so the work is spread out.
 
-import { TYPE, AMBIENT, CAP, LOW, HIGH, FLAME_MAX } from '../elements.js';
-import { CHUNK } from './world.js';
+import {
+    TYPE, STATE, STATE_OF, OPEN, AMBIENT, START, CAP, LOW, HIGH, LOW_DONE, HIGH_DONE, LOW_TO, HIGH_TO,
+    FLAME_MAX, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS
+} from '../elements.js';
+import { CHUNK, CHUNK_BITS } from './world.js';
+import { boilAcid } from './acid.js';
+import { arm } from './blast.js';
+import { hasAir, breathes, ignite } from './burning.js';
+import { shatter } from './glass.js';
+import { vent } from './mud.js';
 
 const SETTLED = 0.5;       // degrees from room temperature that no longer matter
-const GLOWS = 430;         // from here on the picture changes with the temperature
+const REDDENS = 430;       // from here on the picture changes with the temperature
 const SAVE_EVERY = 8;      // passes between two copies for the history
 const FLAME_COST = 0.2;    // life a flame loses per joule it gives away
 const STEAM_COST = 0.35;
 const STEAM_STOPS = 95;    // steam gives no heat to anything warmer
 const STEAM_MOST = 20;     // joules
+const GLOW = 500;          // anything this hot lights fuel like a flame does
+const FILM = 300;          // water and acid flash to steam on anything this hot, and stay cool themselves
+const BURNS_IN = 0.15;     // share of the way burning fuel gets to its flame temperature in a pass
+const MOST_LOST = 0.4;     // share of its heat anything can lose to the air in a pass
+const DRYING = 1.5;        // joules it takes to dry damp wood by 1
+const CHARS = 0.01;        // chances per pass
+const SWALLOWS = 0.01;
+const SWALLOW_COST = 100;  // joules lava spends on a particle of ash
+const CRUMBLES = 0.15;     // share of lava that sets as gravel in water
+const BAKES = 0.6;         // share of wet sand that lava bakes into stone
+
+// What the fire brush heats. Everything else only meets its flames, or it would boil
+// whole pools and melt walls.
+const TORCHED = new Uint8Array(32);
+for (const t of [TYPE.WOOD, TYPE.WOOD_OILED, TYPE.OIL, TYPE.NANOBOT, TYPE.LAVA, TYPE.ICE, TYPE.WET_SAND, TYPE.SLUDGE]) TORCHED[t] = 1;
+const isTorched = ({ torch }, x, y) => torch !== null && (x - torch.x) ** 2 + (y - torch.y) ** 2 <= torch.size * torch.size / 4;
 
 // One tick of heat.
 export function heatPass(w) {
-    const { warm, chunksX, chunkCount } = w, { every } = w.heatRates;
+    const { warm, chunksX, chunkCount, torch } = w, { every } = w.heatRates;
     const tick = w.heatTick++ / every;
     if (tick % 1 !== 0) return;
+    if (torch !== null) markTorched(w, torch);
     const group = tick & 3, pass = tick >> 2;
     for (let c = 0; c < chunkCount; c++) {
         if (warm[c] === 0) continue;
@@ -30,22 +55,41 @@ export function heatPass(w) {
     }
 }
 
+function markTorched(w, { x, y, size }) {
+    const r = size >> 1, x1 = Math.min(w.width - 1, x + r), y1 = Math.min(w.height - 1, y + r);
+    for (let cy = Math.max(0, y - r) >> CHUNK_BITS; cy <= y1 >> CHUNK_BITS; cy++) {
+        for (let cx = Math.max(0, x - r) >> CHUNK_BITS; cx <= x1 >> CHUNK_BITS; cx++) w.warm[cy * w.chunksX + cx] = 1;
+    }
+}
+
+// Something with this chance per pass. Huge worlds make half the passes.
+const happens = (w, p) => w.rand() < (w.heatRates.every === 1 ? p : p * (2 - p));
+
 // Passes go left and right in turn, or heat would spread faster to one side.
 function conduct(w, c, cx, cy, leftward) {
-    const { cells, temp, life, width, height, heatRates } = w;
-    const { pair, limit, air, leak, flame, steam } = heatRates;
+    const { cells, temp, life, width, height, heatRates, torch } = w;
+    const { pair, limit, air, leak, flame, steam, every } = heatRates;
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(width, x0 + CHUNK), y1 = Math.min(height, y0 + CHUNK);
     // The next chunk may be at rest. Nothing flows into it until something near it is warm.
     const coldX = cx < w.chunksX - 1 && w.warm[c + 1] === 0 ? x1 - 1 : -1;
     const coldY = cy < w.chunksY - 1 && w.warm[c + w.chunksX] === 0 ? y1 - 1 : -1;
+    const catching = every === 1 ? BURNS_IN : BURNS_IN * (2 - BURNS_IN);
     let most = 0, edges = 0;
     for (let y = y0; y < y1; y++) for (let k = x0; k < x1; k++) {
         const x = leftward ? x0 + x1 - 1 - k : k, i = y * width + x;
-        const a = cells[i], stored = temp[i];
+        const a = cells[i];
+        if (a === TYPE.EMPTY) continue;
+        const stored = temp[i];
         let off = stored - AMBIENT;
-        if (CAP[a] !== 0) {
-            const t = stored < LOW[a] ? LOW[a] : stored > HIGH[a] ? HIGH[a] : stored;
-            let q = leak[a] * (AMBIENT - t), open = 0;
+        const cap = CAP[a];
+        // Flames and steam are never at room temperature, so nothing happens here.
+        if (stored === AMBIENT && temp[i + 1] === AMBIENT && temp[i + width] === AMBIENT && temp[i - 1] === AMBIENT &&
+            temp[i - width] === AMBIENT && life[i] <= 0 && torch === null) continue;
+        if (cap !== 0) {
+            const low = LOW[a], high = HIGH[a], t = stored < low ? low : stored > high ? high : stored;
+            const fuel = BURNS[a] !== 0, burning = fuel && life[i] > 0;
+            const same = pair[a << 5 | a], sameLimit = limit[a << 5 | a];
+            let q = leak[a] * (AMBIENT - t), open = 0, wet = false, lit = false, seared = false, boiled = false;
             for (let side = 0; side < 4; side++) {
                 let n;
                 if (side === 0) { if (x === width - 1) continue; n = i + 1; }
@@ -53,39 +97,72 @@ function conduct(w, c, cx, cy, leftward) {
                 else if (side === 2) { if (x === 0) continue; n = i - 1; }
                 else { if (y === 0) { open++; continue; } n = i - width; }
                 const b = cells[n];
-                if (CAP[b] !== 0) {
+                if (b === a && !fuel) { // most pairs, and nothing special happens in them
+                    if (side > 1 || (side === 0 ? x === coldX : y === coldY)) continue;
+                    const near = temp[n], tn = near < low ? low : near > high ? high : near;
+                    let f = same * (tn - t);
+                    if (f > sameLimit) f = sameLimit; else if (f < -sameLimit) f = -sameLimit;
+                    q += f;
+                    temp[n] = near - f / cap;
+                } else if (CAP[b] !== 0) {
+                    const near = temp[n], fuelToo = BURNS[b] !== 0, burningToo = fuelToo && life[n] > 0;
+                    if (b === TYPE.WATER || b === TYPE.ICE) wet = true;
+                    if (burningToo) lit = true;
+                    else if (fuel && near > GLOW) { lit = true; if (!fuelToo) seared = true; }
                     if (side > 1) continue; // that particle works this pair out
                     if (side === 0 ? x === coldX : y === coldY) continue;
-                    const near = temp[n], tn = near < LOW[b] ? LOW[b] : near > HIGH[b] ? HIGH[b] : near;
+                    const tn = near < LOW[b] ? LOW[b] : near > HIGH[b] ? HIGH[b] : near;
                     if (tn === t) continue;
+                    if ((burning && t > tn && tn > FLAME_MAX[b]) || (burningToo && tn > t && t > FLAME_MAX[a])) continue;
                     const both = a << 5 | b, most = limit[both];
-                    let f = pair[both] * (tn - t);
+                    let share = pair[both];
+                    if (share < flame && (burning || burningToo || (fuel && tn > GLOW) || (fuelToo && t > GLOW))) share = flame;
+                    let f = share * (tn - t);
                     if (f > most) f = most; else if (f < -most) f = -most;
+                    if (near > FILM && (a === TYPE.WATER || a === TYPE.ACID)) {
+                        temp[n] = near - f / CAP[b];
+                        if (!flashes(w, a, t, f)) continue;
+                        boil(w, i, x, y);
+                        boiled = true;
+                        break;
+                    }
                     q += f;
-                    temp[n] = near - f / CAP[b];
+                    if (stored > FILM && (b === TYPE.WATER || b === TYPE.ACID)) {
+                        if (flashes(w, b, tn, -f)) boil(w, n, side === 0 ? x + 1 : x, side === 0 ? y : y + 1);
+                    } else temp[n] = near - f / CAP[b];
                 } else if (b === TYPE.FIRE) {
-                    if (t < FLAME_MAX[a]) q += spend(life, n, flame * (temp[n] - t), FLAME_COST);
+                    lit = true;
+                    if (t < FLAME_MAX[a] && t < temp[n]) q += spend(life, n, flame * (temp[n] - t), FLAME_COST);
                 } else if (b === TYPE.STEAM) {
                     if (t < STEAM_STOPS) q += spend(life, n, Math.min(STEAM_MOST, steam * (temp[n] - t)), STEAM_COST);
                 } else open++;
             }
+            if (boiled) { edges |= sidesOf(x, y, x0, y0, x1, y1); most = Math.max(most, 1); continue; }
+            const torched = torch !== null && TORCHED[a] !== 0 && isTorched(w, x, y);
+            if (torched) {
+                lit = true;
+                if (t < START[TYPE.FIRE]) q += flame * (START[TYPE.FIRE] - t);
+            }
             if (open > 0) {
                 const glow = t > 0 ? t / 600 : 0; // hot things also lose heat as light
-                q -= open * air[a] * (t - AMBIENT) * (1 + glow * glow);
+                q -= Math.min(open * air[a] * (1 + glow * glow), MOST_LOST * cap) * (t - AMBIENT);
             }
-            const now = stored + q / CAP[a];
+            let now = stored + q / cap;
+            if (burning) now += (BURNS[a] - now) * catching;
+            else if (life[i] < 0 && now > 100 && (a === TYPE.WOOD || a === TYPE.WOOD_OILED)) now = dry(w, i, x, y, now);
             temp[i] = now;
             off = now - AMBIENT;
+            if (now >= ACTS[a] || now <= LOW_DONE[a]) {
+                if (now >= HIGH_DONE[a] || now <= LOW_DONE[a]) change(w, i, x, y, a, now, wet);
+                else react(w, i, x, y, a, now, lit, seared, torched);
+            } else if (wet && now > CRACKS_AT[a] && happens(w, CRACKS[a])) crack(w, i, x, y, a);
         }
         if (off < 0) off = -off;
         if (off <= SETTLED) continue;
         if (off > most) most = off;
-        if (x === x0) edges |= 1;
-        if (x === x1 - 1) edges |= 2;
-        if (y === y0) edges |= 4;
-        if (y === y1 - 1) edges |= 8;
+        edges |= sidesOf(x, y, x0, y0, x1, y1);
     }
-    if (most > GLOWS - AMBIENT) w.redraw[c] = 1;
+    if (most > REDDENS - AMBIENT) w.redraw[c] = 1;
     if (edges & 1 && cx > 0) ask(w, c - 1);
     if (edges & 2 && cx < w.chunksX - 1) ask(w, c + 1);
     if (edges & 4 && cy > 0) ask(w, c - w.chunksX);
@@ -97,10 +174,101 @@ function conduct(w, c, cx, cy, leftward) {
     w.asked[c] = 0;
 }
 
+// Which edges of its chunk a cell is on.
+const sidesOf = (x, y, x0, y0, x1, y1) => (x === x0 ? 1 : 0) | (x === x1 - 1 ? 2 : 0) | (y === y0 ? 4 : 0) | (y === y1 - 1 ? 8 : 0);
+
+function ask(w, c) { w.warm[c] = w.asked[c] = 1; }
+
 // A flame or a puff of steam that gives heat away gets shorter by it.
 function spend(life, n, joules, cost) {
     life[n] = Math.max(1, life[n] - joules * cost);
     return joules;
 }
 
-function ask(w, c) { w.warm[c] = w.asked[c] = 1; }
+// Does a drop of water or acid that takes up this much heat boil away in one go?
+const flashes = (w, type, t, joules) => w.rand() < joules / ((HIGH_DONE[type] - t) * CAP[type]);
+
+function boil(w, i, x, y) {
+    if (w.cells[i] === TYPE.ACID) boilAcid(w, i, x, y);
+    else w.set(i, x, y, TYPE.STEAM);
+}
+
+function dry(w, i, x, y, now) {
+    const dried = Math.min(-w.life[i], (now - 100) * CAP[w.cells[i]] / DRYING + w.rand() | 0);
+    w.life[i] += dried;
+    if (w.rand() < dried * 0.01) vent(w, i, x, y);
+    return 100;
+}
+
+// --- What heat and cold do ---
+
+// For a hit from the air: finish a change that this cell has just earned.
+export function settle(w, i, x, y, lit = false) {
+    const a = w.cells[i], now = w.temp[i];
+    if (now >= HIGH_DONE[a] || now <= LOW_DONE[a]) change(w, i, x, y, a, now, false);
+    else if (now >= ACTS[a]) react(w, i, x, y, a, now, lit, false, false);
+}
+
+// Melt, freeze, set, boil or dry. The particle has taken up or lost all the heat that takes,
+// and what is left over goes into what it becomes. That never makes it hotter than it was.
+function change(w, i, x, y, a, now, wet) {
+    const melts = now >= HIGH_DONE[a], over = now - (melts ? HIGH_DONE[a] : LOW_DONE[a]);
+    let to = melts ? HIGH_TO[a] : LOW_TO[a];
+    if (to === TYPE.STEAM) return boil(w, i, x, y);
+    if (STATE_OF[to] === STATE.STATIC && STATE_OF[a] !== STATE.STATIC && !rests(w, i, x, y)) {
+        if (a !== TYPE.LAVA || !isLoose(w, i, y)) { w.temp[i] = now - over; return; } // waits
+        to = TYPE.GRAVEL;
+    } else if (a === TYPE.LAVA && wet && w.rand() < CRUMBLES) to = TYPE.GRAVEL;
+    else if (a === TYPE.WET_SAND || a === TYPE.SLUDGE) {
+        vent(w, i, x, y);
+        if (a === TYPE.WET_SAND && lavaBeside(w, i, x, y) >= 0 && w.rand() < BAKES) to = TYPE.STONE;
+    }
+    const from = !melts ? LOW[a] : LOW[to] > -Infinity ? LOW[to] : HIGH[a];
+    w.set(i, x, y, to, from + over * Math.min(1, CAP[a] / CAP[to]));
+}
+
+// Solid things need something to hold on to, or stone and ice would hang in the air.
+function rests(w, i, x, y) {
+    if (w.vy[i] !== 0) return false;
+    if (y === w.height - 1) return true;
+    const { cells, width } = w, below = STATE_OF[cells[i + width]];
+    return below === STATE.STATIC || (below === STATE.POWDER && w.vy[i + width] === 0) ||
+        (y > 0 && STATE_OF[cells[i - width]] === STATE.STATIC) ||
+        (x > 0 && STATE_OF[cells[i - 1]] === STATE.STATIC) ||
+        (x < width - 1 && STATE_OF[cells[i + 1]] === STATE.STATIC);
+}
+
+// Lava in the air or sinking through something thin. On other lava it is not loose, or a
+// pool would fill up with gravel.
+function isLoose(w, i, y) {
+    const below = w.cells[i + w.width];
+    return w.vy[i] !== 0 || OPEN[below] === 1 || below === TYPE.WATER || below === TYPE.ACID || below === TYPE.OIL;
+}
+
+function lavaBeside(w, i, x, y) {
+    const { cells, width } = w;
+    if (y > 0 && cells[i - width] === TYPE.LAVA) return i - width;
+    if (x > 0 && cells[i - 1] === TYPE.LAVA) return i - 1;
+    if (x < width - 1 && cells[i + 1] === TYPE.LAVA) return i + 1;
+    return y < w.height - 1 && cells[i + width] === TYPE.LAVA ? i + width : -1;
+}
+
+// Hot enough to burn, explode or sink into lava.
+function react(w, i, x, y, a, now, lit, seared, torched) {
+    if (a === TYPE.NANOBOT) return arm(w, i, x, y);
+    if (a === TYPE.ASH) {
+        const lava = lavaBeside(w, i, x, y);
+        if (lava < 0 || !happens(w, SWALLOWS)) return;
+        w.temp[lava] -= SWALLOW_COST / CAP[TYPE.LAVA];
+        return w.set(i, x, y, w.rand() < 0.3 ? TYPE.FIRE : TYPE.EMPTY);
+    }
+    // Fuel that burns already, is damp, or was just put out.
+    if (w.life[i] > 0 || w.life[i] < (a === TYPE.OIL ? -1 : 0)) return;
+    if ((lit && (torched || hasAir(w, i, x, y))) || (now >= AUTO[a] && breathes(w, i, x, y))) ignite(w, i, x, y);
+    else if (seared && now >= AUTO[a] && a !== TYPE.OIL && happens(w, CHARS)) w.set(i, x, y, TYPE.ASH); // no air
+}
+
+function crack(w, i, x, y, a) {
+    if (a === TYPE.GLASS) shatter(w, i, 40);
+    else w.set(i, x, y, TYPE.GRAVEL);
+}

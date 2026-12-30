@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, ELEMENTS, BY_ID, HARD, STATE, STATE_OF } from '../src/elements.js';
+import { TYPE, ELEMENTS, MATERIALS, BY_ID, HARD, CAP, START, GONE_AT, HIGH_DONE, STATE, STATE_OF } from '../src/elements.js';
 import { shoot, describe } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
-import { X, Y, KIND, SLOT } from '../src/sim/flying.js';
+import { X, Y, KIND, POWER, SLOT } from '../src/sim/flying.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
-import { make, box, run } from './helpers.js';
+import { make, box, hotBox, run, each, burning, secondsUntil, between } from './helpers.js';
 
-const { EMPTY, SAND, GRAVEL, WATER, STONE, WOOD, WOOD_OILED, FIRE, SMOKE, STEAM, OIL, LAVA, ASH, NANOBOT } = TYPE;
+const { EMPTY, SAND, GRAVEL, WATER, STONE, GLASS, WOOD, WOOD_OILED, FIRE, SMOKE, STEAM, OIL, LAVA, ACID, ASH, WET_SAND, SLUDGE, NANOBOT, ICE } = TYPE;
 const SHOOTABLE = ELEMENTS.filter(e => e.shot);
 
 // Shoot to the right for some ticks from (20, 50).
@@ -40,14 +40,13 @@ function timeThrough(type, force, wall, { limit = 600, seed = 5, coarse = false 
 }
 
 test('no jet leaks through a wall one cell thick, however fast it is', t => {
-    const hard = HARD[STONE];
-    t.after(() => { HARD[STONE] = hard; });
-    HARD[STONE] = Infinity;
+    const before = [HARD, CAP, START, GONE_AT, HIGH_DONE].map(table => [table, table[STONE]]);
+    t.after(() => { for (const [table, value] of before) table[STONE] = value; });
+    for (const [table] of before) table[STONE] = Infinity; // nothing breaks, burns through or melts it
     for (const { id, key } of SHOOTABLE) for (const slope of [0, 0.35, 1]) for (const seed of [7, 7816, 11724]) {
         const w = make(200, 200, seed);
         // A diagonal line, the thinnest thing the brush can draw.
         for (let i = 0; i < 200; i++) w.set(i * 200 + Math.min(199, 60 + (i >> 1)), Math.min(199, 60 + (i >> 1)), i, STONE);
-        w.life.fill(-30000);
         w.set = new Proxy(w.set, { apply(target, self, args) { // acid can't open it either
             if (self.cells[args[0]] === STONE) return;
             return target.apply(self, args);
@@ -57,7 +56,6 @@ test('no jet leaks through a wall one cell thick, however fast it is', t => {
             shoot(w, 20, 100, 1 / length, -slope / length, id === FIRE ? 0.95 : 1, id); // the full laser opens anything
             step(w);
             for (let i = 0; i < w.size; i++) {
-                if (w.cells[i] === STONE) w.life[i] = -30000; // too cold to melt or vaporize
                 if (w.cells[i] === NANOBOT) w.cells[i] = EMPTY; // once landed, they crawl between corners by themselves
             }
             assert.equal(flying(w, id, (x, y) => y >= 0 && y < 200 && x > 63 + y / 2), 0, `${key} slope ${slope}`);
@@ -95,9 +93,7 @@ test('the laser vaporizes stone, a rocket flame melts it, and a flamethrower lig
     const v = make(200, 100);
     box(v, 50, 0, 10, 100, WOOD);
     fire(v, FIRE, 0.3, 60);
-    let burning = 0;
-    v.cells.forEach((t, i) => { if (t === WOOD_OILED && v.life[i] > 0) burning++; });
-    assert.ok(burning > 0);
+    assert.ok(burning(v) > 0);
 });
 
 test('gentle sand is a pour: every grain lands and nothing breaks', () => {
@@ -240,3 +236,103 @@ test('a jet right at the edge of the screen never leaves the grid', () => {
         }
     }
 });
+
+// --- Heat ---
+
+// Seconds until a jet has done something to a wall 8 cells thick, 40 cells away.
+function jetOn(world, wall, type, force, done, most = 10) {
+    const w = world(100, 60);
+    box(w, 50, 0, 8, 60, wall);
+    return secondsUntil(w, most, done, w => {
+        for (let t = 0; t < 2; t++) shoot(w, 10, 30, 1, 0, force, type);
+    });
+}
+const fewer = (type, n) => w => w.count(type) < 480 - n;
+
+test('hot jets need time, and more force means less of it', () => each((world, at) => {
+    const lit = w => burning(w) > 0 || w.count(WOOD) < 470, melted = w => w.count(LAVA) > 0 || w.count(STONE) < 478;
+    between(jetOn(world, WOOD, FIRE, 0.1, lit), 1, 5, `weak flame on wood, ${at}`);
+    between(jetOn(world, WOOD, FIRE, 0.3, lit), 0.1, 1, `flame on wood, ${at}`);
+    assert.equal(jetOn(world, STONE, FIRE, 0.1, melted), Infinity, `weak flame on stone, ${at}`);
+    between(jetOn(world, STONE, FIRE, 0.5, melted), 0.15, 1.5, `flame on stone, ${at}`);
+    between(jetOn(world, ICE, FIRE, 0.3, fewer(ICE, 10)), 0.15, 1.5, `flame on ice, ${at}`);
+    between(jetOn(world, ICE, STEAM, 0.3, fewer(ICE, 10)), 0.1, 1, `steam on ice, ${at}`);
+    between(jetOn(world, ICE, LAVA, 0.1, fewer(ICE, 10)), 0.1, 1.5, `lava on ice, ${at}`);
+    between(jetOn(world, WOOD, LAVA, 0.1, lit), 0.05, 1.5, `lava on wood, ${at}`);
+}, 2));
+
+test('steam never lights anything, however hard it blows', () => each((world, at) => {
+    for (const wall of [WOOD, WOOD_OILED]) assert.equal(jetOn(world, wall, STEAM, 1, w => burning(w) > 0, 2), Infinity, at);
+    const w = world(100, 60);
+    box(w, 30, 50, 40, 10, OIL);
+    for (let t = 0; t < 120; t++) { shoot(w, 50, 20, 0, 1, 1, STEAM); run(w, 1); assert.equal(burning(w) + w.count(FIRE), 0, at); }
+}, 2));
+
+test('no jet makes a thing hotter than itself or colder than water', () => {
+    const most = { // acid fizzes into steam on ash
+        [FIRE]: 4000, [STEAM]: 200, [LAVA]: 1250, [ACID]: 105, [WATER]: 20, [SAND]: 20
+    };
+    for (const [type, limit] of Object.entries(most)) for (const wall of [STONE, GLASS, ICE, SAND, WATER, ASH, SLUDGE, WOOD]) for (const force of [0.2, 0.6, 1]) {
+        const w = make(100, 60, 3);
+        box(w, 50, 0, 8, 60, wall);
+        for (let t = 0; t < 60; t++) { shoot(w, 10, 30, 1, 0, force, Number(type)); step(w); }
+        const seen = Array.from(w.temp, (t, i) => CAP[w.cells[i]] === 0 ? 20 : w.seen(i));
+        const start = START[wall], where = `${BY_ID[type].key} on ${BY_ID[wall].key} at ${force}`;
+        assert.ok(Math.max(...seen) <= Math.max(limit + 1, start), `${Math.max(...seen)}, ${where}`);
+        assert.ok(Math.min(...seen) >= Math.min(start, 0) - 0.01, `${Math.min(...seen)}, ${where}`);
+    }
+    const ash = make(100, 60);
+    hotBox(ash, 50, 0, 8, 60, ASH, 700);
+    for (let t = 0; t < 60; t++) { shoot(ash, 10, 30, 1, 0, 0.5, WATER); step(ash); }
+    assert.ok(Math.min(...ash.temp) >= 19.9, `${Math.min(...ash.temp)}`);
+});
+
+test('a jet never gains power from what it hits, and every material can be vaporized', () => {
+    for (const { id, key } of MATERIALS) if (CAP[id] > 0 && id !== NANOBOT) assert.ok(GONE_AT[id] > 0 && GONE_AT[id] < Infinity, key);
+    const w = make(100, 60);
+    hotBox(w, 50, 0, 8, 60, STONE, 849);
+    for (let t = 0; t < 60; t++) {
+        shoot(w, 10, 30, 1, 0, 1, FIRE);
+        step(w);
+        for (let p = 0; p < w.flying.n * SLOT; p += SLOT) assert.ok(w.flying.data[p + POWER] <= 1);
+    }
+});
+
+// Particles gone after one second at 20, 60 and 100 percent force. A wall 8 thick holds 480.
+const LOSSES = {
+    [STONE]: { [FIRE]: [0, 24, 16], [LAVA]: [0, 3, 34], [STEAM]: [0, 0, 41], [WATER]: [0, 0, 16], [ACID]: [38, 68, 108], [SAND]: [0, 3, 51], [GRAVEL]: [0, 16, 62], [ASH]: [0, 0, 10] },
+    [WOOD]: { [FIRE]: [0, 0, 16], [LAVA]: [1, 3, 36], [STEAM]: [0, 9, 48], [WATER]: [0, 11, 17], [SAND]: [0, 45, 79], [GRAVEL]: [1, 64, 109], [WET_SAND]: [0, 1, 54], [SLUDGE]: [0, 0, 53] },
+    [GLASS]: { [FIRE]: [0, 24, 16], [STEAM]: [0, 150, 151], [WATER]: [0, 97, 198], [SAND]: [0, 127, 421] },
+    [ICE]: { [FIRE]: [12, 77, 16], [LAVA]: [73, 132, 254], [STEAM]: [4, 103, 49], [WATER]: [2, 44, 38], [SAND]: [0, 68, 143], [GRAVEL]: [4, 90, 216] }
+};
+test('jets take as much off a wall as planned', () => {
+    for (const wall of Object.keys(LOSSES).map(Number)) for (const [type, planned] of Object.entries(LOSSES[wall])) {
+        [0.2, 0.6, 1].forEach((force, k) => {
+            let lost = 0;
+            for (let seed = 1; seed <= 4; seed++) {
+                const w = make(100, 60, seed * 1000 + wall);
+                box(w, 60, 0, 8, 60, wall);
+                for (let t = 0; t < 120; t++) { shoot(w, 10, 30, 1, 0, force, Number(type)); step(w); }
+                lost += (480 - w.count(wall)) / 4;
+            }
+            const spare = Math.max(10, planned[k] * 0.4);
+            between(lost, planned[k] - spare, planned[k] + spare, `${BY_ID[type].key} on ${BY_ID[wall].key} at ${force}`);
+        });
+    }
+});
+
+test('an explosion lights wood, warms stone and turns ice to steam', () => each((world, at) => {
+    const blow = wall => {
+        const w = world(60, 60);
+        box(w, 0, 40, 60, 20, wall);
+        box(w, 28, 38, 4, 2, NANOBOT);
+        for (let i = 0; i < w.size; i++) if (w.cells[i] === NANOBOT) w.life[i] = -1;
+        run(w, 20);
+        return w;
+    };
+    assert.ok(burning(blow(WOOD)) > 0, at);
+    const stone = blow(STONE);
+    assert.ok(stone.temp.some((t, i) => stone.cells[i] === STONE && t > 60), at);
+    const ice = blow(ICE);
+    assert.ok(ice.count(STEAM) + ice.count(WATER) > 0, at);
+}, 2));

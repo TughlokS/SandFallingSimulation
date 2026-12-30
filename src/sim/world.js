@@ -22,6 +22,7 @@ export class World {
         this.ticks = 1;       // ticks covered by the current step
         this.reacting = true; // whether this step runs reactions
         this.heatTick = 0;    // see heatPass in thermal.js
+        this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(); // everything in the air, see flying.js
         this.allocate(width, height);
@@ -124,7 +125,7 @@ export class World {
     // when the new element needs more to get as hot, so a change never adds any.
     tempAs(i, type) {
         const held = CAP[this.cells[i]], holds = CAP[type];
-        if (held === 0 || holds === 0) return START[type];
+        if (held === 0) return START[type];
         const degrees = this.seen(i);
         return holds > held ? AMBIENT + (degrees - AMBIENT) * held / holds : degrees;
     }
@@ -135,6 +136,7 @@ export class World {
         this.cells[i] = type;
         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
         this.vx[i] = this.vy[i] = 0;
+        if (CAP[type] === 0) degrees = START[type]; // air, gas and flames never differ
         this.temp[i] = degrees;
         if (degrees !== AMBIENT) this.markWarm(x, y);
         this.moved[i] = 1;

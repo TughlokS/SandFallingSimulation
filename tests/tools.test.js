@@ -7,7 +7,7 @@ import { Playback, RECORD } from '../src/history/playback.js';
 import { step } from '../src/sim/step.js';
 import { make, box, run, particles, awakeCount } from './helpers.js';
 
-const { SAND, WATER, STONE, WOOD, LAVA, EMPTY, FIRE } = TYPE;
+const { SAND, WATER, STONE, WOOD, LAVA, EMPTY } = TYPE;
 const scene = w => { const out = new Int32Array(w.size); for (let i = 0; i < w.size; i++) out[i] = w.packCell(i); return out; };
 
 test('every brush size is exactly as wide as it says (F5)', () => {
@@ -45,13 +45,6 @@ test('a one-cell click always draws, and the eraser leaves nothing behind (F4)',
     const v = make();
     stamp(v, 50, 30, 20, STONE);
     assert.equal(holes, particles(v));
-});
-
-test('fire heats lava but never cools it', () => {
-    const w = make();
-    box(w, 50, 30, 1, 1, LAVA, 1700);
-    stamp(w, 50, 30, 1, FIRE);
-    assert.equal(w.life[30 * 100 + 50], 1700);
 });
 
 test('undo brings back cleared, erased and covered particles, and redo repeats it (I1)', () => {
