@@ -38,11 +38,11 @@
     <nav id="tools" class="panel" aria-label="Tools">
         <div class="tool" data-tool="brush">
             <button type="button" aria-label="Brush" title="Brush (B)"><svg><use href="#icon-brush"/></svg><kbd>B</kbd></button>
-            <div class="slider"><input type="range" min="1" max="50" value="5" aria-label="Brush size"></div>
+            <div class="slider"><input type="range"></div>
         </div>
         <div class="tool" data-tool="eraser">
             <button type="button" aria-label="Eraser" title="Eraser (E)"><svg><use href="#icon-eraser"/></svg><kbd>E</kbd></button>
-            <div class="slider"><input type="range" min="1" max="50" value="10" aria-label="Eraser size"></div>
+            <div class="slider"><input type="range"></div>
         </div>
         <div class="tool" data-tool="fill">
             <button type="button" aria-label="Fill" title="Fill (F)"><svg><use href="#icon-fill"/></svg><kbd>F</kbd></button>
@@ -52,6 +52,7 @@
         </div>
         <div class="tool" data-tool="jet">
             <button type="button" aria-label="Shoot" title="Shoot (Alt)"><svg><use href="#icon-jet"/></svg><kbd>Alt</kbd></button>
+            <div class="slider"><input type="range"></div>
         </div>
         <div class="divider"></div>
         <div class="tool" data-tool="grid">
@@ -91,8 +92,16 @@
         </div>
     </dialog>
 
+    <!-- Above the cursor label, which hides while this is open -->
+    <div id="tool-menu" class="panel" role="dialog" aria-label="Tool settings" hidden>
+        <span class="label" aria-hidden="true"></span><span class="value" aria-hidden="true"></span>
+        <input type="range">
+    </div>
+
     <div id="cursor" aria-hidden="true"><svg><use href="#icon-fill"/></svg></div>
     <div id="cursor-label" aria-hidden="true"><svg><use href="#icon-brush"/></svg><span class="dot"></span><span class="size"></span><span class="reading"></span></div>
+    <div class="aim-edge" aria-hidden="true" hidden></div>
+    <div class="aim-edge" aria-hidden="true" hidden></div>
     <div id="aim-band" aria-hidden="true" hidden></div>
     <div id="aim-nozzle" aria-hidden="true" hidden></div>
     <div id="aim-info" aria-hidden="true" hidden>

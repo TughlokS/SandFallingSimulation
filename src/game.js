@@ -15,7 +15,6 @@ const MAX_FRAME_MS = 100;      // after a pause or a hidden tab, don't try to ca
 const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
 const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
 const COARSE_BELOW_MS = 3;
-export const MIN_SIZE = 1, MAX_SIZE = 50;
 
 export class Game extends EventTarget {
     constructor(stage, canvas) {
@@ -136,15 +135,14 @@ export class Game extends EventTarget {
     get jetOn() { return this.tools.jetOn; }
     get element() { return this.tools.element; }
     get size() { return this.tools.size; }
+    get spread() { return this.tools.settings.jet / 100; }
 
     setTool(tool) { this.endStroke(); this.tools.setTool(tool); this.changed(); }
     toggleJet() { this.endStroke(); this.tools.toggleJet(); this.changed(); }
     setElement(key) { this.tools.element = key; this.changed(); }
 
-    setSize(tool, size) {
-        this.tools.sizes[tool] = Math.max(MIN_SIZE, Math.min(MAX_SIZE, size));
-        this.changed();
-    }
+    changeSetting(tool, value) { this.tools.change(tool, value); this.changed(); }
+    nudge(steps) { this.tools.nudge(steps); this.changed(); }
 
     setCellSize(size) {
         if (size === this.cellSize) return;
@@ -305,7 +303,7 @@ export class Game extends EventTarget {
         const y = this.world.height - (box.bottom - a.fromY) / this.cellSize;
         // Like a slingshot, it fires away from the pull.
         const dx = a.fromX - a.toX, dy = a.fromY - a.toY, length = Math.hypot(dx, dy);
-        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx / length, dy / length, a.force, this.paintType);
+        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx / length, dy / length, a.force, this.paintType, this.spread);
     }
 
     // --- Picking and measuring ---

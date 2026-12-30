@@ -3,6 +3,16 @@
 import { BY_KEY } from './elements.js';
 import { canShoot } from './sim/jet.js';
 
+// The one thing each tool can be set to. The sliders beside the tools, the right click
+// panel and the keys all read this table.
+const wide = v => `${v} wide`;
+export const SETTINGS = {
+    brush: { label: 'Brush size', min: 1, max: 50, start: 5, step: 1, says: wide },
+    eraser: { label: 'Eraser size', min: 1, max: 50, start: 10, step: 1, says: wide },
+    jet: { label: 'Jet spread', min: 0, max: 100, start: 50, step: 5,
+        says: v => ({ 0: 'Thin line', 50: 'Normal', 100: 'Wide fan' })[v] ?? `${v}` }
+};
+
 // How far the band has to be pulled for full force, in pixels.
 export const NO_FORCE_PX = 8; // up to here the force is 0
 const FULL_PULL = [72, 180];  // on the smallest and the largest screens
@@ -24,7 +34,7 @@ export class ToolState {
     jetOn = false;    // a switch of its own: it stays on while solid materials pass by
     element = 'sand';
     stroke = null;    // what is being drawn right now; it keeps the tool it began with
-    sizes = { brush: 5, eraser: 10 };
+    settings = Object.fromEntries(Object.entries(SETTINGS).map(([tool, { start }]) => [tool, start]));
 
     // Worked out every time and never stored, so the jet can't end up holding something
     // that can't be shot. Solid materials are drawn with the brush meanwhile.
@@ -34,7 +44,8 @@ export class ToolState {
         return canShoot(BY_KEY[this.element].id) ? 'jet' : 'brush';
     }
 
-    get size() { return this.sizes[this.tool]; } // undefined for fill, picker and jet
+    // In cells. Undefined for the tools that have none.
+    get size() { return this.tool === 'jet' ? undefined : this.settings[this.tool]; }
 
     setTool(tool) {
         this.jetOn = tool === 'jet';
@@ -42,4 +53,15 @@ export class ToolState {
     }
 
     toggleJet() { this.jetOn = !this.jetOn; }
+
+    change(tool, value) {
+        const { min, max } = SETTINGS[tool];
+        this.settings[tool] = clamp(value, min, max);
+    }
+
+    // A few steps up or down for the tool in hand.
+    nudge(steps) {
+        const { tool } = this;
+        if (SETTINGS[tool]) this.change(tool, this.settings[tool] + steps * SETTINGS[tool].step);
+    }
 }

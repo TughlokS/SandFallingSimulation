@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, ELEMENTS, MATERIALS, BY_ID, HARD, CAP, START, GONE_AT, HIGH_DONE, STATE, STATE_OF } from '../src/elements.js';
-import { shoot, describe } from '../src/sim/jet.js';
+import { shoot, describe, spreadFor } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
-import { X, Y, KIND, POWER, SLOT } from '../src/sim/flying.js';
+import { X, Y, VX, VY, KIND, POWER, SLOT } from '../src/sim/flying.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
 import { make, box, hotBox, run, each, burning, secondsUntil, between } from './helpers.js';
@@ -346,6 +346,32 @@ test('an explosion lights wood, warms stone and turns ice to steam', () => each(
     const ice = blow(ICE);
     assert.ok(ice.count(STEAM) + ice.count(WATER) > 0, at);
 }, 2));
+
+// --- Spread ---
+
+test('the spread setting goes from a line over what each material does by itself to a fan', () => {
+    for (const { shot, key } of SHOOTABLE) for (let force = 0; force <= 1; force += 0.1) {
+        const own = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - force) ** 1.5;
+        assert.equal(spreadFor(shot, force, 0.5), own, key);
+        assert.equal(spreadFor(shot, force, 0), 0, key);
+        assert.ok(Math.abs(spreadFor(shot, force, 1) - 0.8) < 1e-9, key);
+        for (let s = 0; s < 1; s += 0.05) assert.ok(spreadFor(shot, force, s + 0.05) > spreadFor(shot, force, s), `${key} at ${force}, ${s}`);
+    }
+});
+
+test('the narrowest jet stays as thin as its nozzle, and the widest is a fan', () => each((world, at) => {
+    const angles = setting => {
+        const w = world(300, 200), found = [];
+        while (w.flying.n < 200) shoot(w, 20, 100, 1, 0, 0.6, SAND, setting);
+        for (let p = 0; p < w.flying.n * SLOT; p += SLOT) found.push(Math.atan2(w.flying.data[p + VY], w.flying.data[p + VX]) * 180 / Math.PI);
+        return Math.max(...found) - Math.min(...found);
+    };
+    assert.ok(angles(0) < 1, `${angles(0)} degrees, ${at}`); // gravity bends it a little
+    assert.ok(angles(1) > 60, `${angles(1)} degrees, ${at}`);
+    const w = world(300, 200);
+    for (let t = 0; t < 30; t++) { shoot(w, 20, 100, 1, 0, 1, WATER, 0); step(w); }
+    for (let p = 0; p < w.flying.n * SLOT; p += SLOT) if (w.flying.data[p + VX] > 0) between(w.flying.data[p + Y], 99, 103, at);
+}));
 
 // --- Nano bots ---
 

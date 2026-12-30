@@ -12,11 +12,20 @@ export const canShoot = type => !!BY_ID[type].shot;
 // to aim for. Force goes from 0 to 1.
 export const speedFor = (shot, force) => Math.pow(shot.top, force);
 
+// How far to each side a jet can turn, in radians. Each material has a spread of its own,
+// which gets narrower with more force. The setting goes from 0, a line, over 0.5, where it
+// is left alone, to 1, a fan.
+const WIDEST = 0.8;
+export function spreadFor(shot, force, setting) {
+    const own = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - force) ** 1.5;
+    return setting <= 0.5 ? own * setting * 2 : own + (WIDEST - own) * (setting * 2 - 1) ** 2;
+}
+
 // Shoot for one tick. dx, dy is the direction, with length 1.
-export function shoot(w, x, y, dx, dy, force, type) {
+export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot, life } = BY_ID[type];
     const speed = speedFor(shot, force);
-    const width = between(shot.width, force), spread = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - force) ** 1.5;
+    const width = between(shot.width, force), spread = spreadFor(shot, force, setting);
     const flow = between(shot.flow, force);
     for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
         const turn = (w.rand() + w.rand() - 1) * spread; // most particles stay near the middle

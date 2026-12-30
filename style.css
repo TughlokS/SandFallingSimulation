@@ -77,7 +77,8 @@ body {
     opacity: 0;
     pointer-events: none;
 }
-#size-preview.square { border-radius: 0; }
+#size-preview[data-shape="square"] { border-radius: 0; }
+#size-preview[data-shape="none"] { height: 0; border: 0; background: none; } /* only the label */
 #size-preview.visible { opacity: 1; }
 #size-preview::after {
     content: attr(data-label);
@@ -326,6 +327,25 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 #element-grid .dot { width: 32px; height: 32px; }
 #element-grid .label { font-size: 12px; }
 
+/* --- Settings of the tool in hand, on a right click --- */
+
+#tool-menu {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 12; /* over the other panels */
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    width: 220px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: rgb(20, 20, 25);
+}
+#tool-menu .value { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+#tool-menu input { grid-column: 1 / 3; width: 100%; height: 28px; accent-color: #fff; border-radius: 8px; cursor: pointer; }
+#tool-menu:not([hidden]) ~ #cursor-label { opacity: 0; }
+
 /* --- Cursor --- */
 
 #cursor, #cursor-label {
@@ -379,12 +399,21 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 
 /* --- Aiming the jet --- */
 
-#aim-band, #aim-nozzle, #aim-info {
+.aim-edge, #aim-band, #aim-nozzle, #aim-info {
     position: fixed;
     left: 0;
     top: 0;
     z-index: 6; /* under the panels, over the cursor */
     pointer-events: none;
+}
+/* How far the jet spreads to each side */
+.aim-edge {
+    width: 260px;
+    height: 1px;
+    transform-origin: 0 0;
+    background: repeating-linear-gradient(to right, #fff 0 6px, transparent 6px 11px);
+    -webkit-mask: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
+    mask: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
 }
 #aim-band {
     transform-origin: 0 0;

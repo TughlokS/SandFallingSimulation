@@ -44,10 +44,7 @@ export function setupPointer(game, stage) {
         e.preventDefault();
         if (e.deltaY === 0) return;
         const down = e.deltaY > 0;
-        if (e.ctrlKey || e.metaKey) {
-            if (game.size) game.setSize(game.tool, game.size + (down ? -1 : 1));
-            return;
-        }
+        if (e.ctrlKey || e.metaKey) return game.nudge(down ? -1 : 1);
         const now = MATERIALS.findIndex(m => m.key === game.element);
         game.setElement(MATERIALS[(now + (down ? 1 : -1) + MATERIALS.length) % MATERIALS.length].key);
     }, { passive: false });

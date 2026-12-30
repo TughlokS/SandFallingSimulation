@@ -1,7 +1,7 @@
 // Which tool is in hand, and what the jet does to it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ToolState, fullPull } from '../src/tool-state.js';
+import { ToolState, SETTINGS, fullPull } from '../src/tool-state.js';
 
 test('with the jet on, loose materials are shot and solid ones are drawn', () => {
     const tools = new ToolState();
@@ -39,7 +39,7 @@ test('a stroke keeps the tool it began with', () => {
     tools.stroke = { tool: tools.tool };
     tools.element = 'water';
     assert.equal(tools.tool, 'brush');
-    assert.equal(typeof tools.size, 'number');
+    assert.equal(tools.size, 5);
     tools.stroke = null;
     assert.equal(tools.tool, 'jet');
 });
@@ -59,4 +59,32 @@ test('near the edge of the screen the room that is left is enough, down to 40 pi
     assert.equal(Math.round(fullPull(1366, 768, 700, 758, 1, 0)), 110);
     const slanted = fullPull(1366, 768, 60, 400, -Math.SQRT1_2, -Math.SQRT1_2);
     assert.ok(Math.abs(slanted - (60 * Math.SQRT2 - 6)) < 0.01, `${slanted}`);
+});
+
+test('brush, eraser and jet each keep a setting of their own', () => {
+    const tools = new ToolState();
+    assert.deepEqual(tools.settings, { brush: 5, eraser: 10, jet: 50 });
+    tools.nudge(1);
+    tools.setTool('eraser');
+    tools.nudge(-3);
+    tools.setTool('jet');
+    tools.nudge(2);
+    assert.deepEqual(tools.settings, { brush: 6, eraser: 7, jet: 60 });
+    tools.setTool('fill');
+    tools.nudge(1); // nothing to set
+    assert.deepEqual(tools.settings, { brush: 6, eraser: 7, jet: 60 });
+    assert.equal(tools.size, undefined);
+});
+
+test('a setting stays within its range, and says what it is', () => {
+    const tools = new ToolState();
+    for (const [tool, { min, max, label, says }] of Object.entries(SETTINGS)) {
+        tools.change(tool, max + 40);
+        assert.equal(tools.settings[tool], max);
+        tools.change(tool, min - 40);
+        assert.equal(tools.settings[tool], min);
+        assert.ok(label && says(min) && says(max));
+    }
+    tools.setTool('jet');
+    assert.equal(tools.size, undefined); // the jet has a spread, not a size
 });

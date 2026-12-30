@@ -1,10 +1,11 @@
 // The rubber band and the values beside the cursor while aiming the jet.
 
 import { BY_KEY, cssColor } from '../elements.js';
-import { describe } from '../sim/jet.js';
+import { describe, spreadFor } from '../sim/jet.js';
 
 export function setupAim(game) {
     const $ = id => document.getElementById(id);
+    const edges = [...document.querySelectorAll('.aim-edge')];
     const band = $('aim-band'), nozzle = $('aim-nozzle'), info = $('aim-info');
     const name = $('aim-name'), force = $('aim-force'), detail = $('aim-detail'), effect = $('aim-effect');
     let shown = false;
@@ -15,7 +16,7 @@ export function setupAim(game) {
         const aim = game.aim;
         if (!aim !== !shown) {
             shown = !!aim;
-            for (const node of [band, nozzle, info]) node.hidden = !shown;
+            for (const node of [band, nozzle, info, ...edges]) node.hidden = !shown;
             document.body.classList.toggle('aiming', shown);
         }
         if (!aim) return;
@@ -30,6 +31,13 @@ export function setupAim(game) {
         band.style.opacity = 0.35 + 0.65 * aim.force;
         band.style.transform = `translate(${aim.fromX}px, ${aim.fromY}px) rotate(${Math.atan2(dy, dx)}rad) translateY(-50%)`;
 
+        const shooting = game.tool === 'jet' && aim.force > 0;
+        edges.forEach((edge, k) => {
+            edge.hidden = !shooting;
+            if (!shooting) return;
+            const side = (k ? 1 : -1) * spreadFor(BY_KEY[game.element].shot, aim.force, game.spread);
+            edge.style.transform = `translate(${aim.fromX}px, ${aim.fromY}px) rotate(${Math.atan2(-dy, -dx) + side}rad)`;
+        });
         if (game.tool !== 'jet') {
             put(name, BY_KEY[game.element].label);
             put(detail, 'Solid, let go to draw it');
