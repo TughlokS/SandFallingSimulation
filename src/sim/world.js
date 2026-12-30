@@ -4,7 +4,7 @@
 // the neighbor chunk when it is on the edge. A step only visits awake chunks, so
 // a pile that has come to rest costs nothing.
 
-import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH } from '../elements.js';
+import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, heatRatesFor } from '../elements.js';
 import { Flying } from './flying.js';
 
 export const CHUNK_BITS = 5;
@@ -21,6 +21,7 @@ export class World {
         this.steps = 0;
         this.ticks = 1;       // ticks covered by the current step
         this.reacting = true; // whether this step runs reactions
+        this.heatTick = 0;    // see heatPass in thermal.js
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(); // everything in the air, see flying.js
         this.allocate(width, height);
@@ -44,6 +45,8 @@ export class World {
         this.awake = new Uint8Array(this.chunkCount);     // visited in this step
         this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
         this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
+        this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
+        this.heatRates = heatRatesFor(this.size);
         this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
         this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
 

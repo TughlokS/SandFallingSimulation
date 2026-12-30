@@ -22,3 +22,24 @@ export function meanRow(w, type) {
 }
 export const temp = (w, x, y) => w.temp[y * w.width + x];
 export const warmCount = w => w.warm.reduce((n, a) => n + a, 0);
+
+// A box of one material at a temperature of its own.
+export function hotBox(w, x0, y0, width, height, type, degrees) {
+    box(w, x0, y0, width, height, type);
+    for (let y = y0; y < y0 + height; y++) for (let x = x0; x < x0 + width; x++) {
+        w.temp[y * w.width + x] = degrees;
+        w.markWarm(x, y);
+    }
+}
+// Run in both speeds, with a few seeds each. work gets a function that makes a world,
+// and a text that says which run this is.
+export function each(work, seeds = 4) {
+    for (const coarse of [false, true]) for (let seed = 1; seed <= seeds; seed++) {
+        work((width, height) => Object.assign(make(width, height, seed * 7919), { coarse }), `${coarse ? 'coarse ' : ''}seed ${seed}`);
+    }
+}
+// Nothing gets out to the air or the background, so heat only moves around.
+export function insulate(w) {
+    const none = new Float32Array(32);
+    w.heatRates = { ...w.heatRates, air: none, leak: none };
+}

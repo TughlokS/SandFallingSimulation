@@ -132,13 +132,48 @@ export const START = new Float32Array(size).fill(AMBIENT);
 export const CAP = new Float32Array(size); // 0: holds no heat of its own
 export const LOW = new Float32Array(size).fill(-Infinity);
 export const HIGH = new Float32Array(size).fill(Infinity);
+export const FLAME_MAX = new Float32Array(size).fill(Infinity);
 for (const { id, heat } of ELEMENTS) {
     if (!heat) continue;
     START[id] = heat.start ?? AMBIENT;
     CAP[id] = heat.c ?? 0;
     if (heat.low) LOW[id] = heat.low[0];
     if (heat.high) HIGH[id] = heat.high[0];
+    if (heat.flameMax) FLAME_MAX[id] = heat.flameMax;
 }
+
+// How much heat moves in one pass over a warm chunk, in joules. Heat runs 120 times
+// faster than in real life, with 30 passes a second.
+//   pair: for every two materials, joules per degree between them. Read it at a << 5 | b.
+//   limit: the most joules those two can pass on at once
+//   air: joules per degree and open side, lost to the air      leak: lost to the background
+//   flame: joules per degree a flame gives to what it touches
+//   steam: joules per degree steam gives to what it settles on
+// Huge worlds make half the passes and move twice as much in each.
+const HEAT_SPEED = 120, PASSES = 30;
+const PAIR_CAP = 0.22; // more than this share of the smaller particle's heat would overshoot
+const LAVA_SELF = 0.4; // lava passes less heat to other lava, so it can form a crust
+function heatRates(every) {
+    const pair = new Float32Array(size * size), limit = new Float32Array(size * size).fill(30 * every);
+    const air = new Float32Array(size), leak = new Float32Array(size);
+    const pull = ({ k, stir = 1 }) => k * stir * 0.01 * HEAT_SPEED / PASSES * every;
+    const solids = ELEMENTS.filter(e => e.heat?.c);
+    for (const a of solids) {
+        air[a.id] = 0.015 * every * (a.heat.air ?? 1);
+        leak[a.id] = 0.0025 * every;
+        for (const b of solids) {
+            const ka = pull(a.heat), kb = pull(b.heat), at = a.id << 5 | b.id;
+            const slow = a === b && a.id === TYPE.LAVA ? LAVA_SELF : 1;
+            pair[at] = slow * Math.min(2 * ka * kb / (ka + kb), PAIR_CAP * Math.min(a.heat.c, b.heat.c));
+        }
+    }
+    // Water and acid carry heat off faster.
+    for (const wet of [TYPE.WATER, TYPE.ACID]) for (const { id } of solids) limit[wet << 5 | id] = limit[id << 5 | wet] = 60 * every;
+    return { every, pair, limit, air, leak, flame: 0.016 * every, steam: 0.2 * every };
+}
+const HUGE = 600000; // cells
+const RATES = heatRates(1), HUGE_RATES = heatRates(2);
+export const heatRatesFor = cells => cells > HUGE ? HUGE_RATES : RATES;
 
 export const HARD = new Float32Array(size);
 export const ACID_COST = new Uint8Array(size); // 0: acid leaves it alone

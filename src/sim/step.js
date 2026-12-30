@@ -8,6 +8,7 @@ import { updateHotRock } from './heat.js';
 import { updateNanobot } from './nanobot.js';
 import { updateSludge } from './mud.js';
 import { fly } from './flight.js';
+import { heatPass } from './thermal.js';
 
 // Advance the world by one step. Rows run bottom to top so falling particles
 // leave room for the ones above, and each row picks a random direction so
@@ -64,6 +65,7 @@ export function step(w, ticks = 1) {
         w.liquidFlowed = false;
         wakePoolEdges(w);
     }
+    for (let t = 0; t < ticks; t++) heatPass(w);
     for (let c = 0; c < w.chunkCount; c++) {
         if (awake[c] || w.nextAwake[c]) w.redraw[c] = w.changed[c] = 1;
         // Reactions were skipped, so nothing may fall asleep yet.

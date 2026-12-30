@@ -40,6 +40,8 @@ const SCENES = [
     ['water through gravel', w => { box(w, 0, 160, W, 200, T.GRAVEL); box(w, 0, 60, W, 100, T.WATER); }, 60, 480],
     ['burning wood', w => { box(w, 0, 160, W, 200, T.WOOD); box(w, 0, 150, W, 10, T.FIRE); }, 600, 240],
     ['burning oil', w => { box(w, 0, 260, W, 100, T.OIL); box(w, 0, 250, W, 10, T.FIRE); }, 600, 240],
+    // Every chunk is warm in this one, so nearly all of the time goes to heat.
+    ['whole screen of hot stone', w => { box(w, 0, 0, W, H, T.STONE); if (w.temp) { w.temp.forEach((_, i) => { w.temp[i] = 300 + 200 * w.rand(); }); w.warm.fill(1); } }, 20, 240],
     ['five jets on stone', () => {}, 60, 120, jets],
     ...(T.ICE ? [['whole screen of ice', w => box(w, 0, 0, W, H, T.ICE), 120, 240]] : [])
 ];
