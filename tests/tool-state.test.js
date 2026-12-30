@@ -88,3 +88,22 @@ test('a setting stays within its range, and says what it is', () => {
     tools.setTool('jet');
     assert.equal(tools.size, undefined); // the jet has a spread, not a size
 });
+
+test('a double tap brings back the last material, and the next one returns', () => {
+    const tools = new ToolState();
+    tools.choose('lava', 5000);
+    tools.swap(9000);
+    assert.deepEqual([tools.element, tools.last], ['sand', 'lava']);
+    tools.swap(9500);
+    assert.deepEqual([tools.element, tools.last], ['lava', 'sand']);
+});
+
+test('materials the wheel only passes by are not the last one used', () => {
+    const tools = new ToolState();
+    ['gravel', 'ash', 'wet-sand', 'stone'].forEach((key, i) => tools.choose(key, 5000 + i * 200));
+    assert.equal(tools.last, 'sand');
+    tools.choose('stone', 9000); // again the same one
+    assert.equal(tools.last, 'sand');
+    tools.choose('oil', 9100);
+    assert.equal(tools.last, 'stone');
+});

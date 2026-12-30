@@ -1,7 +1,8 @@
 // The brush ring and the small label beside it, with the thermometer. Both follow a
 // mouse or pen. For touch, only the label shows, above a finger that holds the picker.
 
-import { TYPE, BY_KEY, BY_ID, cssColor } from '../elements.js';
+import { TYPE, BY_KEY, BY_ID } from '../elements.js';
+import { iconOf } from './library.js';
 
 export const READ_MS = 120; // what is measured changes no more often than this, so it can be read
 const ABOVE_FINGER = 56; // pixels
@@ -14,12 +15,19 @@ export function setupCursor(game, stage) {
     const ring = document.getElementById('cursor');
     const label = document.getElementById('cursor-label');
     const labelIcon = label.querySelector('use');
-    const dot = label.querySelector('.dot');
+    const picture = label.querySelector('img');
     const labelSize = label.querySelector('.size');
     const reading = label.querySelector('.reading');
     const icon = ring.querySelector('use');
     let x = 0, y = 0, visible = false, dirty = true, labelWidth = 0, probing = false, readAt = 0;
 
+    let shown = null;
+    const show = material => {
+        if (material === shown) return;
+        shown = material;
+        picture.hidden = !material;
+        if (material) picture.src = iconOf(material);
+    };
     const setVisible = on => {
         if (on === visible) return;
         visible = on;
@@ -42,8 +50,7 @@ export function setupCursor(game, stage) {
         ring.classList.toggle('crosshair', size > 10);
         if (!size) icon.setAttribute('href', `#icon-${game.tool}`);
         labelIcon.setAttribute('href', `#icon-${game.tool}`);
-        dot.hidden = game.tool === 'eraser';
-        dot.style.setProperty('--color', cssColor(BY_KEY[game.element]));
+        if (!probing) show(game.tool === 'eraser' ? null : BY_KEY[game.element]);
         labelSize.textContent = size ?? '';
         labelWidth = label.offsetWidth;
         dirty = true;
@@ -59,7 +66,7 @@ export function setupCursor(game, stage) {
         const text = at && (probing || at.type !== TYPE.EMPTY) ? describeCell(at) : '';
         if (text === reading.textContent) return false;
         reading.textContent = text;
-        if (probing) dot.style.setProperty('--color', cssColor(BY_ID[at ? at.type : TYPE.EMPTY]));
+        if (probing) show(at && at.type !== TYPE.EMPTY ? BY_ID[at.type] : null);
         labelWidth = label.offsetWidth;
         return true;
     };
@@ -70,7 +77,7 @@ export function setupCursor(game, stage) {
             readAt = 0;
             reading.textContent = '';
             label.classList.toggle('probing', probing);
-            if (!probing) return dot.style.setProperty('--color', cssColor(BY_KEY[game.element]));
+            if (!probing) return show(BY_KEY[game.element]);
         }
         read(probe.x, probe.y);
         const above = probe.y - ABOVE_FINGER - label.offsetHeight;

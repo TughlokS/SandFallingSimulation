@@ -1,6 +1,6 @@
 const TOOL_KEYS = { b: 'brush', e: 'eraser', f: 'fill', i: 'picker' };
 
-export function setupKeyboard(game, clearHold, dialog) {
+export function setupKeyboard(game, clearHold, library) {
     let sizing = null; // { code, timer } while [ or ] is held
 
     // Tapping Alt switches the jet on and off. It has to be pressed and released on
@@ -8,7 +8,7 @@ export function setupKeyboard(game, clearHold, dialog) {
     let altAlone = false;
     const tapJet = () => { altAlone = false; game.toggleJet(); };
     // Alt+click right away: switch before the click lands.
-    window.addEventListener('pointerdown', () => { if (altAlone && !dialog.open) tapJet(); }, { capture: true });
+    window.addEventListener('pointerdown', () => { if (altAlone && !library.open) tapJet(); }, { capture: true });
     window.addEventListener('wheel', () => { altAlone = false; }, { capture: true, passive: true });
 
     const stopSizing = () => {
@@ -30,7 +30,7 @@ export function setupKeyboard(game, clearHold, dialog) {
     }
 
     window.addEventListener('keydown', e => {
-        if (dialog.open) return;
+        if (library.open) return; // it has a search field
         const key = e.key.toLowerCase(); // works with Shift and Caps Lock
         if (key === 'alt') {
             if (!e.repeat) altAlone = !e.ctrlKey && !e.metaKey && !e.shiftKey && !game.aim;
@@ -69,7 +69,7 @@ export function setupKeyboard(game, clearHold, dialog) {
         const key = e.key.toLowerCase();
         if (key === 'alt') {
             e.preventDefault();
-            if (altAlone && !dialog.open) tapJet();
+            if (altAlone && !library.open) tapJet();
         }
         if (key === 'shift' && game.aim) game.moveAim(game.aim.toX, game.aim.toY, false);
         if (e.code === sizing?.code) stopSizing();
