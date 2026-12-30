@@ -20,7 +20,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 | Phone, and windows up to 650px high | Material, brush, eraser, shoot, undo, pause, More | Fill, picker, redo, step back, step forward, grid, heat view, clear |
 
 - **Desktop:** it floats on the right, 40px from the edge, in the middle of the height, and ends right after its last button.
-- **Phone, upright:** a bar along the bottom edge. It doesn't float, and the world ends above it, so nothing on the ground is covered.
+- **Phone, upright:** a bar along the bottom edge. It doesn't float, and the world ends above it, so nothing on the ground is covered. The buttons sit at least 24px above the edge, and 8px above the home bar where the phone says how high it is. Screens under 500px high have no home bar and keep 6px.
 - **Phone, on its side:** the same bar along the right edge.
 - **Names** pop up next to the mouse at once, with the key for it. A finger has to hold a button for 0.3 s, and then the name shows above it.
 - **Sliders:** a click or tap on a chosen tool opens its slider, and the next one closes it. A right click opens it on any tool.
