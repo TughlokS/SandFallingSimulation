@@ -7,7 +7,7 @@ import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot } from './sim/jet.js';
-import { ToolState } from './tool-state.js';
+import { ToolState, fullPull, NO_FORCE_PX } from './tool-state.js';
 import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -16,10 +16,6 @@ const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
 const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
 const COARSE_BELOW_MS = 3;
 export const MIN_SIZE = 1, MAX_SIZE = 50;
-
-// The jet: pulling the band this far is force 0, and a third of the stage is full force.
-const NO_FORCE_PX = 8;
-const FULL_FORCE_PX = [110, 420];
 
 export class Game extends EventTarget {
     constructor(stage, canvas) {
@@ -284,11 +280,12 @@ export class Game extends EventTarget {
         const a = this.aim;
         if (!a) return;
         a.toX = clientX; a.toY = clientY;
-        const pull = Math.hypot(clientX - a.fromX, clientY - a.fromY);
-        const full = Math.max(FULL_FORCE_PX[0], Math.min(FULL_FORCE_PX[1], Math.min(this.stage.clientWidth, this.stage.clientHeight) / 3));
+        const dx = clientX - a.fromX, dy = clientY - a.fromY, pull = Math.hypot(dx, dy);
         if (pull <= NO_FORCE_PX) a.force = 0;
-        else if (!lock) a.force = Math.min(1, (pull - NO_FORCE_PX) / (full - NO_FORCE_PX));
-        else if (a.force === 0) a.force = this.lastForce;
+        else if (!lock) {
+            const full = fullPull(innerWidth, innerHeight, a.fromX, a.fromY, dx / pull, dy / pull);
+            a.force = Math.min(1, (pull - NO_FORCE_PX) / (full - NO_FORCE_PX));
+        } else if (a.force === 0) a.force = this.lastForce;
         a.locked = lock;
         if (a.force > 0) this.lastForce = a.force;
     }

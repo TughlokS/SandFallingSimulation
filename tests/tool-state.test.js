@@ -1,7 +1,7 @@
 // Which tool is in hand, and what the jet does to it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ToolState } from '../src/tool-state.js';
+import { ToolState, fullPull } from '../src/tool-state.js';
 
 test('with the jet on, loose materials are shot and solid ones are drawn', () => {
     const tools = new ToolState();
@@ -42,4 +42,21 @@ test('a stroke keeps the tool it began with', () => {
     assert.equal(typeof tools.size, 'number');
     tools.stroke = null;
     assert.equal(tools.tool, 'jet');
+});
+
+test('how far the band is pulled for full force follows the size of the screen', () => {
+    const middle = (width, height) => Math.round(fullPull(width, height, width / 2, height / 2, 1, 0));
+    assert.equal(middle(390, 844), 72);
+    assert.equal(middle(1366, 768), 110);
+    assert.equal(middle(3440, 1440), 180);
+});
+
+test('near the edge of the screen the room that is left is enough, down to 40 pixels', () => {
+    assert.equal(fullPull(1366, 768, 20, 400, -1, 0), 40);
+    assert.equal(fullPull(1366, 768, 90, 400, -1, 0), 84);
+    assert.equal(Math.round(fullPull(1366, 768, 20, 400, 1, 0)), 110);
+    assert.equal(Math.round(fullPull(1366, 768, 700, 758, 0, 1)), 40);
+    assert.equal(Math.round(fullPull(1366, 768, 700, 758, 1, 0)), 110);
+    const slanted = fullPull(1366, 768, 60, 400, -Math.SQRT1_2, -Math.SQRT1_2);
+    assert.ok(Math.abs(slanted - (60 * Math.SQRT2 - 6)) < 0.01, `${slanted}`);
 });
