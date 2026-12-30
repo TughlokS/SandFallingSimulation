@@ -399,7 +399,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 
 /* --- Aiming the jet --- */
 
-.aim-edge, #aim-band, #aim-nozzle, #aim-info {
+.aim-edge, #aim-band, #aim-nozzle, #aim-end, #aim-info {
     position: fixed;
     left: 0;
     top: 0;
@@ -429,6 +429,25 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
     background: var(--color);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
+/* Where the band ends: a hollow ring, with a dot in it at full force */
+#aim-end {
+    width: 16px;
+    height: 16px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.45);
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}
+#aim-end::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    border-radius: 50%;
+    background: var(--color);
+    transform: scale(0);
+    transition: transform 0.12s ease-out;
+}
+#aim-end.full::after { transform: none; }
 #aim-info {
     display: flex;
     align-items: center;

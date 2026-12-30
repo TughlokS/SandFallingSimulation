@@ -12,7 +12,7 @@ const GAP = 26, MARGIN = 8; // pixels between the values and the cursor, and to 
 export function setupAim(game) {
     const $ = id => document.getElementById(id);
     const edges = [...document.querySelectorAll('.aim-edge')];
-    const band = $('aim-band'), nozzle = $('aim-nozzle'), info = $('aim-info'), controls = $('controls');
+    const band = $('aim-band'), nozzle = $('aim-nozzle'), end = $('aim-end'), info = $('aim-info'), controls = $('controls');
     const force = $('aim-force'), heat = $('aim-heat'), speed = $('aim-speed'), effect = $('aim-effect'), hits = $('aim-hits');
     let shown = false, readAt = 0;
 
@@ -20,15 +20,19 @@ export function setupAim(game) {
 
     function drawBand(aim, material) {
         const dx = aim.toX - aim.fromX, dy = aim.toY - aim.fromY, from = `translate(${aim.fromX}px, ${aim.fromY}px)`;
-        const color = cssColor(material);
+        const color = cssColor(material), length = Math.min(aim.full, Math.hypot(dx, dy)), angle = Math.atan2(dy, dx);
         band.style.setProperty('--color', color);
         nozzle.style.setProperty('--color', color);
         nozzle.style.transform = `${from} translate(-50%, -50%)`;
-        // Like a real band, it gets thinner as it stretches.
-        band.style.width = `${Math.hypot(dx, dy)}px`;
+        // Like a real band, it gets thinner as it stretches. It ends at full force, also when
+        // the cursor goes on.
+        band.style.width = `${length}px`;
         band.style.height = `${6 - 4 * aim.force}px`;
         band.style.opacity = 0.35 + 0.65 * aim.force;
-        band.style.transform = `${from} rotate(${Math.atan2(dy, dx)}rad) translateY(-50%)`;
+        band.style.transform = `${from} rotate(${angle}rad) translateY(-50%)`;
+        end.style.setProperty('--color', color);
+        end.style.transform = `translate(${aim.fromX + Math.cos(angle) * length}px, ${aim.fromY + Math.sin(angle) * length}px) translate(-50%, -50%)`;
+        end.classList.toggle('full', aim.force === 1);
 
         const shooting = game.tool === 'jet' && aim.force > 0;
         edges.forEach((edge, k) => {
@@ -89,7 +93,7 @@ export function setupAim(game) {
         const aim = game.aim;
         if (!aim !== !shown) {
             shown = !!aim;
-            for (const node of [band, nozzle, info, ...edges]) node.hidden = !shown;
+            for (const node of [band, nozzle, end, info, ...edges]) node.hidden = !shown;
             document.body.classList.toggle('aiming', shown);
         }
         if (!aim) return;
