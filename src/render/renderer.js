@@ -128,7 +128,7 @@ function liveColor(type, life, shade, degrees) {
         if (life > 40) return pack(255, 95 + f, f >> 1);
         return pack(145 + f, 10 + f, 10);
     }
-    if (type === TYPE.ELECTRIC) return f & 8 ? pack(235, 245, 255) : pack(70 + 3 * f, 110 + 3 * f, 255);
+    if (type === TYPE.ELECTRIC) return f < 6 ? pack(240, 250, 255) : f < 14 ? pack(110, 200, 255) : pack(50 + 2 * f, 60 + 2 * f, 215 + f); // few white, most violet
     if (type === TYPE.NANOBOT && life < 0) return f & 8 ? pack(255, 255, 255) : pack(255, 150, 60); // about to explode
     const [r, g, b] = type === TYPE.ACID ? ACID[life > 8 ? 8 : life < 0 ? 0 : life] : COLOR[type];
     if (BURNS[type] !== 0) {

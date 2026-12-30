@@ -7,7 +7,7 @@
 import { TYPE, BY_ID, STATE, STATE_OF, LOSES } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
 import { LIT, RESTS } from '../sim/electric.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT } from '../sim/flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS } from '../sim/flying.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
 const DIAMOND = 13;      // cells between the bright spots in a rocket flame
@@ -30,7 +30,9 @@ function add(pixel, r, g, b) {
 export function drawStreaks(w, pixels, touched) {
     const { data: d, n } = w.flying, { width, height, chunksX } = w;
     for (let p = 0; p < n * SLOT; p += SLOT) {
-        const kind = d[p + KIND], type = kind & 31, dust = (kind & DUST) !== 0;
+        const kind = d[p + KIND];
+        if (kind === BOLT) { drawBolt(w, pixels, touched, d, p); continue; }
+        const type = kind & 31, dust = (kind & DUST) !== 0;
         const { shot, color } = BY_ID[type] ?? BY_ID[TYPE.STONE];
         const speed = Math.hypot(d[p + VX], d[p + VY]);
         const rate = shot && !dust ? Math.min(1, speed / shot.top) : 0;
@@ -60,7 +62,7 @@ export function drawStreaks(w, pixels, touched) {
             const t = Math.min(1, (d[p + TEMP] - REDDENS) / (YELLOWS - REDDENS));
             r += (255 - r) * t; g += (150 + 70 * t - g) * t; b += (40 + 60 * t - b) * t;
             if (t > 0.25) glow = 0.25 + 0.6 * t;
-        } else if (kind === BOLT) glow = d[p + POWER] * (d[p + FUSE] > 1 ? 1.2 : 0.6); // fades before it goes
+        }
 
         const path = d[p + PATH] - speed;
         for (let s = 1; s <= steps; s++) {
@@ -96,6 +98,55 @@ export function drawStreaks(w, pixels, touched) {
     }
 }
 
+// --- Lightning ---
+
+// Light it adds at each distance from its middle: white, then sky blue, then violet.
+const ARC_LIGHT = [[190, 225, 255], [48, 84, 175], [20, 30, 98], [9, 9, 48]];
+const BEAM_LIGHT = [[255, 255, 255], [175, 230, 255], [70, 135, 255], [40, 74, 210], [25, 36, 145], [14, 16, 86], [6, 6, 40]];
+const BURST = 8; // cells around the end of a beam
+
+function drawBolt(w, pixels, touched, d, p) {
+    const { width, height, chunksX } = w, look = d[p + SHADE], profile = look === ARC ? ARC_LIGHT : BEAM_LIGHT;
+    const x0 = d[p + PX], y0 = d[p + PY], x1 = d[p + X], y1 = d[p + Y], dx = x1 - x0, dy = y1 - y0;
+    const lengthwise = Math.abs(dx) >= Math.abs(dy), steps = Math.max(1, Math.ceil(lengthwise ? Math.abs(dx) : Math.abs(dy)));
+    const power = d[p + POWER] * (look === ARC && d[p + FUSE] <= 1 ? 0.5 : 1); // an arc fades before it goes
+    const wide = profile.length - 1;
+    const shine = (x, y, light, k) => {
+        if (x < 0 || x >= width || y < 0 || y >= height) return;
+        const i = y * width + x;
+        pixels[i] = add(pixels[i], light[0] * k, light[1] * k, light[2] * k);
+        touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
+    };
+    for (let s = 0; s < steps; s++) {
+        const x = Math.floor(x0 + dx * s / steps), y = Math.floor(y0 + dy * s / steps);
+        // Light races along the beam in waves of two lengths. Its middle stays the same.
+        const wave = look === ARC ? 1 : 0.75 + 0.2 * Math.sin(s * 0.31 - w.steps * 0.9) + 0.15 * Math.sin(s * 0.083 - w.steps * 0.37);
+        shine(x, y, profile[0], power);
+        for (let k = 1; k <= wide; k++) {
+            const light = profile[k], much = power * wave;
+            if (lengthwise) { shine(x, y - k, light, much); shine(x, y + k, light, much); }
+            else { shine(x - k, y, light, much); shine(x + k, y, light, much); }
+        }
+    }
+    if (look !== BURSTS) return;
+    const cx = Math.floor(x1), cy = Math.floor(y1);
+    for (let y = -BURST; y <= BURST; y++) for (let x = -BURST; x <= BURST; x++) {
+        const t = 1 - Math.hypot(x, y) / BURST;
+        if (t > 0) shine(cx + x, cy + y, BEAM_LIGHT[1], power * t * t);
+    }
+}
+
+// What a charge looks like in a cell: bright veins on a dim blue glow. One tile, repeated.
+const TILE = 128;
+const VEINS = Float32Array.from({ length: TILE * TILE }, (_, i) => {
+    const u = (i % TILE) * 2 * Math.PI / TILE, v = Math.floor(i / TILE) * 2 * Math.PI / TILE;
+    const ridge = (a, b, bend, from) => {
+        const jagged = 0.45 * Math.asin(Math.sin(9 * v + 4 * u + from)) + 0.3 * Math.asin(Math.sin(14 * u - 11 * v + from));
+        return Math.max(0, 1 - 7 * Math.abs(Math.sin((a * u + b * v + bend * Math.sin(2 * v - u + from) + jagged) / 2)));
+    };
+    return Math.max(ridge(4, 2, 1.5, 0), 0.75 * ridge(-2, 4, 1.2, 2));
+});
+
 // Cells with a charge light up and fade.
 export function drawCharge(w, pixels, touched) {
     const { cells, charge, lit, litCount, width, chunksX } = w;
@@ -103,6 +154,9 @@ export function drawCharge(w, pixels, touched) {
         const i = lit[k], t = (charge[i] - RESTS) / LIT, x = i % width, y = (i / width) | 0;
         if (t <= 0) continue;
         touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
-        if (LOSES[cells[i]] !== 0) pixels[i] = add(pixels[i], 90 * t * t, 130 * t * t, 60 * t + 130 * t * t); // or it has moved on
+        if (LOSES[cells[i]] === 0) continue; // it has moved on
+        // The veins last longer than the glow, and lie somewhere else in the next charge.
+        const next = ((w.steps + charge[i]) >> 6) * 37, vein = VEINS[((y + next) % TILE) * TILE + (x + next * 3) % TILE], glow = t * t;
+        pixels[i] = add(pixels[i], 35 * glow + 190 * vein * t, 65 * glow + 200 * vein * t, 70 * t + 90 * glow + 150 * vein * t);
     }
 }

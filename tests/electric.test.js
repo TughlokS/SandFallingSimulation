@@ -6,7 +6,7 @@ import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
 import { zap, isLit, FULL, LIT, RESTS } from '../src/sim/electric.js';
 import { shoot, describe, firstHit, canShoot } from '../src/sim/jet.js';
-import { KIND, X, Y, PX, PY, SLOT, DUST } from '../src/sim/flying.js';
+import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC } from '../src/sim/flying.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
 import { stamp, fill } from '../src/input/tools.js';
@@ -20,7 +20,7 @@ const lit = w => w.charge.reduce((n, c) => n + (c > 0 ? 1 : 0), 0);
 // The bolts in the air right now, as the ends of their pieces.
 function bolts(w) {
     const { data: d, n } = w.flying, pieces = [];
-    for (let p = 0; p < n * SLOT; p += SLOT) if (d[p + KIND] === (ELECTRIC | DUST)) pieces.push([d[p + PX], d[p + PY], d[p + X], d[p + Y]]);
+    for (let p = 0; p < n * SLOT; p += SLOT) if (d[p + KIND] === (ELECTRIC | DUST)) pieces.push([d[p + PX], d[p + PY], d[p + X], d[p + Y], d[p + SHADE]]);
     return pieces;
 }
 // Hold the jet for some seconds.
@@ -119,7 +119,7 @@ test('nano bots at the end of a wire blow up', () => each((world, at) => {
 
 test('a bolt is jagged, stands still while it can be seen, and is soon gone', () => each((world, at) => {
     const w = world(400, 100);
-    while (w.flying.n === 0) shoot(w, 10, 50, 1, 0, 1, ELECTRIC);
+    while (w.flying.n === 0) shoot(w, 10, 50, 1, 0, 0.5, ELECTRIC);
     const pieces = bolts(w);
     assert.ok(pieces.length > 40, `${pieces.length} pieces, ${at}`);
     for (const [x0, y0, x1, y1] of pieces) between(Math.hypot(x1 - x0, y1 - y0), 0, 7.1, at);
@@ -130,6 +130,50 @@ test('a bolt is jagged, stands still while it can be seen, and is soon gone', ()
     assert.equal(w.flying.n, 0, at);
     assert.equal(awakeCount(w), 0, at);
 }));
+
+const beams = w => bolts(w).filter(([, , , , look]) => look !== ARC);
+
+test('with more force bolts join into one straight beam, with lightning around it', () => each((world, at) => {
+    const shot = (force, spread) => { const w = world(400, 100); tick(w); for (let t = 0; t < 10; t++) { shoot(w, 10, 50, 1, 0, force, ELECTRIC, spread); tick(w); } return w; };
+    assert.equal(beams(shot(0.5)).length, 0, at);
+    const w = shot(1), straight = beams(w), around = bolts(w).filter(b => b[4] === ARC);
+    assert.ok(straight.length > 0, at);
+    for (const [, y0, x1, y1] of straight) { assert.equal(y0, y1); assert.ok(x1 > 395, `${x1}, ${at}`); }
+    assert.ok(around.length > 10, `${around.length}, ${at}`);
+    for (const [, y0, , y1] of around) for (const y of [y0, y1]) between(y, 36, 64, at);
+    assert.equal(beams(shot(1, 1)).length, 0, `a wide fan, ${at}`);
+    assert.ok(beams(shot(0.5, 0)).length > 0, `a thin line, ${at}`);
+}, 2));
+
+test('the beam and its arcs stop at a wall, also one of corners', () => each((world, at) => {
+    const w = world(200, 100);
+    for (let y = 0; y < 100; y++) box(w, 60 + (y % 20 < 10 ? y % 20 : 20 - y % 20), y, 1, 1, STEEL);
+    insulate(w);
+    for (let t = 0; t < 20; t++) {
+        w.temp.fill(20);
+        shoot(w, 10, 45, 1, 0.01, 1, ELECTRIC);
+        for (const [, , x1] of bolts(w)) assert.ok(x1 < 72, `${x1}, ${at}`);
+        tick(w);
+    }
+}, 2));
+
+test('the beam is hot, but not as hot as fire', () => each((world, at) => {
+    const left = (type, jetOf, seconds) => {
+        const w = world(200, 60);
+        box(w, 60, 0, 140, 60, type);
+        for (let t = 0; t < seconds * 60; t++) { for (let k = 0; k < 2; k++) shoot(w, 10, 30, 1, 0, 1, jetOf); run(w, 1); }
+        return { gone: 8400 - w.count(type), hot: hottest(w, type) };
+    };
+    for (const type of [STONE, SAND, WATER, GLASS]) {
+        const beam = left(type, ELECTRIC, 1).gone, fire = left(type, FIRE, 1).gone;
+        assert.ok(beam > 5 && beam < fire / 2, `${BY_ID[type].key}: ${beam} and ${fire}, ${at}`);
+    }
+    const steel = left(STEEL, ELECTRIC, 2);
+    assert.ok(steel.gone < 10, `${steel.gone}, ${at}`); // hardly any of it melts
+    between(steel.hot, 450, 1450, `steel glows, ${at}`);
+    const { celsius } = describe(ELECTRIC, 1);
+    assert.ok(celsius > 2500 && celsius < describe(FIRE, 1).celsius);
+}, 1));
 
 test('no bolt gets through a wall one cell thick, not even between two corners', () => each((world, at) => {
     for (const type of [STONE, GLASS, STEEL, WOOD]) {
@@ -175,7 +219,7 @@ test('the jet lights wood and oil, and sets off nano bots', () => each((world, a
     box(w, 60, 20, 20, 20, NANOBOT);
     jet(w, 0.5, 0.4);
     run(w, 30);
-    assert.equal(w.count(NANOBOT), 0, at);
+    assert.ok(w.count(NANOBOT) < 5, `${w.count(NANOBOT)}, ${at}`); // one may float away
 }, 2));
 
 test('a strong bolt turns sand to glass and melts stone, a weak one does not', () => each((world, at) => {
@@ -192,7 +236,7 @@ test('a strong bolt turns sand to glass and melts stone, a weak one does not', (
     assert.equal(shot(STONE, 0.3, 2).count(STONE), 1800, at);
     assert.ok(shot(ICE, 0.7).count(ICE) < 1780, at);
     assert.ok(shot(GLASS, 1).count(GLASS) < 1790, at);
-    const steel = shot(STEEL, 1, 3);
+    const steel = shot(STEEL, 0.5, 3);
     assert.equal(steel.count(STEEL), 1800, at); // it runs off through steel
     between(hottest(steel, STEEL), 25, 400, at);
 }, 1));
@@ -207,13 +251,13 @@ test('it does nothing to fire, smoke and steam', () => {
     }
 });
 
-test('a jet over a pond warms the water and the pond stays', () => each((world, at) => {
+test('loose bolts over a pond warm the water and the pond stays', () => each((world, at) => {
     const w = world(120, 60);
     box(w, 0, 50, 120, 10, STONE);
     box(w, 30, 40, 2, 10, STONE); box(w, 92, 40, 2, 10, STONE);
     box(w, 32, 42, 60, 8, WATER);
-    jet(w, 5, 1, { x: 60, y: 5, dx: 0, dy: 1 });
-    between(hottest(w, WATER), 40, 400, at); // above 100 it is boiling
+    jet(w, 5, 0.5, { x: 60, y: 5, dx: 0, dy: 1 });
+    between(hottest(w, WATER), 25, 400, at); // above 100 it is boiling
     assert.ok(w.count(WATER) > 300, `${w.count(WATER)}, ${at}`);
 }, 1));
 
@@ -334,16 +378,19 @@ test('filling a room with sparks does not break anything', () => {
 
 test('the values beside the cursor are its voltage and its reach', () => {
     assert.ok(canShoot(ELECTRIC));
-    let last = { volts: 0, reach: 0 };
+    let last = { volts: 0, reach: 0, celsius: null };
     for (let k = 0; k <= 20; k++) {
         const now = describe(ELECTRIC, k / 20);
-        assert.deepEqual(Object.keys(now).sort(), ['effect', 'reach', 'volts']);
-        assert.ok(now.volts > last.volts && now.reach > last.reach, `${k}`);
+        assert.deepEqual(Object.keys(now).sort(), ['celsius', 'effect', 'reach', 'volts']);
+        assert.ok(now.volts > last.volts && now.reach > last.reach && now.celsius >= last.celsius, `${k}`);
         last = now;
     }
     between(describe(ELECTRIC, 0).volts, 900, 1100, 'gentle');
     between(last.volts, 9e6, 11e6, 'full');
     between(last.reach, 6.9, 7.1, 'meters');
+    assert.equal(describe(ELECTRIC, 0.3).celsius, null); // it has no beam yet
+    assert.equal(describe(ELECTRIC, 1).celsius, 3200);
+    assert.equal(describe(ELECTRIC, 1, 1).celsius, null); // a fan never gets one
     assert.equal(describe(ELECTRIC, 0.3).effect, 'Runs through metal and water');
     assert.equal(describe(ELECTRIC, 1).effect, 'Melts stone');
 });

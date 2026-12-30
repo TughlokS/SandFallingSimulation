@@ -3,7 +3,7 @@
 import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START } from '../elements.js';
 import { fly1, dragAt, pullOn } from './flight.js';
 import { isFalling } from './impact.js';
-import { bolt, FULL } from './electric.js';
+import { bolt, beam, FULL } from './electric.js';
 
 const CELLS_PER_METER = 100, TICKS_PER_SECOND = 120;
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
@@ -28,12 +28,27 @@ export function spreadFor(shot, force, setting) {
     return setting <= 0.5 ? own * setting * 2 : own + (WIDEST - own) * (setting * 2 - 1) ** 2;
 }
 
+// How far bolts have joined into one straight beam, 0 to 1. A narrow spread helps, and a
+// fan never does.
+const JOINS = [0.55, 0.88]; // force
+export function focusOf(force, setting) {
+    const narrow = Math.max(0, 1 - setting * 2), wide = Math.max(0, setting * 2 - 1);
+    const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (JOINS[1] - JOINS[0]) + 0.6 * narrow));
+    return t * t * (3 - 2 * t) * (1 - wide);
+}
+const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
+
 // Shoot for one tick. dx, dy is the direction, with length 1.
 export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot, life } = BY_ID[type];
     const speed = speedFor(shot, force);
     const width = between(shot.width, force), spread = spreadFor(shot, force, setting);
-    const flow = between(shot.flow, force);
+    let flow = between(shot.flow, force);
+    if (shot.beam) {
+        const focus = focusOf(force, setting);
+        if (focus > 0) beam(w, x, y, dx, dy, between(shot.reach, force), chargeOf(force), focus, shot.beam.joules * focus, beamTemp(shot, focus));
+        flow *= 1 - focus; // the rest still goes its own way
+    }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.
     const temp = shot.hot ? START[type] : jetTemp(shot, speed / shot.top, START[type]);
     for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
@@ -111,13 +126,18 @@ const MELTS = 2000;      // joules per tick
 const VAPORIZES = 18000; // joules per hit
 
 // For the values beside the cursor.
-export function describe(type, force) {
+export function describe(type, force, setting = 0.5) {
     const { shot } = BY_ID[type];
-    if (shot.reach) return {
-        volts: 1000 * 10 ** (4 * force),
-        reach: between(shot.reach, force) / CELLS_PER_METER,
-        effect: heatAt(shot, force) * between(shot.flow, force) >= MELTS ? 'Melts stone' : shot.gentle
-    };
+    if (shot.reach) {
+        const focus = focusOf(force, setting);
+        const joules = heatAt(shot, force) * between(shot.flow, force) * (1 - focus) + shot.beam.joules * focus;
+        return {
+            volts: 1000 * 10 ** (4 * force),
+            reach: between(shot.reach, force) / CELLS_PER_METER,
+            celsius: focus > 0 ? Math.round(beamTemp(shot, focus)) : null, // loose bolts have no one temperature
+            effect: joules >= MELTS ? 'Melts stone' : shot.gentle
+        };
+    }
     const rate = speedFor(shot, force) / shot.top;
     const heat = heatAt(shot, rate), punch = punchAt(shot, rate);
     const stone = punch / HARD[TYPE.STONE] - BREAK_FROM, wood = punch / HARD[TYPE.WOOD] - BREAK_FROM;
