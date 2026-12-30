@@ -2,7 +2,7 @@
 
 import { MATERIALS } from '../elements.js';
 
-export function setupPointer(game, stage) {
+export function setupPointer(game, stage, wheelTurned) {
     let active = null; // the pointer that is drawing
 
     const cell = e => game.cellAt(e.clientX, e.clientY);
@@ -47,5 +47,6 @@ export function setupPointer(game, stage) {
         if (e.ctrlKey || e.metaKey) return game.nudge(down ? -1 : 1);
         const now = MATERIALS.findIndex(m => m.key === game.element);
         game.setElement(MATERIALS[(now + (down ? 1 : -1) + MATERIALS.length) % MATERIALS.length].key);
+        wheelTurned();
     }, { passive: false });
 }

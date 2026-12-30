@@ -308,6 +308,33 @@ button kbd {
 #library-none { padding: 16px 8px; color: var(--text-soft); font-size: 15px; }
 #library-none button { display: inline-flex; height: 40px; padding: 0 14px; background: var(--selected); color: var(--text); }
 
+/* --- All materials with their names, while the wheel goes through them --- */
+
+#wheel-strip {
+    position: fixed;
+    right: calc(var(--edge) + var(--dock) + var(--beside));
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 12; /* over what the dock has open */
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 6px;
+    border-radius: var(--round);
+    background: var(--panel);
+    color: var(--text-soft);
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    pointer-events: none; /* the mouse goes on drawing under it */
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.15s, visibility 0.15s;
+}
+#wheel-strip.visible { visibility: visible; opacity: 1; transition: none; }
+#wheel-strip div { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 14px 0 8px; border-radius: 10px; }
+#wheel-strip .new-group { margin-top: 8px; }
+#wheel-strip .lit { background: var(--over); color: var(--text); font-weight: 600; }
+
 /* --- Settings of the tool in hand, on a right click --- */
 
 #tool-menu {
@@ -556,6 +583,7 @@ button kbd {
     #library section { width: auto; }
     #library .row { grid-template-columns: repeat(6, 1fr); }
     #aim-info { max-width: calc(100vw - 16px); }
+    #wheel-strip { right: 12px; top: calc((100% - var(--bar)) / 2); max-height: calc(100% - var(--bar) - 24px); }
 }
 @supports (height: 100dvh) {
     @media (max-width: 700px) and (orientation: portrait) {

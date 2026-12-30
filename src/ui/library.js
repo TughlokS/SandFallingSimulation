@@ -14,7 +14,7 @@ function make(tag, className, text) {
     if (tag === 'button') node.type = 'button';
     return node;
 }
-function picture(material) {
+export function picture(material) {
     const img = make('img', 'material-icon');
     img.src = iconOf(material);
     img.alt = '';

@@ -112,7 +112,7 @@ export const ELEMENTS = [
     { id: TYPE.WATER, key: 'water', label: 'Water', aka: 'rain', group: 'liquid', color: [79, 164, 184], density: 5, state: STATE.LIQUID, maxFall: 100,
         wire: [50, 16], hard: 1.5, shot: { top: 50, rub: 75, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, gentle: 'Puts out fire' },
         heat: { c: 4.2, k: 0.6, stir: 3, low: [0, 80, TYPE.ICE], high: [100, 600, TYPE.STEAM], gone: 936 } },
-    { id: TYPE.STONE, key: 'stone', label: 'Stone', aka: 'rock wall', group: 'static', color: [82, 79, 69], density: 100, state: STATE.STATIC,
+    { id: TYPE.STONE, key: 'stone', label: 'Stone', aka: 'rock wall', group: 'static', color: [76, 98, 138], density: 100, state: STATE.STATIC,
         acid: [6, 0.035], hard: 60,
         heat: { c: 2.2, k: 1.7, high: [850, 2400, TYPE.LAVA], cracks: [450, 0.01], flameMax: 800, gone: 23000 } },
     { id: TYPE.STEEL, key: 'steel', label: 'Steel', aka: 'metal iron', group: 'static', color: [126, 138, 152], density: 100, state: STATE.STATIC, grain: 1.1,

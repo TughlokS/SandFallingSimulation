@@ -93,7 +93,7 @@ Run the tests with `npm test` (Node 20 or newer, nothing to install).
 | H | Heat view: blue is cold, red to white is hot |
 | Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too. |
 | `[` and `]`, or Ctrl + wheel | The same setting without the panel |
-| Wheel | Next or previous material, in the order of the library |
+| Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
 | Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
 | Alt | Jet mode on or off. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The values show how hot and fast it is and what it hits. |
 | Shift while aiming | Keep the force and only turn |
