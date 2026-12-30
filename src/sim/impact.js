@@ -9,7 +9,7 @@ import {
     LOW_DONE, HIGH_TO, CRACKS_AT, HOLDS, IN_WATER, IN_OIL
 } from '../elements.js';
 import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, DUST } from './flying.js';
-import { punchAt, heatAt, BREAK_FROM } from './jet.js';
+import { punchAt, heatAt, jetTemp, BREAK_FROM } from './jet.js';
 import { UNIT } from './motion.js';
 import { dampen, putOut } from './burning.js';
 import { settle } from './thermal.js';
@@ -27,6 +27,7 @@ const SPLASH_SPEED = 7;    // thrown material is never faster than this
 const BURNING_DROP = 60;   // joules in a burning drop of oil
 const MOST_OF_GAP = 0.8;   // one hit gets a cell no closer than this to the heat of the jet
 const TOUCH = 0.25;        // share of the difference that evens out in one touch
+const EVEN = 2;            // degrees that are not worth warming a whole chunk for
 const CUT_EDGE_HEAT = 700; // rock beside a fresh cut glows for a while
 const HISSES = 300;        // degrees from which water boils away on it
 const BOILS_AWAY = 900, WETS = 200; // joules a drop takes when all of it boils, and when not
@@ -74,15 +75,9 @@ function collide(w, p, j, x, y, there, type) {
 
 // --- Heat ---
 
-// Flames, steam and lava are hot because they are shot. A flame that lands is an
-// ordinary flame again.
-const jetTemp = (type, rate, own) => type === TYPE.FIRE ? 1200 + 4000 * rate
-    : type === TYPE.STEAM ? 110 + 70 * rate
-    : type === TYPE.OIL ? BURNS[TYPE.OIL] : own;
-
 // A hot hit. Enough heat destroys the cell outright. Less of it warms the cell up.
 function scorch(w, p, j, x, y, there, type, heat, rate) {
-    const d = w.flying.data, steam = type === TYPE.STEAM;
+    const d = w.flying.data, { shot } = BY_ID[type], steam = type === TYPE.STEAM;
     if (type === TYPE.LAVA && there === TYPE.LAVA) return BOUNCED;
     if (there === TYPE.NANOBOT && !steam) arm(w, j, x, y);
     if (steam && isBurning(w, j) && w.rand() < 0.1) putOut(w, j, x, y);
@@ -93,7 +88,8 @@ function scorch(w, p, j, x, y, there, type, heat, rate) {
         if (w.rand() < 0.3) spark(w, p, 5);
         return drain(d, p, needs / heat);
     }
-    const gap = jetTemp(type, rate, d[p + TEMP]) - w.seen(j);
+    const degrees = shot.hot ? jetTemp(shot, rate) : type === TYPE.OIL ? BURNS[type] : d[p + TEMP]; // only burning oil gets here
+    const gap = degrees - w.seen(j);
     if (gap > 0) {
         const warmer = Math.min(heat / CAP[there], gap * MOST_OF_GAP);
         w.temp[j] = Math.min(MAX_TEMP, w.temp[j] + warmer);
@@ -158,7 +154,7 @@ function chill(w, p, j, x, y, there) {
 // Two things that touch for a moment even out a little.
 function share(w, p, j, x, y, there, type) {
     const d = w.flying.data, gap = d[p + TEMP] - w.seen(j);
-    if (gap === 0 || CAP[type] === 0) return;
+    if (Math.abs(gap) < EVEN || CAP[type] === 0) return;
     const joules = TOUCH * Math.min(CAP[there], CAP[type]) * gap;
     d[p + TEMP] -= joules / CAP[type];
     w.temp[j] += joules / CAP[there];

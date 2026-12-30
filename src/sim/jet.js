@@ -1,6 +1,6 @@
 // The jet: how force turns into speed, spread and power, and what it can do.
 
-import { TYPE, BY_ID, HARD, SHADES, LIFE_MIN, LIFE_RANGE } from '../elements.js';
+import { TYPE, BY_ID, HARD, SHADES, LIFE_MIN, LIFE_RANGE, START } from '../elements.js';
 import { fly1 } from './flight.js';
 
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
@@ -11,6 +11,10 @@ export const canShoot = type => !!BY_ID[type].shot;
 // Every step in force multiplies the speed, so both gentle and huge forces are easy
 // to aim for. Force goes from 0 to 1.
 export const speedFor = (shot, force) => Math.pow(shot.top, force);
+
+// How hot a jet is at this share of its top speed. Friction heat grows with the square of
+// the speed, as in real life, only much more of it, so that it matters.
+export const jetTemp = ({ hot, rub }, rate, own) => hot ? hot[0] + hot[1] * rate : own + rub * rate * rate;
 
 // How far to each side a jet can turn, in radians. Each material has a spread of its own,
 // which gets narrower with more force. The setting goes from 0, a line, over 0.5, where it
@@ -27,6 +31,8 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const speed = speedFor(shot, force);
     const width = between(shot.width, force), spread = spreadFor(shot, force, setting);
     const flow = between(shot.flow, force);
+    // What is hot by itself is an ordinary flame or puff of steam again once it lands.
+    const temp = shot.hot ? START[type] : jetTemp(shot, speed / shot.top, START[type]);
     for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
         const turn = (w.rand() + w.rand() - 1) * spread; // most particles stay near the middle
         const v = speed * (0.93 + 0.14 * w.rand());
@@ -36,7 +42,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
         const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
         const p = w.flying.add(px, py, dx * cos - dy * sin, dx * sin + dy * cos, type,
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
-            shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT);
+            shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT, temp);
         if (p < 0) return;
         // Particles leave at different moments within the tick, so fast jets have no gaps.
         fly1(w, p, w.rand());

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, ELEMENTS, MATERIALS, BY_ID, HARD, CAP, START, GONE_AT, HIGH_DONE, STATE, STATE_OF } from '../src/elements.js';
-import { shoot, describe, spreadFor } from '../src/sim/jet.js';
+import { TYPE, ELEMENTS, MATERIALS, BY_ID, HARD, CAP, START, GONE_AT, HIGH_DONE, STATE, STATE_OF, MAX_TEMP } from '../src/elements.js';
+import { shoot, describe, spreadFor, speedFor, jetTemp } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
 import { X, Y, VX, VY, KIND, POWER, SLOT } from '../src/sim/flying.js';
+import { drawStreaks } from '../src/render/streaks.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
-import { make, box, hotBox, run, each, burning, secondsUntil, between } from './helpers.js';
+import { make, box, hotBox, run, each, burning, hottest, secondsUntil, between } from './helpers.js';
 
 const { EMPTY, SAND, GRAVEL, WATER, STONE, GLASS, WOOD, WOOD_OILED, FIRE, SMOKE, STEAM, OIL, LAVA, ACID, ASH, WET_SAND, SLUDGE, NANOBOT, ICE } = TYPE;
 const SHOOTABLE = ELEMENTS.filter(e => e.shot);
@@ -279,14 +280,18 @@ test('mud from a jet has no sideways speed left once it lies still', () => each(
 }, 1));
 
 test('no jet makes a thing hotter than itself or colder than water', () => {
-    const most = { // acid fizzes into steam on ash
-        [FIRE]: 4000, [STEAM]: 200, [LAVA]: 1250, [ACID]: 105, [WATER]: 20, [SAND]: 20
+    const most = (type, force) => {
+        const { shot } = BY_ID[type], rate = speedFor(shot, force) / shot.top;
+        // Some leave a bit faster than others. Acid fizzes into steam on ash.
+        const degrees = Math.min(MAX_TEMP, jetTemp(shot, shot.hot ? rate * 1.07 : rate, START[type]));
+        return type === ACID ? Math.max(105, degrees) : degrees;
     };
-    for (const [type, limit] of Object.entries(most)) for (const wall of [STONE, GLASS, ICE, SAND, WATER, ASH, SLUDGE, WOOD]) for (const force of [0.2, 0.6, 1]) {
+    for (const type of [FIRE, STEAM, LAVA, ACID, WATER, SAND, GRAVEL, OIL]) for (const wall of [STONE, GLASS, ICE, SAND, WATER, ASH, SLUDGE, WOOD]) for (const force of [0.2, 0.6, 1]) {
         const w = make(100, 60, 3);
         box(w, 50, 0, 8, 60, wall);
-        for (let t = 0; t < 60; t++) { shoot(w, 10, 30, 1, 0, force, Number(type)); step(w); }
+        for (let t = 0; t < 60; t++) { shoot(w, 10, 30, 1, 0, force, type); step(w); }
         const seen = Array.from(w.temp, (t, i) => CAP[w.cells[i]] === 0 ? 20 : w.seen(i));
+        const limit = burning(w) > 0 ? Math.max(1100, most(type, force)) : most(type, force); // wood lit by hot sand
         const start = START[wall], where = `${BY_ID[type].key} on ${BY_ID[wall].key} at ${force}`;
         assert.ok(Math.max(...seen) <= Math.max(limit + 1, start), `${Math.max(...seen)}, ${where}`);
         assert.ok(Math.min(...seen) >= Math.min(start, 0) - 0.01, `${Math.min(...seen)}, ${where}`);
@@ -313,7 +318,7 @@ const LOSSES = {
     [STONE]: { [FIRE]: [0, 24, 16], [LAVA]: [0, 3, 34], [STEAM]: [0, 0, 41], [WATER]: [0, 0, 16], [ACID]: [38, 68, 108], [SAND]: [0, 3, 51], [GRAVEL]: [0, 16, 62], [ASH]: [0, 0, 10] },
     [WOOD]: { [FIRE]: [0, 0, 16], [LAVA]: [1, 3, 36], [STEAM]: [0, 9, 48], [WATER]: [0, 11, 17], [SAND]: [0, 45, 79], [GRAVEL]: [1, 64, 109], [WET_SAND]: [0, 1, 54], [SLUDGE]: [0, 0, 53] },
     [GLASS]: { [FIRE]: [0, 24, 16], [STEAM]: [0, 150, 151], [WATER]: [0, 97, 198], [SAND]: [0, 127, 421] },
-    [ICE]: { [FIRE]: [12, 77, 16], [LAVA]: [73, 132, 254], [STEAM]: [4, 103, 49], [WATER]: [2, 44, 38], [SAND]: [0, 68, 143], [GRAVEL]: [4, 90, 216] }
+    [ICE]: { [FIRE]: [12, 77, 16], [LAVA]: [73, 132, 254], [STEAM]: [4, 103, 49], [WATER]: [2, 45, 180], [SAND]: [0, 81, 388], [GRAVEL]: [3, 96, 386] }
 };
 test('jets take as much off a wall as planned', () => {
     for (const wall of Object.keys(LOSSES).map(Number)) for (const [type, planned] of Object.entries(LOSSES[wall])) {
@@ -346,6 +351,74 @@ test('an explosion lights wood, warms stone and turns ice to steam', () => each(
     const ice = blow(ICE);
     assert.ok(ice.count(STEAM) + ice.count(WATER) > 0, at);
 }, 2));
+
+// --- Heat from force ---
+
+test('friction heats a jet with the square of its speed, and hot things by a range of their own', () => {
+    assert.equal(jetTemp(BY_ID[SAND].shot, 1, 20), 420);
+    assert.equal(jetTemp(BY_ID[SAND].shot, 0.5, 20), 120);
+    assert.equal(jetTemp(BY_ID[FIRE].shot, 0, 1100), 1200);
+    assert.equal(jetTemp(BY_ID[FIRE].shot, 1, 1100), 5200);
+    for (const { id, key, shot } of SHOOTABLE) {
+        let last = -Infinity;
+        for (let k = 0; k <= 20; k++) {
+            const now = jetTemp(shot, speedFor(shot, k / 20) / shot.top, START[id]);
+            assert.ok(now > last, `${key} at ${k * 5}`);
+            last = now;
+        }
+    }
+    // What a jet would do by itself if it got any hotter: boil, burn and explode.
+    for (const [type, limit] of [[WATER, 100], [ACID, 100], [WET_SAND, 100], [SLUDGE, 100], [OIL, 230], [NANOBOT, 200]]) {
+        assert.ok(jetTemp(BY_ID[type].shot, 1, START[type]) < limit, BY_ID[type].key);
+    }
+});
+
+test('a sand jet makes stone hot at full force, and leaves it cool when it is gentle', () => each((world, at) => {
+    const stoneAfter = force => {
+        const w = world(100, 60);
+        box(w, 50, 0, 40, 60, STONE);
+        for (let t = 0; t < 120; t++) { shoot(w, 10, 30, 1, 0, force, SAND); if (!w.coarse || t % 2) step(w, w.coarse ? 2 : 1); }
+        return hottest(w, STONE);
+    };
+    assert.ok(stoneAfter(0.4) < 30, `${stoneAfter(0.4)}, ${at}`);
+    between(stoneAfter(1), 250, 420, at);
+}));
+
+test('sand at full force sets wood on fire, and at 80 percent it does not', () => each((world, at) => {
+    const lit = force => {
+        const w = world(100, 60);
+        box(w, 50, 0, 40, 60, WOOD);
+        for (let t = 0; t < 120; t++) { shoot(w, 10, 30, 1, 0, force, SAND); if (!w.coarse || t % 2) step(w, w.coarse ? 2 : 1); }
+        return burning(w);
+    };
+    assert.equal(lit(0.8), 0, at);
+    assert.ok(lit(1) > 0, at);
+}));
+
+test('a pond in a full water jet gets warm and never boils', () => {
+    const w = make(120, 60);
+    box(w, 30, 52, 60, 8, WATER);
+    for (let t = 0; t < 1200; t++) {
+        if (w.count(WATER) < 900) shoot(w, 60, 10, 0, 1, 1, WATER); // or the pond would fill the screen
+        step(w);
+    }
+    assert.ok(hottest(w, WATER) < 100, `${hottest(w, WATER)}`);
+    assert.ok(w.count(WATER) >= 480, `${w.count(WATER)}`);
+});
+
+test('grains that are hot from friction glow while they fly', () => {
+    const pixel = degrees => {
+        const w = make(40, 40), pixels = new Uint32Array(w.size), touched = new Uint8Array(w.chunkCount);
+        w.flying.add(20.5, 20.5, 0.5, 0, GRAVEL, 10, 0, 100, degrees);
+        drawStreaks(w, pixels, touched);
+        const p = pixels[20 * 40 + 20];
+        return [p & 255, p >> 8 & 255, p >> 16 & 255];
+    };
+    const cold = pixel(20), warm = pixel(250), hot = pixel(500), glowing = pixel(1200);
+    assert.deepEqual(warm, cold);
+    assert.ok(hot[0] > cold[0] && hot[2] < cold[2], `${hot}`);
+    assert.ok(glowing[0] - glowing[2] > hot[0] - hot[2], `${glowing}`);
+});
 
 // --- Spread ---
 

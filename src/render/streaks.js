@@ -4,13 +4,15 @@
 // Hot and very fast things add light to what is behind them. Where many overlap,
 // the middle turns white and the edge keeps its color.
 
-import { TYPE, BY_ID } from '../elements.js';
+import { TYPE, BY_ID, STATE, STATE_OF } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, SLOT, DUST, SPENT } from '../sim/flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, SLOT, DUST, SPENT } from '../sim/flying.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
 const DIAMOND = 13;      // cells between the bright spots in a rocket flame
 const LASER_FROM = 0.42; // above this, fire is a clean beam without bright spots
+
+const REDDENS = 300, YELLOWS = 1200; // degrees between which grains hot from friction change color
 
 const light = new Float32Array(3);
 
@@ -52,6 +54,10 @@ export function drawStreaks(w, pixels, touched) {
             const t = (rate - GLOW_FROM) / (1 - GLOW_FROM);
             r += (235 - r) * t * 0.35; g += (250 - g) * t * 0.35; b += (255 - b) * t * 0.35;
             glow = 0.3 * t;
+        } else if (d[p + TEMP] > REDDENS && STATE_OF[type] === STATE.POWDER) {
+            const t = Math.min(1, (d[p + TEMP] - REDDENS) / (YELLOWS - REDDENS));
+            r += (255 - r) * t; g += (150 + 70 * t - g) * t; b += (40 + 60 * t - b) * t;
+            if (t > 0.25) glow = 0.25 + 0.6 * t;
         }
 
         const path = d[p + PATH] - speed;
