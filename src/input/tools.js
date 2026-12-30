@@ -1,7 +1,10 @@
 // Drawing on the world: brush, eraser, lines, fill and picking.
 
-import { TYPE, BY_ID, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, HIGH_TO } from '../elements.js';
+import {
+    TYPE, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, HIGH_TO, LIFE_MIN, LIFE_RANGE, POROUS, DRY_AS, isDamp
+} from '../elements.js';
 
+const DRIES_FROM = 99; // degrees; water in it holds it at 100
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
 
@@ -28,7 +31,7 @@ export function stamp(w, cx, cy, size, type) {
             const i = y * w.width + x;
             const now = w.cells[i];
             // Leave a particle alone that is as good as new.
-            if (now === type && !BY_ID[type].life && w.life[i] === 0 && Math.abs(w.temp[i] - START[type]) <= 0.5) continue;
+            if (now === type && LIFE_RANGE[type] === 0 && w.life[i] === LIFE_MIN[type] && Math.abs(w.temp[i] - START[type]) <= 0.5) continue;
             if (type === TYPE.FIRE && !OPEN[now]) continue; // heats it instead, see World.torch
             w.paint(i, x, y, type);
             if (falls) w.vy[i] = POUR_SPEED;
@@ -83,10 +86,12 @@ export function pick(w, x, y) {
 export function thermometer(w, x, y) {
     const type = pick(w, x, y);
     if (type === null) return null;
-    const i = y * w.width + x, stored = w.temp[i];
-    const state = BURNS[type] !== 0 && w.life[i] > 0 ? 'burning'
-        : stored > HIGH[type] ? (HIGH_TO[type] === TYPE.STEAM ? 'boiling' : STATE_OF[HIGH_TO[type]] === STATE.POWDER ? 'drying' : 'melting')
+    const i = y * w.width + x, stored = w.temp[i], l = w.life[i];
+    const state = BURNS[type] !== 0 && l > 0 ? 'burning'
+        : POROUS[type] && isDamp(l) && stored >= DRIES_FROM ? 'drying'
+        : stored > HIGH[type] ? (HIGH_TO[type] === TYPE.STEAM ? 'boiling' : 'melting')
         : stored < LOW[type] ? (type === TYPE.LAVA ? 'hardening' : 'freezing')
+        : POROUS[type] && l < 0 && type === DRY_AS[type] ? (isDamp(l) ? 'damp' : 'oily') // wet sand says so already
         : '';
     return { type, celsius: Math.round(w.seen(i)), state };
 }

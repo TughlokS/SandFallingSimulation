@@ -12,7 +12,7 @@ export const TYPE = {
 // life: [min, max] steps a new particle starts with.
 //   fire, smoke, steam, nanobot: steps left to live
 //   oil, wood, oiled wood: burn timer, 0 = not burning
-//   wood, oiled wood: below 0 it is damp and has to dry before it can burn
+//   wood, sand, gravel, ash: below 0 is what has soaked in, see OILY
 //   acid: strength, from 8 (pure) to 1 (mostly water)
 // maxFall: top falling speed, in sixteenths of a cell per tick (16 = 120 cells a second).
 // hard: how well it stands up to being shot at. Stone at 60 is the toughest.
@@ -42,14 +42,54 @@ export const TYPE = {
 //   cracks: [temperature, chance per pass] when it is this hot and gets wet
 //   flameMax: a plain flame gets it no hotter than this
 //   gone: joules from a jet that destroy one particle outright
+// soak: what liquids do inside it.
+//   dry: what it is without any
+//   water, oil: how it takes them up
+//     holds: units at most, see DROP      full: what it becomes when it is at least half full
+//     levels: how far they spread down, sideways and up. Infinity is on and on, 0 is never.
+//     speed: share of the difference it passes on per visit      drinks: units per visit
+//     keeps: units that never leave it again
+//   clings: share of what it can hold that it never hands to another material. Less, and
+//     water could run in circles: down through gravel and up again through the sand beside it.
+//   leaks: liquid seeps out where its side is open      burns: temperature of its flames when oily
+const SAND_SOAKS = {
+    dry: TYPE.SAND, clings: 0.7, burns: 480,
+    water: { holds: 84, levels: [20, 10, 5], speed: 0.6, drinks: 12, full: TYPE.WET_SAND },
+    oil: { holds: 72, levels: [12, 5, 3], speed: 0.25, drinks: 5 }
+};
+const ASH_SOAKS = {
+    dry: TYPE.ASH, clings: 0.65, burns: 900,
+    water: { holds: 144, levels: [8, 5, 4], speed: 0.3, drinks: 1.5, full: TYPE.SLUDGE },
+    oil: { holds: 144, levels: [8, 5, 4], speed: 0.2, drinks: 3 }
+};
+const GRAVEL_SOAKS = {
+    dry: TYPE.GRAVEL, clings: 0, leaks: true, burns: 800,
+    water: { holds: 96, levels: [Infinity, Infinity, 0], speed: 0.9, drinks: 40, keeps: 8 },
+    oil: { holds: 96, levels: [Infinity, Infinity, 0], speed: 0.35, drinks: 14, keeps: 20 }
+};
+const WOOD_SOAKS = {
+    dry: TYPE.WOOD, clings: 1,
+    water: { holds: 72, levels: [4, 4, 4], speed: 0.1, drinks: 0.6 },
+    oil: { holds: 96, levels: [20, 20, 20], speed: 0.5, drinks: 6, full: TYPE.WOOD_OILED }
+};
+// What a porous cell holds is in World.life: 0 is dry, -a is a units of water, and
+// -(OILY + a) is a units of oil. In a burning grain the oil is above 0. For wood, above 0
+// is the time it still burns.
+export const OILY = 256;
+export const DROP = 240; // units in one particle of liquid
+export const isDamp = life => life < 0 && life >= -OILY;
+export const isOily = life => life < -OILY || life > OILY; // of a grain, also while it burns
+
 export const ELEMENTS = [
     { id: TYPE.EMPTY, key: 'empty', label: 'Empty', color: [7, 7, 8], density: 0, state: STATE.AIR },
     { id: TYPE.SAND, key: 'sand', label: 'Sand', group: 'powder', color: [235, 200, 117], density: 10, state: STATE.POWDER, maxFall: 100,
         acid: [7, 0.02], smother: 0.12, hard: 2, shot: { top: 30, punch: 12, wear: 0.7, mass: 8, flow: [6, 14], width: [5, 4], spread: [0.3, 0.035], drag: 0.004, bounce: 0.3, names: ['Sand spray', 'Sandblaster', 'Abrasive jet'] },
-        heat: { c: 1.3, k: 0.2, high: [500, 340, TYPE.GLASS], flameMax: 480, gone: 14000 } },
+        heat: { c: 1.3, k: 0.2, high: [500, 340, TYPE.GLASS], flameMax: 480, gone: 14000 },
+        soak: SAND_SOAKS },
     { id: TYPE.GRAVEL, key: 'gravel', label: 'Gravel', group: 'powder', color: [150, 143, 130], density: 12, state: STATE.POWDER, maxFall: 112, grain: 2.4,
         acid: [6, 0.04], smother: 0.04, hard: 3.5, shot: { top: 36, punch: 42, wear: 0.4, mass: 14, flow: [2, 5], width: [5, 3], spread: [0.26, 0.04], drag: 0.001, bounce: 0.35, blast: 0.4, names: ['Gravel toss', 'Slingshot', 'Shotgun'] },
-        heat: { c: 1.4, k: 0.7, high: [850, 3060, TYPE.LAVA], flameMax: 800, gone: 16000 } },
+        heat: { c: 1.4, k: 0.7, high: [850, 3060, TYPE.LAVA], flameMax: 800, gone: 16000 },
+        soak: GRAVEL_SOAKS },
     { id: TYPE.WATER, key: 'water', label: 'Water', group: 'liquid', color: [79, 164, 184], density: 5, state: STATE.LIQUID, maxFall: 100,
         hard: 1.5, shot: { top: 50, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, names: ['Garden hose', 'Pressure washer', 'Water cutter'], gentle: 'Puts out fire' },
         heat: { c: 4.2, k: 0.6, stir: 3, low: [0, 80, TYPE.ICE], high: [100, 600, TYPE.STEAM], gone: 936 } },
@@ -58,7 +98,8 @@ export const ELEMENTS = [
         heat: { c: 2.2, k: 1.7, high: [850, 2400, TYPE.LAVA], cracks: [450, 0.01], flameMax: 800, gone: 23000 } },
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', group: 'static', color: [139, 90, 43], density: 100, state: STATE.STATIC,
         acid: [4, 0.07], hard: 18,
-        heat: { c: 1.1, k: 0.12, fire: { flash: 300, auto: 350, burns: 950 }, gone: 2700 } },
+        heat: { c: 1.1, k: 0.12, fire: { flash: 300, auto: 350, burns: 950 }, gone: 2700 },
+        soak: WOOD_SOAKS },
     { id: TYPE.FIRE, key: 'fire', label: 'Fire', group: 'special', color: [255, 69, 0], density: -1, state: STATE.FIRE, life: [80, 120], glow: true,
         shot: { top: 50, punch: 0, mass: 3, heat: [10, 24000], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], names: ['Flamethrower', 'Rocket jet', 'Laser'], gentle: 'Sets wood on fire' },
         heat: { start: 1100 } },
@@ -73,27 +114,31 @@ export const ELEMENTS = [
     { id: TYPE.OIL, key: 'oil', label: 'Oil', group: 'liquid', color: [51, 51, 51], density: 2, state: STATE.LIQUID, maxFall: 80,
         acid: [3, 0.015], hard: 1.2, shot: { top: 40, punch: 5, mass: 6, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.015], drag: 0.006, bounce: 0.2, names: ['Oil spray', 'Fuel jet', 'Injector'], gentle: 'Soaks wood' },
         heat: { c: 1.6, k: 0.15, stir: 6, fire: { flash: 60, auto: 230, burns: 1100 }, gone: 420 } },
-    { id: TYPE.WOOD_OILED, key: 'wood-oiled', label: 'Oiled Wood', group: 'static', color: [74, 59, 42], density: 100, state: STATE.STATIC,
+    { id: TYPE.WOOD_OILED, key: 'wood-oiled', label: 'Oiled Wood', group: 'static', color: [74, 59, 42], density: 100, state: STATE.STATIC, life: [-OILY - 96, -OILY - 96],
         acid: [5, 0.05], hard: 16,
-        heat: { c: 1.2, k: 0.14, fire: { flash: 200, auto: 320, burns: 1000 }, gone: 2700 } },
+        heat: { c: 1.2, k: 0.14, fire: { flash: 200, auto: 320, burns: 1000 }, gone: 2700 },
+        soak: WOOD_SOAKS },
     { id: TYPE.LAVA, key: 'lava', label: 'Lava', group: 'liquid', color: [255, 100, 0], density: 50, state: STATE.LIQUID, maxFall: 56,
         hard: 7, shot: { top: 26, punch: 16, mass: 16, heat: [200, 7000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, names: ['Lava spill', 'Lava cannon', 'Thermal lance'], gentle: 'Sets wood on fire' },
         heat: { start: 1250, c: 3.5, k: 0.6, stir: 5, air: 0.3, low: [850, 2400, TYPE.STONE], gone: 23000 } },
     { id: TYPE.ASH, key: 'ash', label: 'Ash', group: 'powder', color: [160, 160, 160], density: 3, state: STATE.POWDER, maxFall: 12,
         hard: 0.6, shot: { top: 16, punch: 0.8, mass: 2, flow: [5, 12], width: [5, 4], spread: [0.4, 0.1], drag: 0.03, lift: 0.3, bounce: 0.1, names: ['Ash cloud', 'Dust blower', 'Dust cannon'] },
-        heat: { c: 0.4, k: 0.08, reacts: 450, gone: 1000 } },
+        heat: { c: 0.4, k: 0.08, reacts: 450, gone: 1000 },
+        soak: ASH_SOAKS },
     { id: TYPE.NANOBOT, key: 'nanobot', label: 'Nano Bot', group: 'special', color: [255, 50, 110], density: 15, state: STATE.LIQUID, life: [90, 90], glow: true,
         acid: [4, 0.08], hard: 5, shot: { top: 36, punch: 10, mass: 8, flow: [1, 2], width: [4, 2], spread: [0.3, 0.02], drag: 0.002, bounce: 0.2, names: ['Nano swarm', 'Nano darts', 'Nano needle'], gentle: 'Eats what it hits' },
         heat: { c: 2.0, k: 5.0, reacts: 200 } },
     { id: TYPE.GLASS, key: 'glass', label: 'Glass', group: 'static', color: [178, 206, 204], density: 100, state: STATE.STATIC, grain: 0.6, glint: 50,
         hard: 9,
         heat: { c: 2.0, k: 1.0, high: [1400, 1470, TYPE.LAVA], cracks: [100, 0.1], gone: 20000 } },
-    { id: TYPE.WET_SAND, key: 'wet-sand', label: 'Wet Sand', group: 'powder', color: [158, 122, 66], density: 11, state: STATE.POWDER, maxFall: 106,
+    { id: TYPE.WET_SAND, key: 'wet-sand', label: 'Wet Sand', group: 'powder', color: [158, 122, 66], density: 11, state: STATE.POWDER, maxFall: 106, life: [-84, -84],
         acid: [8, 0.015], smother: 0.3, hard: 3, shot: { top: 24, punch: 8, wear: 0.5, mass: 11, flow: [5, 11], width: [5, 4], spread: [0.24, 0.04], drag: 0.003, bounce: 0.05, names: ['Sand clods', 'Slurry pump', 'Slurry cutter'], gentle: 'Smothers fire' },
-        heat: { c: 2.6, k: 2.0, high: [100, 250, TYPE.SAND], gone: 15000 } },
-    { id: TYPE.SLUDGE, key: 'sludge', label: 'Sludge', group: 'liquid', color: [66, 76, 94], density: 8, state: STATE.LIQUID, maxFall: 64,
+        heat: { c: 2.6, k: 2.0, gone: 15000 },
+        soak: SAND_SOAKS },
+    { id: TYPE.SLUDGE, key: 'sludge', label: 'Sludge', group: 'liquid', color: [66, 76, 94], density: 8, state: STATE.LIQUID, maxFall: 64, life: [-144, -144],
         smother: 0.4, hard: 2.5, shot: { top: 20, punch: 3, mass: 12, flow: [5, 10], width: [5, 4], spread: [0.26, 0.05], drag: 0.008, bounce: 0, names: ['Sludge splat', 'Mudslinger', 'Mud cannon'], gentle: 'Smothers fire' },
-        heat: { c: 3.2, k: 1.2, stir: 2, high: [100, 400, TYPE.ASH], gone: 3500 } },
+        heat: { c: 3.2, k: 1.2, stir: 2, gone: 3500 },
+        soak: ASH_SOAKS },
     { id: TYPE.ICE, key: 'ice', label: 'Ice', group: 'static', color: [150, 205, 240], density: 100, state: STATE.STATIC, hard: 7,
         heat: { start: -80, c: 1.9, k: 2.2, high: [0, 80, TYPE.WATER], gone: 1150 } }
 ];
@@ -140,7 +185,9 @@ export const LOW_DONE = new Float32Array(size).fill(-Infinity), LOW_TO = new Uin
 export const HIGH_DONE = new Float32Array(size).fill(Infinity), HIGH_TO = new Uint8Array(size);
 export const FLAME_MAX = new Float32Array(size).fill(Infinity);
 export const GONE_AT = new Float32Array(size).fill(Infinity);
-// Fuel. BURNS is the temperature of its flames, and 0 for everything that can't burn.
+// BURNS is the temperature of its flames, and 0 for everything that can't burn. FUEL
+// burns by itself, and grains only while there is oil in them.
+export const FUEL = new Uint8Array(size);
 const FLASH = new Float32Array(size).fill(Infinity);
 export const AUTO = new Float32Array(size).fill(Infinity);
 export const BURNS = new Float32Array(size);
@@ -153,7 +200,7 @@ for (const { id, heat } of ELEMENTS) {
     CAP[id] = c;
     if (low) { LOW[id] = low[0]; LOW_DONE[id] = low[0] - low[1] / c; LOW_TO[id] = low[2]; }
     if (high) { HIGH[id] = high[0]; HIGH_DONE[id] = high[0] + high[1] / c; HIGH_TO[id] = high[2]; }
-    if (fire) { FLASH[id] = fire.flash; AUTO[id] = fire.auto; BURNS[id] = fire.burns; }
+    if (fire) { FUEL[id] = 1; FLASH[id] = fire.flash; AUTO[id] = fire.auto; BURNS[id] = fire.burns; }
     if (flameMax) FLAME_MAX[id] = flameMax;
     if (gone) GONE_AT[id] = gone;
     if (cracks) [CRACKS_AT[id], CRACKS[id]] = cracks;
@@ -192,6 +239,33 @@ function heatRates(every) {
 const HUGE = 600000; // cells
 const RATES = heatRates(1), HUGE_RATES = heatRates(2);
 export const heatRatesFor = cells => cells > HUGE ? HUGE_RATES : RATES;
+
+// Soaking. Tables with 64 entries are for a material and a liquid. Read them at
+// type | IN_WATER or type | IN_OIL.
+export const IN_WATER = 0, IN_OIL = size;
+export const POROUS = new Uint8Array(size);
+export const DRY_AS = Uint8Array.from({ length: size }, (_, type) => type);
+export const CLINGS = new Float32Array(size), LEAKS = new Uint8Array(size);
+export const HOLDS = new Uint8Array(2 * size), FULL_AS = new Uint8Array(2 * size), KEEPS = new Uint8Array(2 * size);
+export const SOAK_SPEED = new Float32Array(2 * size), DRINKS = new Float32Array(2 * size);
+// How much fuller, as a share, a cell has to be to pass anything on.
+export const STEP_DOWN = new Float32Array(2 * size), STEP_SIDE = new Float32Array(2 * size), STEP_UP = new Float32Array(2 * size);
+for (const { id, soak } of ELEMENTS) {
+    if (!soak) continue;
+    POROUS[id] = 1;
+    DRY_AS[id] = soak.dry;
+    CLINGS[id] = soak.clings;
+    LEAKS[id] = soak.leaks ? 1 : 0;
+    if (soak.burns) { BURNS[id] = soak.burns; AUTO[id] = AUTO[TYPE.OIL]; }
+    for (const [at, { holds, levels, speed, drinks, keeps = 0, full = soak.dry }] of [[id | IN_WATER, soak.water], [id | IN_OIL, soak.oil]]) {
+        HOLDS[at] = holds;
+        FULL_AS[at] = full;
+        KEEPS[at] = keeps;
+        SOAK_SPEED[at] = speed;
+        DRINKS[at] = drinks;
+        [STEP_DOWN[at], STEP_SIDE[at], STEP_UP[at]] = levels.map(n => 1 / n); // Infinity for never
+    }
+}
 
 export const HARD = new Float32Array(size);
 export const ACID_COST = new Uint8Array(size); // 0: acid leaves it alone

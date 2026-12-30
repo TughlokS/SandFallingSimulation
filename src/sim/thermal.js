@@ -6,7 +6,7 @@
 
 import {
     TYPE, STATE, STATE_OF, OPEN, AMBIENT, START, CAP, LOW, HIGH, LOW_DONE, HIGH_DONE, LOW_TO, HIGH_TO,
-    FLAME_MAX, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS
+    FLAME_MAX, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, DROP, IN_WATER, isDamp
 } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from './world.js';
 import { boilAcid } from './acid.js';
@@ -14,6 +14,7 @@ import { arm } from './blast.js';
 import { hasAir, breathes, ignite } from './burning.js';
 import { shatter } from './glass.js';
 import { vent } from './mud.js';
+import { store } from './soak.js';
 
 const SETTLED = 0.5;       // degrees from room temperature that no longer matter
 const REDDENS = 430;       // from here on the picture changes with the temperature
@@ -26,18 +27,20 @@ const GLOW = 500;          // anything this hot lights fuel like a flame does
 const FILM = 300;          // water and acid flash to steam on anything this hot, and stay cool themselves
 const BURNS_IN = 0.15;     // share of the way burning fuel gets to its flame temperature in a pass
 const MOST_LOST = 0.4;     // share of its heat anything can lose to the air in a pass
-const DRYING = 1.5;        // joules it takes to dry damp wood by 1
+const DRYING = 12, DRYING_WOOD = 8; // joules it takes to boil off one unit of water
 const CHARS = 0.01;        // chances per pass
 const SWALLOWS = 0.01;
 const SWALLOW_COST = 100;  // joules lava spends on a particle of ash
 const CRUMBLES = 0.15;     // share of lava that sets as gravel in water
 const BAKES = 0.6;         // share of wet sand that lava bakes into stone
 
-// What the fire brush heats. Everything else only meets its flames, or it would boil
-// whole pools and melt walls.
+// What the fire brush heats, besides fuel and damp things. Everything else only meets its
+// flames, or it would boil whole pools and melt walls.
 const TORCHED = new Uint8Array(32);
-for (const t of [TYPE.WOOD, TYPE.WOOD_OILED, TYPE.OIL, TYPE.NANOBOT, TYPE.LAVA, TYPE.ICE, TYPE.WET_SAND, TYPE.SLUDGE]) TORCHED[t] = 1;
+for (const t of [TYPE.NANOBOT, TYPE.LAVA, TYPE.ICE]) TORCHED[t] = 1;
 const isTorched = ({ torch }, x, y) => torch !== null && (x - torch.x) ** 2 + (y - torch.y) ** 2 <= torch.size * torch.size / 4;
+
+const OIL_ACTS = ACTS[TYPE.OIL];
 
 // One tick of heat.
 export function heatPass(w) {
@@ -87,7 +90,7 @@ function conduct(w, c, cx, cy, leftward) {
             temp[i - width] === AMBIENT && life[i] <= 0 && torch === null) continue;
         if (cap !== 0) {
             const low = LOW[a], high = HIGH[a], t = stored < low ? low : stored > high ? high : stored;
-            const fuel = BURNS[a] !== 0, burning = fuel && life[i] > 0;
+            const l = life[i], fuel = FUEL[a] !== 0 || l > OILY || l < -OILY, burning = fuel && l > 0;
             const same = pair[a << 5 | a], sameLimit = limit[a << 5 | a];
             let q = leak[a] * (AMBIENT - t), open = 0, wet = false, lit = false, seared = false, boiled = false;
             for (let side = 0; side < 4; side++) {
@@ -105,7 +108,7 @@ function conduct(w, c, cx, cy, leftward) {
                     q += f;
                     temp[n] = near - f / cap;
                 } else if (CAP[b] !== 0) {
-                    const near = temp[n], fuelToo = BURNS[b] !== 0, burningToo = fuelToo && life[n] > 0;
+                    const near = temp[n], m = life[n], fuelToo = FUEL[b] !== 0 || m > OILY || m < -OILY, burningToo = fuelToo && m > 0;
                     if (b === TYPE.WATER || b === TYPE.ICE) wet = true;
                     if (burningToo) lit = true;
                     else if (fuel && near > GLOW) { lit = true; if (!fuelToo) seared = true; }
@@ -134,11 +137,11 @@ function conduct(w, c, cx, cy, leftward) {
                     lit = true;
                     if (t < FLAME_MAX[a] && t < temp[n]) q += spend(life, n, flame * (temp[n] - t), FLAME_COST);
                 } else if (b === TYPE.STEAM) {
-                    if (t < STEAM_STOPS) q += spend(life, n, Math.min(STEAM_MOST, steam * (temp[n] - t)), STEAM_COST);
+                    if (t < STEAM_STOPS) q += spend(life, n, Math.min(STEAM_MOST, Math.min(steam, cap / 4) * (temp[n] - t)), STEAM_COST);
                 } else open++;
             }
             if (boiled) { edges |= sidesOf(x, y, x0, y0, x1, y1); most = Math.max(most, 1); continue; }
-            const torched = torch !== null && TORCHED[a] !== 0 && isTorched(w, x, y);
+            const torched = torch !== null && (fuel || l < 0 || TORCHED[a] !== 0) && isTorched(w, x, y);
             if (torched) {
                 lit = true;
                 if (t < START[TYPE.FIRE]) q += flame * (START[TYPE.FIRE] - t);
@@ -148,11 +151,15 @@ function conduct(w, c, cx, cy, leftward) {
                 q -= Math.min(open * air[a] * (1 + glow * glow), MOST_LOST * cap) * (t - AMBIENT);
             }
             let now = stored + q / cap;
-            if (burning) now += (BURNS[a] - now) * catching;
-            else if (life[i] < 0 && now > 100 && (a === TYPE.WOOD || a === TYPE.WOOD_OILED)) now = dry(w, i, x, y, now);
+            let acts = ACTS[a];
+            if (l !== 0) {
+                if (burning) now += (BURNS[a] - now) * catching;
+                else if (now > 100 && l < 0 && l >= -OILY && POROUS[a] !== 0) now = steamOff(w, i, x, y, a, now);
+                if (l < -OILY && acts > OIL_ACTS) acts = OIL_ACTS;
+            }
             temp[i] = now;
             off = now - AMBIENT;
-            if (now >= ACTS[a] || now <= LOW_DONE[a]) {
+            if (now >= acts || now <= LOW_DONE[a]) {
                 if (now >= HIGH_DONE[a] || now <= LOW_DONE[a]) change(w, i, x, y, a, now, wet);
                 else react(w, i, x, y, a, now, lit, seared, torched);
             } else if (wet && now > CRACKS_AT[a] && happens(w, CRACKS[a])) crack(w, i, x, y, a);
@@ -193,23 +200,18 @@ function boil(w, i, x, y) {
     else w.set(i, x, y, TYPE.STEAM);
 }
 
-function dry(w, i, x, y, now) {
-    const dried = Math.min(-w.life[i], (now - 100) * CAP[w.cells[i]] / DRYING + w.rand() | 0);
-    w.life[i] += dried;
-    if (w.rand() < dried * 0.01) vent(w, i, x, y);
-    return 100;
-}
-
 // --- What heat and cold do ---
 
 // For a hit from the air: finish a change that this cell has just earned.
 export function settle(w, i, x, y, lit = false) {
-    const a = w.cells[i], now = w.temp[i];
+    const a = w.cells[i];
+    if (w.temp[i] > 100 && isDamp(w.life[i]) && POROUS[a] !== 0) w.temp[i] = steamOff(w, i, x, y, a, w.temp[i]);
+    const now = w.temp[i];
     if (now >= HIGH_DONE[a] || now <= LOW_DONE[a]) change(w, i, x, y, a, now, false);
-    else if (now >= ACTS[a]) react(w, i, x, y, a, now, lit, false, false);
+    else if (now >= ACTS[a] || (w.life[i] < -OILY && now >= OIL_ACTS)) react(w, i, x, y, a, now, lit, false, false);
 }
 
-// Melt, freeze, set, boil or dry. The particle has taken up or lost all the heat that takes,
+// Melt, freeze, set or boil. The particle has taken up or lost all the heat that takes,
 // and what is left over goes into what it becomes. That never makes it hotter than it was.
 function change(w, i, x, y, a, now, wet) {
     const melts = now >= HIGH_DONE[a], over = now - (melts ? HIGH_DONE[a] : LOW_DONE[a]);
@@ -219,12 +221,20 @@ function change(w, i, x, y, a, now, wet) {
         if (a !== TYPE.LAVA || !isLoose(w, i, y)) { w.temp[i] = now - over; return; } // waits
         to = TYPE.GRAVEL;
     } else if (a === TYPE.LAVA && wet && w.rand() < CRUMBLES) to = TYPE.GRAVEL;
-    else if (a === TYPE.WET_SAND || a === TYPE.SLUDGE) {
-        vent(w, i, x, y);
-        if (a === TYPE.WET_SAND && lavaBeside(w, i, x, y) >= 0 && w.rand() < BAKES) to = TYPE.STONE;
-    }
     const from = !melts ? LOW[a] : LOW[to] > -Infinity ? LOW[to] : HIGH[a];
     w.set(i, x, y, to, from + over * Math.min(1, CAP[a] / CAP[to]));
+}
+
+// The water in a damp cell keeps it from getting any hotter than this until it has all
+// boiled off. Returns the new temperature.
+function steamOff(w, i, x, y, a, now) {
+    const { life } = w;
+    const units = Math.min(-life[i], (now - 100) * CAP[a] / (FUEL[a] ? DRYING_WOOD : DRYING) + w.rand() | 0);
+    if (units === 0) return 100;
+    store(w, i, x, y, IN_WATER, -life[i] - units);
+    if ((w.steamed += units) >= DROP) { w.steamed -= DROP; vent(w, i, x, y); }
+    if (a === TYPE.WET_SAND && w.cells[i] === TYPE.SAND && lavaBeside(w, i, x, y) >= 0 && w.rand() < BAKES) w.set(i, x, y, TYPE.STONE);
+    return 100;
 }
 
 // Solid things need something to hold on to, or stone and ice would hang in the air.
@@ -256,16 +266,18 @@ function lavaBeside(w, i, x, y) {
 // Hot enough to burn, explode or sink into lava.
 function react(w, i, x, y, a, now, lit, seared, torched) {
     if (a === TYPE.NANOBOT) return arm(w, i, x, y);
-    if (a === TYPE.ASH) {
+    if (a === TYPE.ASH && now >= ACTS[a]) {
         const lava = lavaBeside(w, i, x, y);
-        if (lava < 0 || !happens(w, SWALLOWS)) return;
-        w.temp[lava] -= SWALLOW_COST / CAP[TYPE.LAVA];
-        return w.set(i, x, y, w.rand() < 0.3 ? TYPE.FIRE : TYPE.EMPTY);
+        if (lava >= 0 && happens(w, SWALLOWS)) {
+            w.temp[lava] -= SWALLOW_COST / CAP[TYPE.LAVA];
+            return w.set(i, x, y, w.rand() < 0.3 ? TYPE.FIRE : TYPE.EMPTY);
+        }
     }
-    // Fuel that burns already, is damp, or was just put out.
-    if (w.life[i] > 0 || w.life[i] < (a === TYPE.OIL ? -1 : 0)) return;
+    // Burns already, is damp, was just put out, or has no oil in it.
+    const l = w.life[i];
+    if (l > 0 || isDamp(l) || (l === 0 && !FUEL[a])) return;
     if ((lit && (torched || hasAir(w, i, x, y))) || (now >= AUTO[a] && breathes(w, i, x, y))) ignite(w, i, x, y);
-    else if (seared && now >= AUTO[a] && a !== TYPE.OIL && happens(w, CHARS)) w.set(i, x, y, TYPE.ASH); // no air
+    else if (seared && now >= AUTO[a] && FUEL[a] && a !== TYPE.OIL && happens(w, CHARS)) w.set(i, x, y, TYPE.ASH); // no air
 }
 
 function crack(w, i, x, y, a) {

@@ -16,8 +16,8 @@ export function box(w, x0, y0, width, height, type, life) {
 export const run = (w, n) => { for (let i = 0; i < n; i++) if (w.coarse) step(w, 2); else { step(w); step(w); } };
 export const at = (w, x, y) => w.cells[y * w.width + x];
 export const particles = w => w.cells.reduce((n, t) => n + (t ? 1 : 0), 0);
-// Chunks that still cost time, because something in them moves or because they are warm.
-export const awakeCount = w => w.nextAwake.reduce((n, a) => n + a, 0) + warmCount(w);
+// Chunks that still cost time, because something in them moves or soaks or because they are warm.
+export const awakeCount = w => w.nextAwake.reduce((n, a) => n + a, 0) + warmCount(w) + w.seeping.reduce((n, a) => n + a, 0);
 export function meanRow(w, type) {
     let sum = 0, n = 0;
     w.cells.forEach((t, i) => { if (t === type) { sum += Math.floor(i / w.width); n++; } });

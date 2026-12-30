@@ -1,7 +1,9 @@
 // Draws the world, one pixel per cell. The browser scales the canvas up. Only
 // chunks that changed are drawn again.
 
-import { TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH } from '../elements.js';
+import {
+    TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROUS, DRY_AS, HOLDS
+} from '../elements.js';
 import { CHUNK } from '../sim/world.js';
 import { drawStreaks } from './streaks.js';
 
@@ -40,13 +42,30 @@ const GLOWING = COLOR.map(([r, g, b]) => heatTable((t, d) => {
     return [r + (255 - r) * t + lift, g + (60 - g) * t + lift * 0.6, b + (20 - b) * t + lift * 0.4];
 }));
 const blend = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
-// Weak acid looks more like water, and damp wood is darker.
+// Weak acid looks more like water.
 const ACID = Array.from({ length: 9 }, (_, strength) => blend(COLOR[TYPE.WATER], COLOR[TYPE.ACID], Math.min(1, 0.3 + strength * 0.1)));
-const DAMP = [];
-for (const t of [TYPE.WOOD, TYPE.WOOD_OILED]) DAMP[t] = Array.from({ length: SHADES }, (_, s) => {
-    const [r, g, b] = blend(COLOR[t], [30, 42, 60], 0.45);
-    return pack(r - s * GRAIN, g - s * GRAIN, b - s * GRAIN);
-});
+
+// Things that soaked something up get darker the more they hold, in 16 steps.
+const STAINS = 16;
+const STAIN = new Int32Array(64 * STAINS * SHADES);
+const SOAKED = [ // dry, full of water, full of oil
+    [TYPE.SAND, COLOR[TYPE.WET_SAND], [92, 72, 42]],
+    [TYPE.ASH, COLOR[TYPE.SLUDGE], [70, 66, 62]],
+    [TYPE.GRAVEL, [92, 94, 96], [68, 62, 54]],
+    [TYPE.WOOD, [90, 68, 51], COLOR[TYPE.WOOD_OILED]]
+];
+for (const { id, grain = GRAIN } of ELEMENTS) {
+    if (!POROUS[id]) continue;
+    const [dry, wet, oily] = SOAKED.find(([type]) => type === DRY_AS[id]);
+    for (const [liquid, full] of [[IN_WATER, wet], [IN_OIL, oily]]) for (let k = 0; k < STAINS; k++) for (let s = 0; s < SHADES; s++) {
+        const d = LIFT - s * grain; // a little is seen at once
+        STAIN[((id | liquid) * STAINS + k) * SHADES + s] = pack(...blend(COLOR[dry], full, Math.sqrt((k + 1) / STAINS)).map(v => v + d));
+    }
+}
+function stain(type, life, shade) {
+    const oily = life < -OILY, at = oily ? type | IN_OIL : type | IN_WATER;
+    return STAIN[(at * STAINS + (((oily ? -life - OILY : -life) * (STAINS - 1) / HOLDS[at]) | 0)) * SHADES + shade];
+}
 const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
 
 // Steam thins out into the background as it ages.
@@ -91,7 +110,6 @@ function glow(type, degrees, shade) {
 }
 
 function liveColor(type, life, shade, degrees) {
-    if (life < 0 && DAMP[type]) return DAMP[type][shade];
     if (type === TYPE.STEAM) return STEAM[(life >= STEAM_FADE ? LEVELS - 1 : (life * (LEVELS - 1) / STEAM_FADE) | 0) * SHADES + shade];
     const f = flicker();
     if (type === TYPE.LAVA) {
@@ -113,11 +131,11 @@ function liveColor(type, life, shade, degrees) {
     return pack(r + d, g + d, b + d);
 }
 
-// Colors that change all the time, and those that do while something burns, is damp or fades.
+// Colors that change all the time, and those that do while something burns or fades.
 const ALWAYS_LIVE = new Uint8Array(32);
 for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_LIVE[t] = 1;
 const LIVE = new Uint8Array(32);
-for (const t of [TYPE.OIL, TYPE.WOOD, TYPE.WOOD_OILED, TYPE.STEAM]) LIVE[t] = 1;
+for (const { id } of ELEMENTS) if (id === TYPE.STEAM || BURNS[id] !== 0) LIVE[id] = 1;
 
 export class Renderer {
     constructor(canvas, world) {
@@ -179,8 +197,9 @@ export class Renderer {
             for (let i = y * width + x0, end = y * width + x1; i < end; i++) {
                 const type = cells[i];
                 pixels[i] = type === TYPE.EMPTY ? background
-                    : ALWAYS_LIVE[type] || (LIVE[type] && life[i] !== 0 && (life[i] > 0 || type !== TYPE.OIL)) ? liveColor(type, life[i], shade[i], temp[i])
+                    : ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0) ? liveColor(type, life[i], shade[i], temp[i])
                     : temp[i] > GLOWS_FROM && CAP[type] !== 0 ? glow(type, temp[i], shade[i])
+                    : life[i] < 0 && POROUS[type] ? stain(type, life[i], shade[i])
                     : PALETTE[type * SHADES + shade[i]];
             }
         }

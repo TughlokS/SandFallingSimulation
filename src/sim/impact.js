@@ -5,14 +5,15 @@
 // is much stronger than what it hits goes straight through and loses some power.
 
 import {
-    TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, SMOTHER, ACID_COST, AMBIENT, MAX_TEMP, START, CAP, BURNS, GONE_AT,
-    LOW_DONE, HIGH_TO, CRACKS_AT
+    TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, SMOTHER, ACID_COST, AMBIENT, MAX_TEMP, START, CAP, BURNS, FUEL, GONE_AT,
+    LOW_DONE, HIGH_TO, CRACKS_AT, HOLDS, IN_WATER, IN_OIL
 } from '../elements.js';
 import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, DUST } from './flying.js';
 import { punchAt, heatAt, BREAK_FROM } from './jet.js';
 import { UNIT } from './motion.js';
 import { dampen, putOut } from './burning.js';
 import { settle } from './thermal.js';
+import { store, roomFor, take } from './soak.js';
 import { eatAway, boilAcid } from './acid.js';
 import { shatter } from './glass.js';
 import { arm } from './blast.js';
@@ -30,6 +31,7 @@ const CUT_EDGE_HEAT = 700; // rock beside a fresh cut glows for a while
 const HISSES = 300;        // degrees from which water boils away on it
 const BOILS_AWAY = 900, WETS = 200; // joules a drop takes when all of it boils, and when not
 const ACID_CHILL = 200;    // degrees
+const SHORTS = 0.04;       // chance that a drop of water sets off a nano bot
 const CLEAN_CUT = 0.7;     // share of top speed at which water cuts glass without breaking it
 const GRINDS_FROM = 0.3;   // share of top speed at which grains grind each other down
 const SHATTER_FROM = 0.45; // share of top speed at which grains break on hard things
@@ -54,11 +56,13 @@ function collide(w, p, j, x, y, there, type) {
         if (result === THROUGH || type === TYPE.FIRE) return result;
     } else if (type === TYPE.WATER) {
         if (chill(w, p, j, x, y, there)) { turnInto(d, p, TYPE.STEAM); return BOUNCED; }
-        if (soaksIn(w, j, x, y, there)) return GONE;
+        if (there === TYPE.NANOBOT && w.rand() < SHORTS) arm(w, j, x, y);
+        if (soaksIn(w, j, x, y, IN_WATER)) return GONE;
     } else {
         share(w, p, j, x, y, there, type);
         there = w.cells[j];
-        if (type === TYPE.ACID) { if (corrode(w, d, p, j, x, y, there)) return GONE; }
+        if (type === TYPE.OIL) { if (soaksIn(w, j, x, y, IN_OIL)) return GONE; }
+        else if (type === TYPE.ACID) { if (corrode(w, d, p, j, x, y, there)) return GONE; }
         else if (SMOTHER[type] > 0 && isBurning(w, j) && w.rand() < 0.2 + SMOTHER[type]) putOut(w, j, x, y);
     }
     there = w.cells[j]; // it may have changed
@@ -108,7 +112,7 @@ function vaporize(w, j, x, y, there) {
     if (there === TYPE.ACID) return boilAcid(w, j, x, y);
     if (there === TYPE.OIL) return w.set(j, x, y, TYPE.FIRE);
     w.set(j, x, y, w.rand() < 0.06 ? TYPE.SMOKE : TYPE.EMPTY);
-    if (there !== TYPE.ASH && BURNS[there] === 0) glowAround(w, j, x, y);
+    if (there !== TYPE.ASH && !FUEL[there]) glowAround(w, j, x, y);
 }
 
 function glowAround(w, j, x, y) {
@@ -164,12 +168,12 @@ function share(w, p, j, x, y, there, type) {
 
 const isBurning = (w, j) => BURNS[w.cells[j]] !== 0 && w.life[j] > 0;
 
-// Water that hits something thirsty. Returns true when it soaked in.
-function soaksIn(w, j, x, y, there) {
-    if (there === TYPE.NANOBOT) { if (w.rand() < 0.04) arm(w, j, x, y); return false; }
-    if ((there !== TYPE.SAND && there !== TYPE.ASH) || w.rand() >= 0.15) return false;
-    w.set(j, x, y, there === TYPE.SAND ? TYPE.WET_SAND : TYPE.SLUDGE);
-    return w.rand() < 0.5;
+// A drop fills up a porous cell and goes on until it is empty. Returns true when it is.
+function soaksIn(w, j, x, y, liquid) {
+    const room = roomFor(w, j, liquid);
+    if (room <= 0) return false;
+    store(w, j, x, y, liquid, HOLDS[w.cells[j] | liquid]);
+    return take(w, liquid, room);
 }
 
 // Acid that hits something. Returns true when it was used up.

@@ -1,6 +1,7 @@
 import { TYPE, STATE, STATE_OF, DENSITY, OPEN } from '../elements.js';
 import { fall, slideWay, speedBelow, cellsFor, FALLING, UNIT } from './motion.js';
-import { burnOil, dampen, soakOil, SOAKED } from './burning.js';
+import { burnOil } from './burning.js';
+import { sift } from './soak.js';
 import { reactAcid } from './acid.js';
 import { DUST } from './flying.js';
 
@@ -19,9 +20,7 @@ export function updateLiquid(w, i, x, y, c, type) {
             reactWater(w, i, x, y);
         } else if (type === TYPE.OIL) {
             if (w.life[i] > 0) { if (burnOil(w, i, x, y, c)) return; }
-            else if (w.life[i] < SOAKED) { w.life[i]++; w.nextAwake[c] = 1; } // just put out
-            else if (w.life[i] === 0 && soakIntoWood(w, i, x, y, c)) return;
-            if (w.life[i] === SOAKED && !touchesWood(w, i, x, y)) w.life[i] = 0;
+            else if (w.life[i] < 0) { w.life[i]++; w.nextAwake[c] = 1; } // just put out
         } else if (reactAcid(w, i, x, y, c)) return;
     }
     flow(w, i, x, y, c, type);
@@ -203,49 +202,21 @@ function dropDistance(w, i, x, dir) {
     return 0;
 }
 
-// Water next to fire and wood.
+// Water puts out the flames around it.
 function reactWater(w, i, x, y) {
-    if (y > 0) wet(w, i, x, y, i - w.width, x, y - 1);
-    if (y < w.height - 1) wet(w, i, x, y, i + w.width, x, y + 1);
-    if (x > 0) wet(w, i, x, y, i - 1, x - 1, y);
-    if (x < w.width - 1) wet(w, i, x, y, i + 1, x + 1, y);
+    if (y > 0) douse(w, i, x, y, i - w.width, x, y - 1);
+    if (y < w.height - 1) douse(w, i, x, y, i + w.width, x, y + 1);
+    if (x > 0) douse(w, i, x, y, i - 1, x - 1, y);
+    if (x < w.width - 1) douse(w, i, x, y, i + 1, x + 1, y);
 }
 
 const FLAME_WARMS = 3;  // degrees water gets warmer by putting out a flame
-const DAMPENS = 0.008; // chance per reaction for water running past dry wood
 
-function wet(w, i, x, y, n, nx, ny) {
-    const t = w.cells[n];
-    if (t === TYPE.FIRE) {
-        w.set(n, nx, ny, w.rand() < 0.03 ? TYPE.STEAM : TYPE.EMPTY);
-        w.temp[i] += FLAME_WARMS;
-        w.markWarm(x, y);
-    } else if (isWood(t) && w.life[n] <= 0 && w.life[n] > -200 && w.rand() < DAMPENS) dampen(w, n, nx, ny);
-}
-
-const isWood = t => t === TYPE.WOOD || t === TYPE.WOOD_OILED;
-
-// The index of a wood cell next to this one, or -1.
-function woodBeside(w, i, x, y) {
-    const { cells, width } = w;
-    return y > 0 && isWood(cells[i - width]) ? i - width
-        : y < w.height - 1 && isWood(cells[i + width]) ? i + width
-        : x > 0 && isWood(cells[i - 1]) ? i - 1
-        : x < width - 1 && isWood(cells[i + 1]) ? i + 1 : -1;
-}
-const touchesWood = (w, i, x, y) => woodBeside(w, i, x, y) >= 0;
-
-function soakIntoWood(w, i, x, y, c) {
-    const wood = woodBeside(w, i, x, y);
-    if (wood < 0) return false;
-    w.nextAwake[c] = 1;
-    if (w.rand() >= 0.05) return false;
-    if (soakOil(w, wood)) {
-        w.set(i, x, y, TYPE.EMPTY);
-        return true;
-    }
-    w.life[i] = SOAKED;
-    return false;
+function douse(w, i, x, y, n, nx, ny) {
+    if (w.cells[n] !== TYPE.FIRE) return;
+    w.set(n, nx, ny, w.rand() < 0.03 ? TYPE.STEAM : TYPE.EMPTY);
+    w.temp[i] += FLAME_WARMS;
+    w.markWarm(x, y);
 }
 
 // --- Lava. It flows more slowly as it cools and sets. ---
@@ -268,6 +239,7 @@ export function updateLava(w, i, x, y, c) {
     y = (i / width) | 0;
     vy[i] = speedBelow(w, i);
     const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF));
+    if (sift(w, i, x, y, c, TYPE.LAVA)) return;
     if (y < height - 1 && LAVA_ENTERS[cells[i + width]]) {
         if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
         return;

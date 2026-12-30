@@ -1,20 +1,21 @@
-// Fire, burning wood and burning oil.
+// Fire, and what burns: wood, oil and oily grains.
 
-import { TYPE, OPEN, SMOTHER, BURNS } from '../elements.js';
+import { TYPE, OPEN, SMOTHER, FUEL, HOLDS, OILY, IN_WATER, isDamp, isOily } from '../elements.js';
 import { vent } from './mud.js';
 import { arm, fireball } from './blast.js';
+import { CHUNK_BITS } from './world.js';
 
-export const SOAKED = -1;  // oil that found no dry wood nearby and stopped looking
-export const SMOTHERED = -180;    // oil that was put out can't catch fire again for three seconds
-const WET_WOOD = 95;       // degrees; water cools wood at least to this
-const VERY_DAMP = -60;     // wood damper than this puts out burning wood it touches
+export const SMOTHERED = -180; // oil that was put out can't catch fire again for three seconds
+const WET_WOOD = 95;       // degrees; water cools things that burn at least to this
+const VERY_DAMP = -30;     // wood damper than this puts out burning wood it touches
 
 const woodBurnTime = w => 120 + Math.floor(w.rand() * 80);
 const oilBurnTime = w => 60 + Math.floor(w.rand() * 30);
 
 // From here on it burns. How hot it gets is up to thermal.js.
 export function ignite(w, i, x, y) {
-    w.life[i] = w.cells[i] === TYPE.OIL ? oilBurnTime(w) : woodBurnTime(w);
+    const type = w.cells[i];
+    w.life[i] = type === TYPE.OIL ? oilBurnTime(w) : FUEL[type] ? woodBurnTime(w) : -w.life[i];
     w.moved[i] = 1;
     w.wake(x, y);
     w.markWarm(x, y);
@@ -26,17 +27,21 @@ const isWood = t => t === TYPE.WOOD || t === TYPE.WOOD_OILED;
 // dries a little.
 export function light(w, n, nx, ny) {
     const t = w.cells[n], l = w.life[n];
-    if (BURNS[t] === 0 || l > 0) return;
-    if (t === TYPE.OIL ? l >= SOAKED : l === 0) return ignite(w, n, nx, ny);
-    if (t === TYPE.OIL) return;
-    w.life[n] = Math.min(0, l + 8 + Math.floor(w.rand() * 16));
+    if (l > 0 || (!FUEL[t] && !isOily(l))) return;
+    if (!isDamp(l)) return ignite(w, n, nx, ny);
+    if (t === TYPE.OIL) return; // just put out
+    w.life[n] = Math.min(0, l + 2 + Math.floor(w.rand() * 3));
     w.wake(nx, ny);
     if (w.rand() < 0.04) vent(w, n, nx, ny);
 }
 
-// Make wood wet. That puts it out, and it has to dry before it burns again.
+// Water on something that burns. Wood gets wet and has to dry before it burns again.
+// Grains go out and keep the oil they have left.
 export function dampen(w, n, nx, ny) {
-    w.life[n] = -350 - Math.floor(w.rand() * 350);
+    if (FUEL[w.cells[n]]) {
+        w.set(n, nx, ny, TYPE.WOOD); // any oil in it has burned off
+        w.life[n] = -HOLDS[TYPE.WOOD | IN_WATER];
+    } else w.life[n] = -w.life[n];
     w.temp[n] = Math.min(w.temp[n], WET_WOOD);
     w.wake(nx, ny);
 }
@@ -48,12 +53,13 @@ export function dampen(w, n, nx, ny) {
 // nothing is left to burn.
 export function putOut(w, n, nx, ny) {
     const oil = w.cells[n] === TYPE.OIL;
+    if (!FUEL[w.cells[n]]) { dampen(w, n, nx, ny); return false; }
     w.wake(nx, ny);
     if (w.rand() < Math.max(0.05, 1 - w.life[n] / (oil ? 75 : 160))) {
         w.set(n, nx, ny, oil ? TYPE.SMOKE : TYPE.ASH);
         return true;
     }
-    if (!oil) { w.life[n] = 0; return false; }
+    if (!oil) { w.set(n, nx, ny, TYPE.WOOD); return false; }
     w.life[n] = SMOTHERED;
     for (let y = Math.max(0, ny - 2); y <= Math.min(w.height - 1, ny + 2); y++) {
         for (let x = Math.max(0, nx - 2); x <= Math.min(w.width - 1, nx + 2); x++) {
@@ -81,7 +87,7 @@ export function breathes(w, i, x, y) {
         const room = side === 0 ? y : side === 1 ? x : side === 2 ? width - 1 - x : height - 1 - y;
         for (let d = 1, n = i + next; d <= BREATH && d <= room; d++, n += next) {
             if (isAir(cells[n])) return true;
-            if (BURNS[cells[n]] === 0) break;
+            if (!FUEL[cells[n]]) break;
         }
     }
     return false;
@@ -93,43 +99,6 @@ const LICKED = 400;
 function lick(w, n, x, y, degrees) {
     w.temp[n] += degrees;
     w.markWarm(x, y);
-}
-
-// Walk through connected wood, nearest first. visit() returns true to stop.
-function searchWood(w, start, depth, through, visit) {
-    const { cells, width, visited, queue, queueDepth } = w;
-    const mark = ++w.visitMark;
-    let head = 0, tail = 0;
-    const push = (n, d) => {
-        if (visited[n] === mark) return;
-        const t = cells[n];
-        if (t !== TYPE.WOOD && !(through && t === TYPE.WOOD_OILED)) return;
-        visited[n] = mark;
-        queue[tail] = n;
-        queueDepth[tail++] = d;
-    };
-    push(start, 0);
-    while (head < tail) {
-        const i = queue[head], d = queueDepth[head++];
-        const x = i % width, y = (i / width) | 0;
-        if (d + 1 < depth) {
-            if (y > 0) push(i - width, d + 1);
-            if (y < w.height - 1) push(i + width, d + 1);
-            if (x > 0) push(i - 1, d + 1);
-            if (x < width - 1) push(i + 1, d + 1);
-        }
-        if (visit(i, x, y)) return true;
-    }
-    return false;
-}
-
-// One oil particle soaks into the nearest dry wood it is connected to.
-export function soakOil(w, start) {
-    return searchWood(w, start, 20, true, (i, x, y) => {
-        if (w.cells[i] !== TYPE.WOOD) return false;
-        w.set(i, x, y, TYPE.WOOD_OILED);
-        return true;
-    });
 }
 
 export function updateFire(w, i, x, y, c) {
@@ -164,13 +133,16 @@ export function updateFire(w, i, x, y, c) {
     }
 }
 
+// Oily grains put nothing out.
+const smothers = (w, n) => isOily(w.life[n]) ? 0 : SMOTHER[w.cells[n]];
+
 // What a flame does to its neighbor, besides heating it. Returns how much sooner the flame dies from it.
 function touchFire(w, n, nx, ny) {
     const t = w.cells[n];
     if (t === TYPE.EMPTY || t === TYPE.FIRE) return 0;
     if (t === TYPE.STEAM) return 4;
     if (t === TYPE.NANOBOT && w.rand() < 0.5) arm(w, n, nx, ny);
-    return SMOTHER[t] * 40;
+    return smothers(w, n) * 40;
 }
 
 // Send a flame upward, or sometimes sideways.
@@ -210,12 +182,14 @@ function goesOut(w, i, x, y) {
             return true;
         } else if (isWood(t)) {
             if (life[n] > 0) flames++;
-            else if (life[n] < 0) wet = true;
+            if (!isDamp(life[n])) continue;
+            wet = true;
             if (life[n] >= VERY_DAMP || w.rand() >= 0.1) continue;
+            w.set(i, x, y, TYPE.WOOD);
             life[i] = life[n] >> 1; // the water spreads over both
             life[n] -= life[i];
             return true;
-        } else smother += SMOTHER[t];
+        } else smother += smothers(w, n);
     }
     // In sand or water, a bubble one cell high holds no air to speak of.
     if (bubble && smother === 0 && !wet) air = true;
@@ -258,10 +232,10 @@ export function burnOil(w, i, x, y, c) {
     // Water falling onto burning oil makes it explode. Oil floating on water is safe.
     if (y > 0 && cells[i - width] === TYPE.WATER && w.rand() < 0.3) { fireball(w, x, y); return true; }
     let smother = 0;
-    if (y > 0) smother += SMOTHER[cells[i - width]];
-    if (y < w.height - 1) smother += SMOTHER[cells[i + width]];
-    if (x > 0) smother += SMOTHER[cells[i - 1]];
-    if (x < width - 1) smother += SMOTHER[cells[i + 1]];
+    if (y > 0) smother += smothers(w, i - width);
+    if (y < w.height - 1) smother += smothers(w, i + width);
+    if (x > 0) smother += smothers(w, i - 1);
+    if (x < width - 1) smother += smothers(w, i + 1);
     if (smother > 0 && w.rand() < smother) return putOut(w, i, x, y);
     life[i]--;
     if (w.rand() < 0.15) emitFlame(w, i, x, y);
@@ -269,7 +243,7 @@ export function burnOil(w, i, x, y, c) {
     const x0 = Math.max(0, x - 2), x1 = Math.min(width - 1, x + 2), y1 = Math.min(w.height - 1, y + 2);
     for (let ny = Math.max(0, y - 2); ny <= y1; ny++) {
         for (let nx = x0, n = ny * width + x0; nx <= x1; nx++, n++) {
-            if (cells[n] !== TYPE.OIL || temp[n] >= LICKED || life[n] > 0 || life[n] < SOAKED || !hasAir(w, n, nx, ny)) continue;
+            if (cells[n] !== TYPE.OIL || temp[n] >= LICKED || life[n] !== 0 || !hasAir(w, n, nx, ny)) continue;
             const beside = Math.abs(nx - x) + Math.abs(ny - y) === 1;
             lick(w, n, nx, ny, beside ? OIL_LICKS : OIL_LICKS / 4);
         }
@@ -277,4 +251,27 @@ export function burnOil(w, i, x, y, c) {
     if (life[i] > 0) return false;
     w.set(i, x, y, w.rand() < 0.7 ? TYPE.FIRE : TYPE.SMOKE);
     return true;
+}
+
+const GRAIN_FLAMES = 0.4; // chance per visit
+const GRAIN_LICKS = 24;   // degrees
+
+// Oil that burns off a grain. The grain itself stays. Called from soak.js, 15 times a second.
+export function burnGrain(w, i, x, y, every) {
+    const { life, width } = w, c = (y >> CHUNK_BITS) * w.chunksX + (x >> CHUNK_BITS);
+    w.redraw[c] = w.changed[c] = 1;
+    if (y > 0 && w.cells[i - width] === TYPE.WATER) return dampen(w, i, x, y);
+    if (!hasAir(w, i, x, y)) { life[i] = -life[i]; return; }
+    if (y > 0 && w.cells[i - width] === TYPE.EMPTY && w.rand() < GRAIN_FLAMES * every) w.set(i - width, x, y - 1, TYPE.FIRE);
+    if (y > 0) lickOil(w, i - width, x, y - 1, every);
+    if (y < w.height - 1) lickOil(w, i + width, x, y + 1, every);
+    if (x > 0) lickOil(w, i - 1, x - 1, y, every);
+    if (x < width - 1) lickOil(w, i + 1, x + 1, y, every);
+    life[i] -= every * (w.rand() < 0.5 ? 1 : 2);
+    if (life[i] <= OILY) life[i] = 0;
+}
+
+function lickOil(w, n, x, y, every) {
+    const l = w.life[n];
+    if (w.temp[n] < LICKED && (l < -OILY || (l === 0 && w.cells[n] === TYPE.OIL))) lick(w, n, x, y, GRAIN_LICKS * every);
 }

@@ -217,7 +217,8 @@ test('any mix of hot and cold things comes to rest and costs nothing', () => eac
     const w = world(60, 40);
     const kinds = [STONE, GLASS, LAVA, WATER, ICE, GRAVEL];
     for (let y = 20; y < 40; y += 4) for (let x = 0; x < 60; x += 4) box(w, x, y, 4, 4, kinds[Math.floor(w.rand() * kinds.length)]);
-    const rest = secondsUntil(w, 400, w => awakeCount(w) === 0);
+    // Water that runs through gravel to the open air may go on drying there.
+    const rest = secondsUntil(w, 400, w => warmCount(w) === 0 && w.nextAwake.every(a => a === 0));
     assert.ok(rest < 400, at);
     assert.equal(w.count(LAVA) + w.count(ICE), 0, at);
 }, 1));

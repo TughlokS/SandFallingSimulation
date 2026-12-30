@@ -133,7 +133,7 @@ test('a strong jet blows a crater into a pile, and a gentle one does not', () =>
         run(w, 200);
         shoot(w, 100, 20, 0, 1, force, WATER);
         for (let t = 0; t < 20; t++) { shoot(w, 100, 20, 0, 1, force, WATER); step(w); }
-        return flying(w, SAND);
+        return flying(w, SAND) + flying(w, WET_SAND);
     };
     assert.ok(thrown(0.8) > 20);
     assert.equal(thrown(0.05), 0);

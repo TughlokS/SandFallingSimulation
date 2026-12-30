@@ -4,7 +4,7 @@
 // the neighbor chunk when it is on the edge. A step only visits awake chunks, so
 // a pile that has come to rest costs nothing.
 
-import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, heatRatesFor } from '../elements.js';
+import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
 import { Flying } from './flying.js';
 
 export const CHUNK_BITS = 5;
@@ -22,6 +22,12 @@ export class World {
         this.ticks = 1;       // ticks covered by the current step
         this.reacting = true; // whether this step runs reactions
         this.heatTick = 0;    // see heatPass in thermal.js
+        this.soakTick = 0;    // see seep in soak.js
+        // Units that don't make up a particle yet: water and oil that soaked in, water and
+        // oil that came out again, and steam.
+        this.taken = new Int32Array(2);
+        this.given = new Int32Array(2);
+        this.steamed = 0;
         this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(); // everything in the air, see flying.js
@@ -47,15 +53,15 @@ export class World {
         this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
         this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
         this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
+        this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
         this.heatRates = heatRatesFor(this.size);
         this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
         this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
 
-        // Shared by the searches through connected wood, so they allocate nothing.
+        // Shared by the searches through connected cells, so they allocate nothing.
         this.visited = new Uint32Array(this.size);
         this.visitMark = 0;
         this.queue = new Int32Array(this.size);
-        this.queueDepth = new Uint8Array(this.size);
     }
 
     // Fast xorshift random number, 0 <= n < 1.
@@ -115,10 +121,11 @@ export class World {
         this.wake(nx, ny);
     }
 
-    // Temperature of a cell, without the progress of melting or boiling.
+    // Temperature of a cell, without the progress of melting or boiling. Nothing damp is
+    // hotter than boiling water.
     seen(i) {
-        const type = this.cells[i];
-        return Math.max(LOW[type], Math.min(HIGH[type], this.temp[i]));
+        const type = this.cells[i], damp = POROUS[type] === 1 && isDamp(this.life[i]);
+        return Math.max(LOW[type], Math.min(damp ? 100 : HIGH[type], this.temp[i]));
     }
 
     // How hot a cell will be as another element. It keeps its temperature, or its heat
@@ -147,13 +154,6 @@ export class World {
     paint(i, x, y, type) {
         this.set(i, x, y, type, START[type]);
         this.shade[i] = this.rand() * SHADES;
-        // Oil that had given up looking for dry wood should look again.
-        if (type === TYPE.WOOD) {
-            const { cells, life, width } = this;
-            for (const n of [y > 0 ? i - width : i, y < this.height - 1 ? i + width : i, x > 0 ? i - 1 : i, x < width - 1 ? i + 1 : i]) {
-                if (cells[n] === TYPE.OIL && life[n] < 0) life[n] = 0;
-            }
-        }
     }
 
     clear() {

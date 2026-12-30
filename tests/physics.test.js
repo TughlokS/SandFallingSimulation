@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, MATERIALS, BY_ID } from '../src/elements.js';
+import { TYPE, MATERIALS, BY_ID, OILY, DROP } from '../src/elements.js';
 import { make, box, hotBox, run, at, temp, particles, awakeCount, meanRow, secondsUntil, flames, wood, hottest } from './helpers.js';
 import { stamp } from '../src/input/tools.js';
 
@@ -146,6 +146,7 @@ test('fire burns a whole block of wood', () => {
 });
 
 test('oil soaks into wood, then stops', () => {
+    const held = w => w.life.reduce((n, l) => n + (l < -OILY ? -l - OILY : 0), 0);
     const w = make();
     box(w, 20, 50, 60, 1, STONE);
     box(w, 40, 48, 4, 2, WOOD);
@@ -154,7 +155,8 @@ test('oil soaks into wood, then stops', () => {
     box(w, 30, 40, 30, 3, OIL);
     run(w, 3000);
     assert.equal(w.count(WOOD), 0);
-    assert.equal(w.count(OIL), 90 - 8);
+    assert.ok(held(w) > 8 * 80, `${held(w)} units`);
+    assert.ok(Math.abs(w.count(OIL) + held(w) / DROP - 90) <= 1, `${w.count(OIL)} particles and ${held(w)} units`);
     assert.equal(awakeCount(w), 0);
 });
 
@@ -189,7 +191,7 @@ test('every pair of elements runs with valid cells', () => {
         for (let i = 0; i < w.size; i++) {
             assert.ok(BY_ID[w.cells[i]]);
             if (w.cells[i] === 0) continue;
-            assert.ok(w.life[i] >= -700 && w.life[i] < 2400, `${a.key} + ${b.key}: life ${w.life[i]}`);
+            assert.ok(w.life[i] >= -OILY - 144 && w.life[i] <= OILY + 144, `${a.key} + ${b.key}: life ${w.life[i]}`);
         }
     }
 });
