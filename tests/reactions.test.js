@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, MATERIALS, BY_ID, STATE, STATE_OF, HOLDS, POROUS, OILY, DROP, IN_WATER, IN_OIL } from '../src/elements.js';
+import { TYPE, BY_ID, HOLDS, OILY, DROP } from '../src/elements.js';
 import { step } from '../src/sim/step.js';
 import { shoot } from '../src/sim/jet.js';
 import { KIND, SLOT, DUST } from '../src/sim/flying.js';
 import {
-    make, box, hotBox, run, each, particles, awakeCount, meanRow, secondsUntil, flames, isBurning, burning, wood, hottest
+    make, box, hotBox, run, each, particles, awakeCount, meanRow, secondsUntil, flames, burning, wood, hottest
 } from './helpers.js';
 
-const { EMPTY, SAND, WATER, STONE, FIRE, WOOD, SMOKE, STEAM, ACID, OIL, WOOD_OILED, LAVA, ASH, NANOBOT, GRAVEL, GLASS, WET_SAND, SLUDGE, ICE } = TYPE;
+const { SAND, WATER, STONE, FIRE, WOOD, SMOKE, STEAM, ACID, OIL, WOOD_OILED, LAVA, ASH, NANOBOT, GRAVEL, GLASS, WET_SAND, SLUDGE, ICE } = TYPE;
 // Counts how often cells turn into a type.
 function made(w, type) {
     const seen = { n: 0 }, set = w.set.bind(w);

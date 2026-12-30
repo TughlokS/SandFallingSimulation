@@ -47,11 +47,12 @@ export function seep(w) {
 function visit(w, cx, cy, every) {
     const { cells, life, width, height } = w;
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(width, x0 + CHUNK), y1 = Math.min(height, y0 + CHUNK);
-    const leftward = w.rand() < 0.5;
+    const leftward = w.rand() < 0.5, first = leftward ? x1 - 1 : x0, way = leftward ? -1 : 1, across = x1 - x0;
     let busy = false;
-    for (let y = y1 - 1; y >= y0; y--) for (let k = x0; k < x1; k++) {
-        const x = leftward ? x0 + x1 - 1 - k : k, i = y * width + x, type = cells[i];
+    for (let y = y1 - 1; y >= y0; y--) for (let k = 0, i = y * width + first; k < across; k++, i += way) {
+        const type = cells[i];
         if (POROUS[type] === 0) continue;
+        const x = first + k * way;
         if (life[i] > 0) { // burning
             if (life[i] > OILY) { burnGrain(w, i, x, y, every); busy = true; }
             continue;
