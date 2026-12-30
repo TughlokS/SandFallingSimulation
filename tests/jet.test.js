@@ -75,9 +75,9 @@ test('more force cuts faster, and wood gives way before stone', () => {
     }
 });
 
-test('the laser is the fastest cutter, and soft things never cut stone', () => {
+test('of all that flies the laser cuts fastest, and soft things never cut stone', () => {
     const laser = timeThrough(FIRE, 1, STONE);
-    for (const { id, key } of SHOOTABLE) if (id !== FIRE) assert.ok(timeThrough(id, 1, STONE, { limit: 60 }) > laser, key);
+    for (const { id, key } of FLIES) if (id !== FIRE) assert.ok(timeThrough(id, 1, STONE, { limit: 60 }) > laser, key);
     for (const type of [SMOKE, ASH]) assert.equal(timeThrough(type, 1, STONE, { limit: 360 }), Infinity);
 });
 

@@ -268,7 +268,7 @@ export class Game extends EventTarget {
 
     beginAim(clientX, clientY, lock, touch) {
         this.undoHistory.record();
-        this.aim = { fromX: clientX, fromY: clientY, toX: clientX, toY: clientY, force: 0, locked: false, touch };
+        this.aim = { fromX: clientX, fromY: clientY, toX: clientX, toY: clientY, full: 0, force: 0, locked: false, touch };
         this.moveAim(clientX, clientY, lock);
         this.changed();
     }
@@ -279,11 +279,10 @@ export class Game extends EventTarget {
         if (!a) return;
         a.toX = clientX; a.toY = clientY;
         const dx = clientX - a.fromX, dy = clientY - a.fromY, pull = Math.hypot(dx, dy);
+        if (pull > 0) a.full = fullPull(innerWidth, innerHeight, a.fromX, a.fromY, dx / pull, dy / pull);
         if (pull <= NO_FORCE_PX) a.force = 0;
-        else if (!lock) {
-            const full = fullPull(innerWidth, innerHeight, a.fromX, a.fromY, dx / pull, dy / pull);
-            a.force = Math.min(1, (pull - NO_FORCE_PX) / (full - NO_FORCE_PX));
-        } else if (a.force === 0) a.force = this.lastForce;
+        else if (!lock) a.force = Math.min(1, (pull - NO_FORCE_PX) / (a.full - NO_FORCE_PX));
+        else if (a.force === 0) a.force = this.lastForce;
         a.locked = lock;
         if (a.force > 0) this.lastForce = a.force;
     }
@@ -316,7 +315,7 @@ export class Game extends EventTarget {
     // What the jet is hitting, like temperatureAt.
     aimedAt() {
         const { x, y, dx, dy } = this.aimLine();
-        const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType);
+        const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType, this.spread);
         return at && thermometer(this.world, at.x, at.y);
     }
 

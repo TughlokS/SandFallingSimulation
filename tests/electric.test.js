@@ -1,12 +1,12 @@
 // Electricity: bolts through the air, and charge that runs through what conducts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, STATE, STATE_OF, BY_ID, CAP } from '../src/elements.js';
+import { TYPE, STATE, STATE_OF, BY_ID, CAP, MAX_TEMP } from '../src/elements.js';
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
 import { zap, isLit, FULL, LIT, RESTS } from '../src/sim/electric.js';
 import { shoot, describe, firstHit, canShoot } from '../src/sim/jet.js';
-import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC } from '../src/sim/flying.js';
+import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, POWER } from '../src/sim/flying.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
 import { stamp, fill } from '../src/input/tools.js';
@@ -20,7 +20,7 @@ const lit = w => w.charge.reduce((n, c) => n + (c > 0 ? 1 : 0), 0);
 // The bolts in the air right now, as the ends of their pieces.
 function bolts(w) {
     const { data: d, n } = w.flying, pieces = [];
-    for (let p = 0; p < n * SLOT; p += SLOT) if (d[p + KIND] === (ELECTRIC | DUST)) pieces.push([d[p + PX], d[p + PY], d[p + X], d[p + Y], d[p + SHADE]]);
+    for (let p = 0; p < n * SLOT; p += SLOT) if (d[p + KIND] === (ELECTRIC | DUST)) pieces.push([d[p + PX], d[p + PY], d[p + X], d[p + Y], d[p + SHADE], d[p + POWER]]);
     return pieces;
 }
 // Hold the jet for some seconds.
@@ -119,17 +119,62 @@ test('nano bots at the end of a wire blow up', () => each((world, at) => {
 
 test('a bolt is jagged, stands still while it can be seen, and is soon gone', () => each((world, at) => {
     const w = world(400, 100);
-    while (w.flying.n === 0) shoot(w, 10, 50, 1, 0, 0.5, ELECTRIC);
+    while (w.flying.n < 20) shoot(w, 10, 50, 1, 0, 0.5, ELECTRIC);
     const pieces = bolts(w);
-    assert.ok(pieces.length > 40, `${pieces.length} pieces, ${at}`);
     for (const [x0, y0, x1, y1] of pieces) between(Math.hypot(x1 - x0, y1 - y0), 0, 7.1, at);
-    assert.ok(new Set(pieces.map(p => Math.floor(p[3]))).size > 10, `straight, ${at}`);
+    assert.ok(new Set(pieces.map(p => Math.floor(p[3]))).size > 5, `straight, ${at}`);
     tick(w);
     assert.deepEqual(bolts(w), pieces, at);
-    for (let t = 0; t < 4; t++) tick(w);
+    for (let t = 0; t < 14; t++) tick(w);
     assert.equal(w.flying.n, 0, at);
     assert.equal(awakeCount(w), 0, at);
 }));
+
+// Bolts one at a time in open air, as their pieces.
+function loose(world, count, force = 0.5, change = () => {}) {
+    const w = world(1000, 500), all = [];
+    change(w);
+    while (all.length < count) {
+        w.flying.clear();
+        const before = bolts(w).length;
+        shoot(w, 100, 250, 1, 0, force, ELECTRIC);
+        if (bolts(w).length > before) all.push(bolts(w));
+    }
+    return all;
+}
+const far = ([, , x, y]) => Math.hypot(x - 100, y - 250);
+
+test('bolts end at all kinds of distances: most are short, and a few go far', () => each((world, at) => {
+    const ends = loose(world, 300, 0.4).map(pieces => Math.max(...pieces.map(far))).sort((a, b) => a - b), middle = ends[150];
+    assert.ok(ends[295] > 1.7 * middle, `${ends[295]} and ${middle}, ${at}`);
+    for (const end of ends) assert.ok(ends.filter(e => Math.abs(e - end) < middle * 0.03).length < 45, `a ring at ${end}, ${at}`);
+}, 1));
+
+test('a bolt gets dimmer on its way, forks, and ends in fine threads', () => each((world, at) => {
+    const mean = list => list.reduce((a, b) => a + b, 0) / list.length;
+    let tips = 0;
+    const all = loose(world, 60), first = [], last = [];
+    for (const pieces of all) {
+        const sorted = [...pieces].sort((a, b) => far(a) - far(b)), some = Math.ceil(pieces.length / 5);
+        first.push(mean(sorted.slice(0, some).map(p => p[5])));
+        last.push(mean(sorted.slice(-some).map(p => p[5])));
+        const starts = new Set(pieces.map(([x, y]) => `${x} ${y}`));
+        tips += pieces.filter(([, , x, y]) => !starts.has(`${x} ${y}`)).length;
+    }
+    assert.ok(mean(last) < 0.7 * mean(first), `${mean(last)} and ${mean(first)}, ${at}`);
+    assert.ok(tips / all.length > 5, `${tips / all.length} ends for each, ${at}`);
+}, 1));
+
+test('a bolt that hits a wall crawls along it, and into metal it finds there', () => each((world, at) => {
+    const wall = w => box(w, 160, 0, 20, 500, STONE);
+    let most = 0;
+    for (const pieces of loose(world, 100, 0.4, wall)) {
+        for (const [, , x] of pieces) assert.ok(x < 162, `${x}, ${at}`);
+        const along = pieces.filter(([x0, , x1]) => x0 >= 158 && x1 >= 158).map(([, y0, , y1]) => Math.abs(y1 - y0));
+        most = Math.max(most, along.reduce((a, b) => a + b, 0));
+    }
+    assert.ok(most > 12, `${most}, ${at}`);
+}, 1));
 
 const beams = w => bolts(w).filter(([, , , , look]) => look !== ARC);
 
@@ -145,35 +190,78 @@ test('with more force bolts join into one straight beam, with lightning around i
     assert.ok(beams(shot(0.5, 0)).length > 0, `a thin line, ${at}`);
 }, 2));
 
+test('the full beam has no end in the air', () => each((world, at) => {
+    const w = world(1600, 40);
+    shoot(w, 10, 20, 1, 0, 1, ELECTRIC);
+    assert.ok(beams(w).some(([, , x]) => x > 1595), at);
+}, 1));
+
+test('a weaker beam frays: it gets thinner, its end moves a little all the time, and loose bolts go on from there', () => each((world, at) => {
+    const w = world(1600, 200), ends = [];
+    for (let t = 0; t < 60; t++) {
+        shoot(w, 10, 100, 1, 0, 0.72, ELECTRIC);
+        const core = beams(w).sort((a, b) => a[2] - b[2]), last = core.at(-1);
+        ends.push(last[2]);
+        assert.ok(last[5] < 0.7 * core[0][5], `${last[5]} and ${core[0][5]}, ${at}`);
+        w.flying.clear();
+        tick(w);
+    }
+    assert.ok(new Set(ends).size > 25 && Math.max(...ends) - Math.min(...ends) > 15, `${ends.map(Math.round)}, ${at}`);
+    for (let t = 1; t < 60; t++) assert.ok(Math.abs(ends[t] - ends[t - 1]) < 12, `a jump of ${ends[t] - ends[t - 1]}, ${at}`);
+    let beyond = 0;
+    for (let t = 0; t < 20; t++) { shoot(w, 10, 100, 1, 0, 0.72, ELECTRIC); beyond += bolts(w).filter(b => b[4] === ARC && b[2] > Math.max(...ends) + 20).length; w.flying.clear(); }
+    assert.ok(beyond > 20, `${beyond}, ${at}`);
+}, 1));
+
 test('the beam and its arcs stop at a wall, also one of corners', () => each((world, at) => {
     const w = world(200, 100);
     for (let y = 0; y < 100; y++) box(w, 60 + (y % 20 < 10 ? y % 20 : 20 - y % 20), y, 1, 1, STEEL);
     insulate(w);
     for (let t = 0; t < 20; t++) {
         w.temp.fill(20);
-        shoot(w, 10, 45, 1, 0.01, 1, ELECTRIC);
+        shoot(w, 10, 45, 1, 0.01, 0.65, ELECTRIC); // at full force it cuts through
         for (const [, , x1] of bolts(w)) assert.ok(x1 < 72, `${x1}, ${at}`);
         tick(w);
     }
 }, 2));
 
-test('the beam is hot, but not as hot as fire', () => each((world, at) => {
-    const left = (type, jetOf, seconds) => {
+test('the full beam is as hot as lightning and cuts deeper than fire, but takes no more than it has heat for', () => each((world, at) => {
+    const left = (type, jetOf, seconds, force = 1) => {
         const w = world(200, 60);
         box(w, 60, 0, 140, 60, type);
-        for (let t = 0; t < seconds * 60; t++) { for (let k = 0; k < 2; k++) shoot(w, 10, 30, 1, 0, 1, jetOf); run(w, 1); }
-        return { gone: 8400 - w.count(type), hot: hottest(w, type) };
+        for (let t = 0; t < seconds * 60; t++) { for (let k = 0; k < 2; k++) shoot(w, 10, 30, 1, 0, force, jetOf); run(w, 1); }
+        assert.ok(hottest(w, type) <= MAX_TEMP, at);
+        let deep = 0;
+        while (deep < 140 && w.cells[30 * 200 + 60 + deep] !== type) deep++;
+        return { gone: 8400 - w.count(type), deep };
     };
-    for (const type of [STONE, SAND, WATER, GLASS]) {
-        const beam = left(type, ELECTRIC, 1).gone, fire = left(type, FIRE, 1).gone;
-        assert.ok(beam > 5 && beam < fire / 2, `${BY_ID[type].key}: ${beam} and ${fire}, ${at}`);
+    for (const type of [STONE, GLASS]) {
+        const beam = left(type, ELECTRIC, 0.1), fire = left(type, FIRE, 0.1);
+        assert.ok(beam.deep > fire.deep && beam.gone > fire.gone, `${BY_ID[type].key}: ${beam.deep} and ${fire.deep}, ${at}`);
     }
-    const steel = left(STEEL, ELECTRIC, 2);
-    assert.ok(steel.gone < 10, `${steel.gone}, ${at}`); // hardly any of it melts
-    between(steel.hot, 450, 1450, `steel glows, ${at}`);
-    const { celsius } = describe(ELECTRIC, 1);
-    assert.ok(celsius > 2500 && celsius < describe(FIRE, 1).celsius);
-}, 1));
+    between(left(STEEL, ELECTRIC, 0.2).gone, 10, 24 * 300000 / 45000, `steel, ${at}`); // half of the heat runs off through it
+    assert.ok(left(STONE, ELECTRIC, 0.2, 0.6).gone < 10, at); // hardly a beam yet
+    assert.ok(describe(ELECTRIC, 1).celsius > 5 * describe(FIRE, 1).celsius);
+}, 2));
+
+test('the beam goes on behind what it turned to vapor, in the same tick', () => each((world, at) => {
+    const w = world(200, 60);
+    box(w, 60, 0, 1, 60, STONE);
+    box(w, 100, 0, 1, 60, STEEL);
+    shoot(w, 10, 30, 1, 0, 1, ELECTRIC);
+    assert.equal(w.cells[30 * 200 + 60] === STONE, false, at);
+    assert.equal(w.cells[30 * 200 + 100] === STEEL, false, at);
+    assert.ok(beams(w).some(([, , x1]) => x1 > 195), at);
+}));
+
+test('a beam that starts just outside the grid ends, and changes nothing there', () => {
+    for (const [x, y, dx, dy] of [[30.8, 60.1, 0.6, -0.8], [30.8, -0.1, 0.6, 0.8], [-0.1, 30.8, 0.8, 0.6], [100.1, 30.8, -0.8, 0.6]]) {
+        const w = make(100, 60);
+        box(w, 0, 0, 100, 60, STONE);
+        shoot(w, x, y, dx, dy, 1, ELECTRIC);
+        for (const type of w.cells) assert.ok(BY_ID[type]);
+    }
+});
 
 test('no bolt gets through a wall one cell thick, not even between two corners', () => each((world, at) => {
     for (const type of [STONE, GLASS, STEEL, WOOD]) {
@@ -325,7 +413,7 @@ test('stepping back and forward in the middle of a bolt gives the same scenes, w
     play.save();
     const look = () => [w.cells.slice(), w.flying.save()];
     for (let f = 0; f < 40; f++) {
-        for (let k = 0; k < 2; k++) { shoot(w, 10, 30, 1, 0, 1, ELECTRIC); step(w); }
+        for (let k = 0; k < 2; k++) { shoot(w, 10, 30, 1, 0, 0.7, ELECTRIC); step(w); }
         play.save();
         seen.push(look());
     }
@@ -382,17 +470,19 @@ test('the values beside the cursor are its voltage and its reach', () => {
     for (let k = 0; k <= 20; k++) {
         const now = describe(ELECTRIC, k / 20);
         assert.deepEqual(Object.keys(now).sort(), ['celsius', 'effect', 'reach', 'volts']);
-        assert.ok(now.volts > last.volts && now.reach > last.reach && now.celsius >= last.celsius, `${k}`);
+        assert.ok(now.volts > last.volts && (now.reach > last.reach || last.reach === Infinity) && now.celsius >= last.celsius, `${k}`);
         last = now;
     }
     between(describe(ELECTRIC, 0).volts, 900, 1100, 'gentle');
     between(last.volts, 9e6, 11e6, 'full');
-    between(last.reach, 6.9, 7.1, 'meters');
+    assert.equal(last.reach, Infinity); // the full beam goes on until it hits something
+    between(describe(ELECTRIC, 1, 1).reach, 6.9, 7.1, 'a fan, in meters');
     assert.equal(describe(ELECTRIC, 0.3).celsius, null); // it has no beam yet
-    assert.equal(describe(ELECTRIC, 1).celsius, 3200);
+    assert.equal(describe(ELECTRIC, 1).celsius, 27800); // air that lightning runs through
     assert.equal(describe(ELECTRIC, 1, 1).celsius, null); // a fan never gets one
     assert.equal(describe(ELECTRIC, 0.3).effect, 'Runs through metal and water');
-    assert.equal(describe(ELECTRIC, 1).effect, 'Melts stone');
+    assert.equal(describe(ELECTRIC, 0.65).effect, 'Melts stone');
+    assert.equal(describe(ELECTRIC, 1).effect, 'Vaporizes stone');
 });
 
 test('what the jet will hit is only as far away as it reaches', () => {
