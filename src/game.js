@@ -1,0 +1,349 @@
+// Ties the simulation, history, drawing tools and screen together.
+
+import { World } from './sim/world.js';
+import { step } from './sim/step.js';
+import { Renderer } from './render/renderer.js';
+import { UndoHistory } from './history/undo.js';
+import { Playback } from './history/playback.js';
+import { TYPE, BY_KEY, BY_ID } from './elements.js';
+import { shoot, firstHit } from './sim/jet.js';
+import { ToolState, fullPull, NO_FORCE_PX } from './tool-state.js';
+import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
+
+const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
+const MAX_FRAME_MS = 100;      // after a pause or a hidden tab, don't try to catch up
+const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
+const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
+const COARSE_BELOW_MS = 3;
+
+export class Game extends EventTarget {
+    constructor(stage, canvas) {
+        super();
+        this.stage = stage;
+        this.canvas = canvas;
+        this.tools = new ToolState();
+        this.cellSize = 4;
+        this.showGrid = false;
+        this.heatView = false; // color everything by its temperature
+        this.paused = false;
+        this.aim = null;       // the jet being aimed, see beginAim
+        this.probe = null;     // where a finger holds the picker, in screen pixels
+        this.lastForce = 0.5;
+        this.lastPoint = null; // where the last stroke ended, for Shift+click lines
+
+        const { columns, rows } = this.visibleCells();
+        this.world = new World(columns, rows, (Math.random() * 0x7fffffff) | 0);
+        this.renderer = new Renderer(canvas, this.world);
+        this.undoHistory = new UndoHistory(this.world);
+        this.playback = new Playback(this.world);
+        this.placeCanvas();
+
+        this.lastTime = performance.now();
+        this.owed = 0;
+        this.stepCost = 0;     // average milliseconds per step
+        this.coarse = false;
+        requestAnimationFrame(t => this.frame(t));
+    }
+
+    changed() { this.dispatchEvent(new Event('change')); }
+
+    // --- Loop ---
+
+    frame(now) {
+        requestAnimationFrame(t => this.frame(t)); // first, so an error costs one frame and not the game
+        let elapsed = Math.min(MAX_FRAME_MS, Math.max(0, now - this.lastTime));
+        // On 60 and 120 Hz screens, frame times wobble a little. Without this, some
+        // frames would run a tick less and others one more, which looks like stutter.
+        if (Math.abs(elapsed - TICK_MS) < 1) elapsed = TICK_MS;
+        else if (Math.abs(elapsed - TICK_MS * 2) < 2) elapsed = TICK_MS * 2;
+        this.lastTime = now;
+        if (!this.paused) {
+            this.owed += elapsed;
+            const start = performance.now();
+            const ticks = this.coarse ? 2 : 1, stepMs = TICK_MS * ticks;
+            let last = start;
+            // The small allowance absorbs rounding, so 1/60 s is always two ticks.
+            while (this.owed >= stepMs - 0.01) {
+                this.owed -= stepMs;
+                this.pourWhileHeld();
+                this.shootWhileHeld(ticks);
+                this.advance(ticks);
+                const time = performance.now();
+                this.stepCost += (time - last - this.stepCost) * 0.1;
+                last = time;
+                if (time - start > STEP_BUDGET_MS) this.owed = Math.max(0, this.owed % stepMs);
+            }
+            this.coarse = this.stepCost > (this.coarse ? COARSE_BELOW_MS : COARSE_ABOVE_MS);
+        }
+        this.renderer.draw();
+        this.dispatchEvent(new Event('frame'));
+    }
+
+    // Playback keeps one frame for every 1/60 s.
+    advance(ticks) {
+        step(this.world, ticks);
+        if (ticks === 2 || !this.world.reacting) this.playback.save();
+    }
+
+    // --- Size of the world ---
+
+    visibleCells() {
+        return {
+            columns: Math.max(1, Math.ceil(this.stage.clientWidth / this.cellSize)),
+            rows: Math.max(1, Math.ceil(this.stage.clientHeight / this.cellSize))
+        };
+    }
+
+    // Match the world to the screen. Parts that would cut off particles are kept
+    // outside the visible area, so they come back when there is room again.
+    fit() {
+        const w = this.world;
+        let { columns, rows } = this.visibleCells();
+        if (columns < w.width && w.losesParticles(columns, w.height)) columns = w.width;
+        if (rows < w.height && w.losesParticles(w.width, rows)) rows = w.height;
+        if (columns !== w.width || rows !== w.height) {
+            this.endStroke();
+            this.lastPoint = null;
+            w.resize(columns, rows);
+        }
+        if (this.canvas.width !== w.width || this.canvas.height !== w.height) {
+            this.renderer.resize();
+            this.playback.reset();
+        }
+        this.placeCanvas();
+        this.renderer.draw();
+        this.changed();
+    }
+
+    // Cells are always whole pixels. The floor and left edge stay in view.
+    placeCanvas() {
+        this.canvas.style.width = `${this.world.width * this.cellSize}px`;
+        this.canvas.style.height = `${this.world.height * this.cellSize}px`;
+    }
+
+    cellAt(clientX, clientY) {
+        const box = this.stage.getBoundingClientRect();
+        return {
+            x: Math.floor((clientX - box.left) / this.cellSize),
+            y: this.world.height - 1 - Math.floor((box.bottom - 0.01 - clientY) / this.cellSize)
+        };
+    }
+
+    // --- Settings ---
+
+    get tool() { return this.tools.tool; }
+    get jetOn() { return this.tools.jetOn; }
+    get element() { return this.tools.element; }
+    get size() { return this.tools.size; }
+    get spread() { return this.tools.settings.jet / 100; }
+
+    setTool(tool) { this.endStroke(); this.tools.setTool(tool); this.changed(); }
+    toggleJet() { this.endStroke(); this.tools.toggleJet(); this.changed(); }
+    setElement(key) { this.tools.choose(key, performance.now()); this.changed(); }
+    swapElement() { this.tools.swap(performance.now()); this.changed(); }
+
+    changeSetting(tool, value) { this.tools.change(tool, value); this.changed(); }
+    nudge(steps) { this.tools.nudge(steps); this.changed(); }
+
+    setCellSize(size) {
+        if (size === this.cellSize) return;
+        this.cellSize = size;
+        this.fit();
+    }
+
+    toggleGrid() { this.showGrid = !this.showGrid; this.changed(); }
+
+    toggleHeatView() {
+        this.heatView = !this.heatView;
+        this.renderer.showHeat(this.heatView);
+        this.changed();
+    }
+
+    // --- Playback ---
+
+    togglePause() {
+        this.paused = !this.paused;
+        this.playback.save();
+        this.owed = 0;
+        this.changed();
+    }
+
+    stepBack() {
+        this.endStroke();
+        this.paused = true;
+        this.playback.stepBack();
+        this.changed();
+    }
+
+    stepForward() {
+        this.paused = true;
+        if (!this.playback.stepForward()) {
+            this.advance(1);
+            this.advance(1);
+            this.playback.save();
+        }
+        this.changed();
+    }
+
+    // --- Edits ---
+
+    undo() { this.endStroke(); if (this.undoHistory.undo()) this.fit(); }
+    redo() { this.endStroke(); if (this.undoHistory.redo()) this.fit(); }
+
+    clear() {
+        if (this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
+            this.endStroke();
+            this.undoHistory.record();
+            this.world.clear();
+        }
+        this.fit();
+        this.dispatchEvent(new Event('cleared'));
+    }
+
+    get paintType() { return this.tool === 'eraser' ? TYPE.EMPTY : BY_KEY[this.element].id; }
+
+    // --- Strokes. Positions are cells. ---
+
+    beginStroke(x, y, shift) {
+        if (this.tool === 'picker') return this.pickAt(x, y);
+        if (this.tool === 'fill') {
+            if (!canFill(this.world, x, y, this.paintType)) return;
+            this.undoHistory.record();
+            fill(this.world, x, y, this.paintType);
+            return this.changed();
+        }
+        this.undoHistory.record();
+        const from = this.lastPoint;
+        // Shift+click draws a line from the last point. Shift+drag draws straight
+        // along one axis. Which one it is only becomes clear on the next event.
+        const waiting = shift && from !== null && from.tool === this.tool;
+        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
+        if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
+        this.changed();
+    }
+
+    moveStroke(x, y, shift) {
+        const s = this.tools.stroke;
+        if (!s) return;
+        if (shift && !s.shift) { s.axis = null; s.axisX = s.x; s.axisY = s.y; }
+        s.shift = shift;
+        if (shift) {
+            const dx = Math.abs(x - s.axisX), dy = Math.abs(y - s.axisY);
+            if (!s.axis) {
+                if (dx < 2 && dy < 2) return;
+                s.axis = dx > dy ? 'x' : 'y';
+            }
+            if (s.axis === 'x') y = s.axisY; else x = s.axisX;
+        }
+        s.waiting = false;
+        if (x === s.x && y === s.y && s.moved) return;
+        line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType);
+        s.x = x; s.y = y; s.moved = true;
+    }
+
+    endStroke() {
+        this.endAim();
+        const s = this.tools.stroke;
+        if (!s) return;
+        this.world.torch = null;
+        if (s.waiting) {
+            const from = this.lastPoint;
+            line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
+        }
+        this.lastPoint = { x: s.x, y: s.y, size: this.size, tool: this.tool };
+        this.tools.stroke = null; // last, because it decides the tool and the size
+        this.changed();
+    }
+
+    pourWhileHeld() {
+        const s = this.tools.stroke;
+        if (!s || s.waiting) return;
+        s.size = this.size;
+        this.world.torch = this.paintType === TYPE.FIRE ? s : null;
+        stamp(this.world, s.x, s.y, this.size, this.paintType);
+    }
+
+    // --- The jet. It works like a rubber band: the press pins the nozzle, and the
+    // way and distance to the cursor set the direction and force. Positions are in
+    // screen pixels, so aiming is smoother than the cells. ---
+
+    beginAim(clientX, clientY, lock, touch) {
+        this.undoHistory.record();
+        this.aim = { fromX: clientX, fromY: clientY, toX: clientX, toY: clientY, full: 0, force: 0, locked: false, touch };
+        this.moveAim(clientX, clientY, lock);
+        this.changed();
+    }
+
+    // Shift keeps the force, so only the direction changes.
+    moveAim(clientX, clientY, lock) {
+        const a = this.aim;
+        if (!a) return;
+        a.toX = clientX; a.toY = clientY;
+        const dx = clientX - a.fromX, dy = clientY - a.fromY, pull = Math.hypot(dx, dy);
+        if (pull > 0) a.full = fullPull(innerWidth, innerHeight, a.fromX, a.fromY, dx / pull, dy / pull);
+        if (pull <= NO_FORCE_PX) a.force = 0;
+        else if (!lock) a.force = Math.min(1, (pull - NO_FORCE_PX) / (a.full - NO_FORCE_PX));
+        else if (a.force === 0) a.force = this.lastForce;
+        a.locked = lock;
+        if (a.force > 0) this.lastForce = a.force;
+    }
+
+    endAim() {
+        if (!this.aim) return;
+        this.aim = null;
+        this.changed();
+    }
+
+    shootWhileHeld(ticks) {
+        const a = this.aim;
+        // A solid chosen in the middle of a shot only pauses it.
+        if (!a || a.force === 0 || this.tool !== 'jet') return;
+        const { x, y, dx, dy } = this.aimLine();
+        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx, dy, a.force, this.paintType, this.spread);
+    }
+
+    // Where the jet starts in the world, and its direction. Like a slingshot, it fires
+    // away from the pull.
+    aimLine() {
+        const a = this.aim, box = this.stage.getBoundingClientRect();
+        const dx = a.fromX - a.toX, dy = a.fromY - a.toY, length = Math.hypot(dx, dy);
+        return {
+            x: (a.fromX - box.left) / this.cellSize, y: this.world.height - (box.bottom - a.fromY) / this.cellSize,
+            dx: dx / length, dy: dy / length
+        };
+    }
+
+    // What the jet is hitting, like temperatureAt.
+    aimedAt() {
+        const { x, y, dx, dy } = this.aimLine();
+        const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType, this.spread);
+        return at && thermometer(this.world, at.x, at.y);
+    }
+
+    // --- Picking and measuring ---
+
+    // What is at a place on the screen: { type, celsius, state }, or null outside.
+    temperatureAt(clientX, clientY) {
+        const { x, y } = this.cellAt(clientX, clientY);
+        return thermometer(this.world, x, y);
+    }
+
+    // A finger hides what is under it, so the picker shows it first and picks on release.
+    moveProbe(clientX, clientY) { this.probe = { x: clientX, y: clientY }; }
+
+    endProbe(picks) {
+        const at = this.probe;
+        if (!at) return;
+        this.probe = null;
+        const { x, y } = this.cellAt(at.x, at.y);
+        if (picks) this.pickAt(x, y);
+    }
+
+    pickAt(x, y) {
+        const type = pick(this.world, x, y);
+        if (type === null) return;
+        if (type === TYPE.EMPTY) return this.setTool('eraser');
+        this.tools.choose(BY_ID[type].key, performance.now());
+        this.setTool('brush');
+    }
+}

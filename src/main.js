@@ -1,0 +1,33 @@
+import { Game } from './game.js';
+import { setupPointer } from './input/pointer.js';
+import { setupKeyboard } from './input/keyboard.js';
+import { setupToolbar, createClearHold, showHint } from './ui/toolbar.js';
+import { setupLibrary } from './ui/library.js';
+import { setupWheelStrip } from './ui/wheel-strip.js';
+import { setupTips } from './ui/tips.js';
+import { setupCursor } from './ui/cursor.js';
+import { setupAim } from './ui/aim.js';
+import { setupToolMenu } from './ui/tool-menu.js';
+
+const stage = document.getElementById('stage');
+const canvas = document.getElementById('sim');
+const game = new Game(stage, canvas);
+
+setupToolbar(game);
+const library = setupLibrary(game);
+setupTips(document.getElementById('dock'));
+setupCursor(game, stage);
+setupAim(game);
+setupPointer(game, stage, setupWheelStrip(game));
+setupToolMenu(game, stage, showHint);
+setupKeyboard(game, createClearHold(game), library);
+
+new ResizeObserver(() => game.fit()).observe(stage);
+game.addEventListener('cleared', () => {
+    canvas.classList.remove('shake');
+    void canvas.offsetWidth; // restart the animation
+    canvas.classList.add('shake');
+});
+game.changed();
+
+window.game = game; // handy in the browser console
