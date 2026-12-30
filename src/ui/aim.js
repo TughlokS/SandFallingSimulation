@@ -12,7 +12,7 @@ const GAP = 26, MARGIN = 8; // pixels between the values and the cursor, and to 
 export function setupAim(game) {
     const $ = id => document.getElementById(id);
     const edges = [...document.querySelectorAll('.aim-edge')];
-    const band = $('aim-band'), nozzle = $('aim-nozzle'), end = $('aim-end'), info = $('aim-info'), controls = $('controls');
+    const band = $('aim-band'), nozzle = $('aim-nozzle'), end = $('aim-end'), info = $('aim-info');
     const force = $('aim-force'), heat = $('aim-heat'), speed = $('aim-speed'), effect = $('aim-effect'), hits = $('aim-hits');
     let shown = false, readAt = 0;
 
@@ -82,11 +82,9 @@ export function setupAim(game) {
     // Fingers hide what is under them, and a short pull leaves no room beside them. So on
     // touch screens the values sit at the top, or at the bottom when the hand is up there.
     function awayFromFinger(aim, w, h) {
-        const bar = controls.getBoundingClientRect(), stage = game.stage.getBoundingClientRect();
-        const barOnTop = bar.top < innerHeight / 2;
-        const top = barOnTop ? bar.bottom + MARGIN : MARGIN;
-        const busy = Math.min(aim.fromY, aim.toY) < top + h + GAP;
-        return [(innerWidth - w) / 2, busy ? (barOnTop ? stage.bottom : bar.top) - MARGIN - h : top];
+        const stage = game.stage.getBoundingClientRect();
+        const busy = Math.min(aim.fromY, aim.toY) < MARGIN + h + GAP;
+        return [(stage.width - w) / 2, busy ? stage.bottom - MARGIN - h : MARGIN];
     }
 
     game.addEventListener('frame', () => {

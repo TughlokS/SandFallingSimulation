@@ -13,6 +13,9 @@ export const SETTINGS = {
         says: v => ({ 0: 'Thin line', 50: 'Normal', 100: 'Wide fan' })[v] ?? `${v}` }
 };
 
+// Materials that were only passed by, with the wheel for example, are not the last one used.
+const PASSING_MS = 1000;
+
 // How far the band has to be pulled for full force, in pixels.
 export const NO_FORCE_PX = 8; // up to here the force is 0
 const FULL_PULL = [72, 180];  // on the smallest and the largest screens
@@ -33,6 +36,8 @@ export class ToolState {
     hand = 'brush';   // the tool chosen last, besides the jet
     jetOn = false;    // a switch of its own: it stays on while solid materials pass by
     element = 'sand';
+    last = 'water';   // the material before it, which a double tap brings back
+    chosenAt = -Infinity;
     stroke = null;    // what is being drawn right now; it keeps the tool it began with
     settings = Object.fromEntries(Object.entries(SETTINGS).map(([tool, { start }]) => [tool, start]));
 
@@ -57,6 +62,19 @@ export class ToolState {
     change(tool, value) {
         const { min, max } = SETTINGS[tool];
         this.settings[tool] = clamp(value, min, max);
+    }
+
+    choose(element, now) {
+        if (element === this.element) return;
+        if (now - this.chosenAt > PASSING_MS) this.last = this.element;
+        this.element = element;
+        this.chosenAt = now;
+    }
+
+    // Back to the last material. Doing it again returns to this one.
+    swap(now) {
+        [this.element, this.last] = [this.last, this.element];
+        this.chosenAt = now;
     }
 
     // A few steps up or down for the tool in hand.

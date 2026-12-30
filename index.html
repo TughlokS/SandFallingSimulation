@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
     <meta name="theme-color" content="#070708">
     <title>Falling Sand Engine</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23141419'/%3E%3Cpath d='M8 5h1v2h2v2h2v2H3V9h2V7h2V5z' fill='%23ebc875'/%3E%3C/svg%3E">
+    <link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,8 +26,9 @@
         <symbol id="icon-forward" viewBox="0 0 24 24"><path d="M6 5v14l10-7zM18.500 5v14" fill="currentColor"/></symbol>
         <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z" fill="currentColor"/></symbol>
         <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.500"/></symbol>
-        <symbol id="icon-all" viewBox="0 0 24 24"><rect x="3.500" y="3.500" width="7" height="7" rx="1.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="1.500"/><rect x="13.500" y="13.500" width="7" height="7" rx="1.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="1.500"/></symbol>
-        <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+        <symbol id="icon-more" viewBox="0 0 24 24"><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.800"/></symbol>
+        <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/></symbol>
+        <symbol id="icon-filter" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
     </svg>
 
     <main id="stage" aria-label="Sand canvas">
@@ -35,71 +37,73 @@
         <div id="size-preview" aria-hidden="true"></div>
     </main>
 
-    <nav id="tools" class="panel" aria-label="Tools">
-        <div class="tool" data-tool="brush">
-            <button type="button" aria-label="Brush" title="Brush (B)"><svg><use href="#icon-brush"/></svg><kbd>B</kbd></button>
-            <div class="slider"><input type="range"></div>
+    <!-- "spare" goes into More where there is no room for the whole dock, see toolbar.js -->
+    <nav id="dock" aria-label="Tools">
+        <div id="dock-bar">
+            <button type="button" id="material" aria-expanded="false" aria-controls="library"><img class="material-icon" alt="" draggable="false"></button>
+            <div class="divider"></div>
+            <div class="tool" data-tool="brush">
+                <button type="button" aria-label="Brush"><svg><use href="#icon-brush"/></svg><kbd>B</kbd></button>
+                <div class="slider"><input type="range"></div>
+            </div>
+            <div class="tool" data-tool="eraser">
+                <button type="button" aria-label="Eraser"><svg><use href="#icon-eraser"/></svg><kbd>E</kbd></button>
+                <div class="slider"><input type="range"></div>
+            </div>
+            <div class="tool spare" data-tool="fill">
+                <button type="button" aria-label="Fill"><svg><use href="#icon-fill"/></svg><kbd>F</kbd></button>
+            </div>
+            <div class="tool spare" data-tool="picker">
+                <button type="button" aria-label="Picker"><svg><use href="#icon-picker"/></svg><kbd>I</kbd></button>
+            </div>
+            <div class="tool" data-tool="jet">
+                <button type="button" aria-label="Shoot"><svg><use href="#icon-jet"/></svg><kbd>Alt</kbd></button>
+                <div class="slider"><input type="range"></div>
+            </div>
+            <div class="divider"></div>
+            <button type="button" id="undo" aria-label="Undo"><svg><use href="#icon-undo"/></svg><kbd>Ctrl Z</kbd></button>
+            <button type="button" id="redo" class="spare" aria-label="Redo"><svg><use href="#icon-redo"/></svg><kbd>Ctrl Y</kbd></button>
+            <button type="button" id="step-back" class="spare" aria-label="Step back"><svg><use href="#icon-back"/></svg><kbd>Left</kbd></button>
+            <button type="button" id="play" aria-label="Pause"><svg class="when-playing"><use href="#icon-pause"/></svg><svg class="when-paused"><use href="#icon-play"/></svg><kbd>Space</kbd></button>
+            <button type="button" id="step-forward" class="spare" aria-label="Step forward"><svg><use href="#icon-forward"/></svg><kbd>Right</kbd></button>
+            <div class="divider"></div>
+            <button type="button" id="more-button" aria-label="More" aria-expanded="false" aria-controls="more"><svg><use href="#icon-more"/></svg></button>
         </div>
-        <div class="tool" data-tool="eraser">
-            <button type="button" aria-label="Eraser" title="Eraser (E)"><svg><use href="#icon-eraser"/></svg><kbd>E</kbd></button>
-            <div class="slider"><input type="range"></div>
-        </div>
-        <div class="tool" data-tool="fill">
-            <button type="button" aria-label="Fill" title="Fill (F)"><svg><use href="#icon-fill"/></svg><kbd>F</kbd></button>
-        </div>
-        <div class="tool" data-tool="picker">
-            <button type="button" aria-label="Pick an element from the canvas" title="Picker (I)"><svg><use href="#icon-picker"/></svg><kbd>I</kbd></button>
-        </div>
-        <div class="tool" data-tool="jet">
-            <button type="button" aria-label="Shoot" title="Shoot (Alt)"><svg><use href="#icon-jet"/></svg><kbd>Alt</kbd></button>
-            <div class="slider"><input type="range"></div>
-        </div>
-        <div class="divider"></div>
-        <div class="tool" data-tool="grid">
-            <button type="button" aria-label="Show grid" title="Grid (Ctrl+G)"><svg><use href="#icon-grid"/></svg><kbd>Ctrl G</kbd></button>
-            <div class="slider"><input type="range" min="2" max="20" value="4" aria-label="Cell size"></div>
-        </div>
-        <div class="tool" data-tool="heat">
-            <button type="button" aria-label="Show temperatures" title="Heat view (H)"><svg><use href="#icon-heat"/></svg><kbd>H</kbd></button>
-        </div>
-        <div class="tool" data-tool="clear">
-            <button type="button" id="clear" aria-label="Clear canvas" title="Hold to clear (D)"><svg><use href="#icon-trash"/></svg><kbd>D</kbd></button>
+        <div id="more" role="group" aria-label="More" hidden>
+            <div class="tool" data-tool="grid">
+                <button type="button" aria-label="Grid"><svg><use href="#icon-grid"/></svg><kbd>Ctrl G</kbd></button>
+                <div class="slider"><input type="range" min="2" max="20" value="4" aria-label="Cell size"></div>
+            </div>
+            <div class="tool" data-tool="heat">
+                <button type="button" aria-label="Heat view"><svg><use href="#icon-heat"/></svg><kbd>H</kbd></button>
+            </div>
+            <button type="button" id="clear" aria-label="Clear"><svg><use href="#icon-trash"/></svg><kbd>D</kbd></button>
         </div>
     </nav>
 
-    <section id="elements" aria-label="Elements">
-        <div id="element-list" class="panel"></div>
-        <button type="button" id="all-elements" class="panel" aria-label="All elements" title="All elements"><svg><use href="#icon-all"/></svg></button>
+    <section id="library" role="dialog" aria-label="Materials" hidden>
+        <header>
+            <svg><use href="#icon-search"/></svg>
+            <input type="search" id="library-search" placeholder="Search" aria-label="Search materials" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+            <button type="button" id="library-filter" aria-label="Filters" aria-expanded="false" aria-controls="library-filters"><svg><use href="#icon-filter"/></svg></button>
+            <div id="library-under" aria-hidden="true"></div>
+        </header>
+        <div id="library-filters" role="group" aria-label="Filters" hidden></div>
+        <div id="library-tabs" role="group" aria-label="Groups"></div>
+        <div id="library-groups"><p id="library-none" hidden>Nothing fits that. <button type="button">Show all</button></p></div>
     </section>
 
-    <div id="controls" class="panel" role="group" aria-label="History and playback">
-        <button type="button" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg><use href="#icon-undo"/></svg><kbd>Ctrl Z</kbd></button>
-        <button type="button" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled><svg><use href="#icon-redo"/></svg><kbd>Ctrl Y</kbd></button>
-        <div class="divider"></div>
-        <button type="button" id="step-back" aria-label="Previous frame" title="Previous frame (Left arrow)" disabled><svg><use href="#icon-back"/></svg><kbd>Left</kbd></button>
-        <button type="button" id="play" aria-label="Pause" title="Pause (Space)"><svg class="when-playing"><use href="#icon-pause"/></svg><svg class="when-paused"><use href="#icon-play"/></svg><kbd>Space</kbd></button>
-        <button type="button" id="step-forward" aria-label="Next frame" title="Next frame (Right arrow)"><svg><use href="#icon-forward"/></svg><kbd>Right</kbd></button>
-    </div>
-
-    <dialog id="element-dialog" aria-label="All elements">
-        <div class="sheet">
-            <header>
-                <h2>Elements</h2>
-                <button type="button" id="close-dialog" aria-label="Close"><svg><use href="#icon-close"/></svg></button>
-            </header>
-            <div id="element-tabs"></div>
-            <div id="element-grid"></div>
-        </div>
-    </dialog>
+    <!-- Shows while the wheel goes through the materials -->
+    <div id="wheel-strip" aria-hidden="true"></div>
 
     <!-- Above the cursor label, which hides while this is open -->
-    <div id="tool-menu" class="panel" role="dialog" aria-label="Tool settings" hidden>
+    <div id="tool-menu" role="dialog" aria-label="Tool settings" hidden>
         <span class="label" aria-hidden="true"></span><span class="value" aria-hidden="true"></span>
         <input type="range">
     </div>
 
     <div id="cursor" aria-hidden="true"><svg><use href="#icon-fill"/></svg></div>
-    <div id="cursor-label" aria-hidden="true"><svg><use href="#icon-brush"/></svg><span class="dot"></span><span class="size"></span><span class="reading"></span></div>
+    <div id="cursor-label" aria-hidden="true"><svg><use href="#icon-brush"/></svg><img class="material-icon" alt="" hidden><span class="size"></span><span class="reading"></span></div>
     <div class="aim-edge" aria-hidden="true" hidden></div>
     <div class="aim-edge" aria-hidden="true" hidden></div>
     <div id="aim-band" aria-hidden="true" hidden></div>
@@ -109,6 +113,7 @@
         <span id="aim-force"></span>
         <span class="lines"><span id="aim-heat"></span><span id="aim-speed"></span><span id="aim-effect"></span><span id="aim-hits"></span></span>
     </div>
+    <div id="tip" aria-hidden="true" hidden><span></span><kbd></kbd></div>
     <div id="hint" role="status"></div>
 
     <script type="module" src="src/main.js"></script>

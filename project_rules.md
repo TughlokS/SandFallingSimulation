@@ -4,7 +4,7 @@
 **Project:** Modular Cellular Automata (Falling Sand) Engine
 **Platform:** Web (HTML5 Canvas API, Vanilla JS or TypeScript)
 **Performance Target:** 60fps @ 100k+ particles.
-**Visual Style:** Modern Glassmorphism.
+**Visual Style:** Minimal and dark, see `ui_design_spec.md`.
 
 ## 2. Technical Constraints (Strict)
 * **No Heavy Objects:** Do not store objects in grid cells. Use 1D `TypedArrays` (Uint8Array for IDs, Uint32Array for rendering).
@@ -36,18 +36,8 @@ Implement a unified `update()` function that iterates through the grid (bottom-u
 3.  **Resolve Movement:** Swap pixels based on density checks.
 4.  **Resolve Reaction:** Check `reactivity` against neighbors (e.g., Fire checks neighbors for `flammable: true`).
 
-## 4. UI/UX Design System (Glassmorphism)
-**General Aesthetic:** Translucent, frosted glass, rounded corners.
-**Layout:**
-* **Canvas:** Fullscreen (100vw/100vh).
-* **Toolbar (Left):** Floating pill-shape. Tools: Brush, Eraser, Fill, Picker, Clear.
-* **Elements (Right):** Floating pill-shape. Scrollable list of materials.
-
-**Interaction:**
-* **Hover:** Reveal sliders for Brush Size/Eraser Size.
-* **Icons:** SVG, stored in `index.html`.
-
-
+## 4. UI/UX Design System
+Minimal and dark: one dock and a library of materials over a fullscreen canvas. `ui_design_spec.md` has the details.
 
 ## 5. Development Roadmap (Chain-of-Thought)
 

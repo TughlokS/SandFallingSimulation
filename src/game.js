@@ -139,7 +139,8 @@ export class Game extends EventTarget {
 
     setTool(tool) { this.endStroke(); this.tools.setTool(tool); this.changed(); }
     toggleJet() { this.endStroke(); this.tools.toggleJet(); this.changed(); }
-    setElement(key) { this.tools.element = key; this.changed(); }
+    setElement(key) { this.tools.choose(key, performance.now()); this.changed(); }
+    swapElement() { this.tools.swap(performance.now()); this.changed(); }
 
     changeSetting(tool, value) { this.tools.change(tool, value); this.changed(); }
     nudge(steps) { this.tools.nudge(steps); this.changed(); }
@@ -342,7 +343,7 @@ export class Game extends EventTarget {
         const type = pick(this.world, x, y);
         if (type === null) return;
         if (type === TYPE.EMPTY) return this.setTool('eraser');
-        this.tools.element = BY_ID[type].key;
+        this.tools.choose(BY_ID[type].key, performance.now());
         this.setTool('brush');
     }
 }

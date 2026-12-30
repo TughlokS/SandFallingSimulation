@@ -36,11 +36,16 @@ Run the tests with `npm test` (Node 20 or newer, nothing to install).
 | `src/render/streaks.js` | Draws what is in the air as streaks, flames and beams |
 | `src/input/` | Pointer, keyboard and drawing tools |
 | `src/history/` | Undo and redo, and frame-by-frame playback |
-| `src/ui/` | Toolbar, element panel, cursor, the panel a right click opens, and the aiming band |
+| `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
+| `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
+| `src/ui/slide-menu.js` | Hold, slide and let go, or tap: how the library and More open |
+| `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band |
+| `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
 
 ## Rules worth knowing
 
+- A new material needs its entry in `src/elements.js` and a picture in `icons/`. The library, its search and its filters read the rest from the table.
 - Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
 - A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.
@@ -86,12 +91,13 @@ Run the tests with `npm test` (Node 20 or newer, nothing to install).
 | --- | --- |
 | B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
 | H | Heat view: blue is cold, red to white is hot |
-| Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. On a phone, tap the lit tool. |
+| Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too. |
 | `[` and `]`, or Ctrl + wheel | The same setting without the panel |
-| Wheel | Next or previous element |
+| Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
+| Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
 | Alt | Jet mode on or off. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The values show how hot and fast it is and what it hits. |
 | Shift while aiming | Keep the force and only turn |
-| Hold D | Clear the canvas |
+| Hold D | Clear the canvas. The button in More takes two taps. |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 | Space, Left, Right | Pause, previous frame, next frame |
 | Shift + click, Shift + drag | Line from the last point, straight stroke |

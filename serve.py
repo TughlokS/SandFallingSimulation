@@ -32,11 +32,14 @@ class Handler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
+GAME_FILES = {('src', '.js'), ('icons', '.svg'), ('fonts', '.woff2')}
+
+
 class PhoneHandler(Handler):
     def send_head(self):
         path = os.path.relpath(self.translate_path(self.path), self.directory)
         top = path.split(os.sep)[0]
-        if path not in ('.', 'index.html', 'style.css') and not (top == 'src' and path.endswith('.js')):
+        if path not in ('.', 'index.html', 'style.css') and (top, os.path.splitext(path)[1]) not in GAME_FILES:
             self.send_error(404)
             return None
         return super().send_head()
