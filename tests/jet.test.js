@@ -43,8 +43,8 @@ test('no jet leaks through a wall one cell thick, however fast it is', t => {
     const hard = HARD[STONE];
     t.after(() => { HARD[STONE] = hard; });
     HARD[STONE] = Infinity;
-    for (const { id, key } of SHOOTABLE) for (const slope of [0, 0.35, 1]) {
-        const w = make(200, 200);
+    for (const { id, key } of SHOOTABLE) for (const slope of [0, 0.35, 1]) for (const seed of [7, 7816, 11724]) {
+        const w = make(200, 200, seed);
         // A diagonal line, the thinnest thing the brush can draw.
         for (let i = 0; i < 200; i++) w.set(i * 200 + Math.min(199, 60 + (i >> 1)), Math.min(199, 60 + (i >> 1)), i, STONE);
         w.life.fill(-30000);

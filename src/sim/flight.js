@@ -53,20 +53,24 @@ export function fly1(w, p, share) {
         }
         if (ty < 0) { x = nx; y = ny; cx = tx; cy = ty; continue; } // above the screen, falls back in
 
-        let hx = tx, hy = ty, j = ty * width + tx;
         // Moving diagonally between two touching corners would leak through thin walls.
-        if (tx !== cx && ty !== cy && cy >= 0 && OPEN[cells[j]] &&
-            !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) { hy = cy; j = cy * width + tx; }
-
-        const there = cells[j];
-        if (OPEN[there]) {
-            if (!dust && (there !== TYPE.EMPTY || type === TYPE.OIL)) passThrough(w, p, j, tx, ty, there, type);
-            x = nx; y = ny; cx = tx; cy = ty;
-            continue;
-        }
-        if (dust) { alive = false; break; }
+        // It has to get through one of them first.
+        const j = ty * width + tx;
+        let result = THROUGH;
         d[p + X] = x; d[p + Y] = y;
-        const result = hit(w, p, j, hx, hy, there, type);
+        if (tx !== cx && ty !== cy && cy >= 0 && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) {
+            if (dust) { alive = false; break; }
+            result = hit(w, p, cy * width + tx, tx, cy, cells[cy * width + tx], type);
+        }
+        if (result === THROUGH) {
+            const there = cells[j];
+            if (OPEN[there]) {
+                if (!dust && (there !== TYPE.EMPTY || type === TYPE.OIL)) passThrough(w, p, j, tx, ty, there, type);
+            } else {
+                if (dust) { alive = false; break; }
+                result = hit(w, p, j, tx, ty, there, type);
+            }
+        }
         if (result === THROUGH) { x = nx; y = ny; cx = tx; cy = ty; continue; }
         if (result === BOUNCED) {
             const side = cy >= 0 && tx !== cx && !OPEN[cells[cy * width + tx]];
