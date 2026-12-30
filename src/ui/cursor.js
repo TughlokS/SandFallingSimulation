@@ -1,7 +1,15 @@
-// The brush ring and the small label beside it. Both follow a mouse or pen, and
-// stay hidden for touch.
+// The brush ring and the small label beside it, with the thermometer. Both follow a
+// mouse or pen. For touch, only the label shows, above a finger that holds the picker.
 
-import { BY_KEY, cssColor } from '../elements.js';
+import { TYPE, BY_KEY, BY_ID, cssColor } from '../elements.js';
+
+const READ_MS = 120;     // the thermometer changes no more often than this, so it can be read
+const ABOVE_FINGER = 56; // pixels
+
+const describe = ({ type, celsius, state }) => {
+    const degrees = `${celsius < 0 ? '\u2212' : ''}${Math.abs(celsius)} \u00b0C`;
+    return `${type === TYPE.EMPTY ? 'Air' : BY_ID[type].label}, ${degrees}${state && `, ${state}`}`;
+};
 
 export function setupCursor(game, stage) {
     const ring = document.getElementById('cursor');
@@ -9,8 +17,9 @@ export function setupCursor(game, stage) {
     const labelIcon = label.querySelector('use');
     const dot = label.querySelector('.dot');
     const labelSize = label.querySelector('.size');
+    const reading = label.querySelector('.reading');
     const icon = ring.querySelector('use');
-    let x = 0, y = 0, visible = false, dirty = true, labelWidth = 0;
+    let x = 0, y = 0, visible = false, dirty = true, labelWidth = 0, probing = false, readAt = 0;
 
     const setVisible = on => {
         if (on === visible) return;
@@ -41,9 +50,39 @@ export function setupCursor(game, stage) {
         dirty = true;
     });
 
+    // Returns true when the text changed.
+    const read = (atX, atY) => {
+        const now = performance.now();
+        if (now - readAt < READ_MS) return false;
+        readAt = now;
+        const at = game.temperatureAt(atX, atY);
+        // Beside a mouse, reading the empty air all the time would only be in the way.
+        const text = at && (probing || at.type !== TYPE.EMPTY) ? describe(at) : '';
+        if (text === reading.textContent) return false;
+        reading.textContent = text;
+        if (probing) dot.style.setProperty('--color', cssColor(BY_ID[at ? at.type : TYPE.EMPTY]));
+        labelWidth = label.offsetWidth;
+        return true;
+    };
+
+    function showProbe(probe) {
+        if (!probe !== !probing) {
+            probing = !!probe;
+            readAt = 0;
+            reading.textContent = '';
+            label.classList.toggle('probing', probing);
+            if (!probing) return dot.style.setProperty('--color', cssColor(BY_KEY[game.element]));
+        }
+        read(probe.x, probe.y);
+        const above = probe.y - ABOVE_FINGER - label.offsetHeight;
+        label.style.transform = `translate(${Math.max(8, Math.min(innerWidth - labelWidth - 8, probe.x - labelWidth / 2))}px, ${above < 8 ? probe.y + ABOVE_FINGER : above}px)`;
+    }
+
     // Moved at most once per frame, with transforms only.
     game.addEventListener('frame', () => {
-        if (!dirty || !visible) return;
+        if (game.probe || probing) return showProbe(game.probe);
+        if (!visible) return;
+        if (!read(x, y) && !dirty) return;
         dirty = false;
         const size = game.size ? game.size * game.cellSize : 0;
         const gap = Math.max(20, size / 2 + 15);

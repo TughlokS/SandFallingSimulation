@@ -4,12 +4,16 @@
 // the neighbor chunk when it is on the edge. A step only visits awake chunks, so
 // a pile that has come to rest costs nothing.
 
-import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES } from '../elements.js';
+import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
 import { Flying } from './flying.js';
 
 export const CHUNK_BITS = 5;
 export const CHUNK = 1 << CHUNK_BITS;
 const EDGE = CHUNK - 1;
+
+// History keeps temperatures as whole eighths of a degree.
+export const packTemp = degrees => Math.round(degrees * 8);
+export const unpackTemp = eighths => eighths / 8;
 
 export class World {
     constructor(width, height, seed = 123456789) {
@@ -17,6 +21,14 @@ export class World {
         this.steps = 0;
         this.ticks = 1;       // ticks covered by the current step
         this.reacting = true; // whether this step runs reactions
+        this.heatTick = 0;    // see heatPass in thermal.js
+        this.soakTick = 0;    // see seep in soak.js
+        // Units that don't make up a particle yet: water and oil that soaked in, water and
+        // oil that came out again, and steam.
+        this.taken = new Int32Array(2);
+        this.given = new Int32Array(2);
+        this.steamed = 0;
+        this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(); // everything in the air, see flying.js
         this.allocate(width, height);
@@ -32,20 +44,25 @@ export class World {
         this.moved = new Uint8Array(this.size);
         this.vy = new Int8Array(this.size); // falling speed, see motion.js
         this.vx = new Int8Array(this.size); // sideways speed of liquids
+        this.fed = new Uint8Array(this.size); // how well water feeds a damp cell, see soak.js
+        this.temp = new Float32Array(this.size).fill(AMBIENT); // see the heat notes in elements.js
 
         this.chunksX = Math.ceil(width / CHUNK);
         this.chunksY = Math.ceil(height / CHUNK);
         this.chunkCount = this.chunksX * this.chunksY;
         this.awake = new Uint8Array(this.chunkCount);     // visited in this step
         this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
+        this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
+        this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
+        this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
+        this.heatRates = heatRatesFor(this.size);
         this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
         this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
 
-        // Shared by the searches through connected wood, so they allocate nothing.
+        // Shared by the searches through connected cells, so they allocate nothing.
         this.visited = new Uint32Array(this.size);
         this.visitMark = 0;
         this.queue = new Int32Array(this.size);
-        this.queueDepth = new Uint8Array(this.size);
     }
 
     // Fast xorshift random number, 0 <= n < 1.
@@ -76,6 +93,8 @@ export class World {
         this.markEdits();
     }
 
+    markWarm(x, y) { this.warm[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] = 1; }
+
     // Edits made between steps have to reach the screen and the playback history.
     markEdits() {
         for (let c = 0; c < this.chunkCount; c++) {
@@ -85,39 +104,57 @@ export class World {
 
     // Swap two cells. Nothing is ever overwritten by a move.
     move(i, x, y, j, nx, ny) {
-        const { cells, life, shade, moved, vx, vy } = this;
+        const { cells, life, shade, moved, vx, vy, temp } = this;
         const type = cells[i], heat = life[i], tone = shade[i];
         cells[i] = cells[j]; life[i] = life[j]; shade[i] = shade[j];
         cells[j] = type; life[j] = heat; shade[j] = tone;
         const sx = vx[i], sy = vy[i];
         vx[i] = vx[j]; vy[i] = vy[j];
         vx[j] = sx; vy[j] = sy;
+        const degrees = temp[i];
+        if (degrees !== temp[j]) {
+            temp[i] = temp[j]; temp[j] = degrees;
+            this.markWarm(x, y);
+            this.markWarm(nx, ny);
+        }
         moved[i] = 1; moved[j] = 1;
         this.wake(x, y);
         this.wake(nx, ny);
     }
 
+    // Temperature of a cell, without the progress of melting or boiling. Nothing damp is
+    // hotter than boiling water.
+    seen(i) {
+        const type = this.cells[i], damp = POROUS[type] === 1 && isDamp(this.life[i]);
+        return Math.max(LOW[type], Math.min(damp ? 100 : HIGH[type], this.temp[i]));
+    }
+
+    // How hot a cell will be as another element. It keeps its temperature, or its heat
+    // when the new element needs more to get as hot, so a change never adds any.
+    tempAs(i, type) {
+        const held = CAP[this.cells[i]], holds = CAP[type];
+        if (held === 0) return START[type];
+        const degrees = this.seen(i);
+        return holds > held ? AMBIENT + (degrees - AMBIENT) * held / holds : degrees;
+    }
+
     // Turn a cell into another element, with that element's starting life.
-    set(i, x, y, type) {
+    set(i, x, y, type, degrees = this.tempAs(i, type)) {
         if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
         this.cells[i] = type;
         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
         this.vx[i] = this.vy[i] = 0;
+        if (CAP[type] === 0) degrees = START[type]; // air, gas and flames never differ
+        this.temp[i] = degrees;
+        if (degrees !== AMBIENT) this.markWarm(x, y);
         this.moved[i] = 1;
         this.wake(x, y);
     }
 
     // Used by the drawing tools: a fresh particle, whatever was there before.
     paint(i, x, y, type) {
-        this.set(i, x, y, type);
+        this.set(i, x, y, type, START[type]);
         this.shade[i] = this.rand() * SHADES;
-        // Oil that had given up looking for dry wood should look again.
-        if (type === TYPE.WOOD) {
-            const { cells, life, width } = this;
-            for (const n of [y > 0 ? i - width : i, y < this.height - 1 ? i + width : i, x > 0 ? i - 1 : i, x < width - 1 ? i + 1 : i]) {
-                if (cells[n] === TYPE.OIL && life[n] < 0) life[n] = 0;
-            }
-        }
     }
 
     clear() {
@@ -125,6 +162,7 @@ export class World {
         this.life.fill(0);
         this.vx.fill(0);
         this.vy.fill(0);
+        this.temp.fill(AMBIENT);
         this.flying.clear();
         this.wakeAll();
     }
@@ -163,28 +201,35 @@ export class World {
             runs.push(start, i - start);
             total += i - start;
         }
-        const data = new Int32Array(total);
+        const data = new Int32Array(total), temps = new Int16Array(total);
         let k = 0;
         for (let r = 0; r < runs.length; r += 2) {
-            for (let i = runs[r], end = i + runs[r + 1]; i < end; i++) data[k++] = this.packCell(i);
+            for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {
+                data[k] = this.packCell(i);
+                temps[k] = packTemp(this.temp[i]);
+            }
         }
-        return { width: this.width, height: this.height, runs: Int32Array.from(runs), data, flying: this.flying.save() };
+        return { width: this.width, height: this.height, runs: Int32Array.from(runs), data, temps, flying: this.flying.save() };
     }
 
     // A snapshot of another size is lined up with the floor and the left edge.
     restore(snap) {
         this.cells.fill(TYPE.EMPTY);
         this.life.fill(0);
-        const { runs, data } = snap;
+        this.temp.fill(AMBIENT);
+        const { runs, data, temps } = snap;
         const drop = this.height - snap.height;
         this.flying.load(snap.flying, drop);
         let k = 0;
         for (let r = 0; r < runs.length; r += 2) {
             for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {
                 const x = i % snap.width, y = ((i / snap.width) | 0) + drop;
-                if (x < this.width && y >= 0) this.unpackCell(y * this.width + x, data[k]);
+                if (x >= this.width || y < 0) continue;
+                this.unpackCell(y * this.width + x, data[k]);
+                this.temp[y * this.width + x] = unpackTemp(temps[k]);
             }
         }
+        this.warm.fill(1); // which chunks are warm is not saved, so look at all of them
         this.wakeAll();
     }
 

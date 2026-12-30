@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, BY_ID, ELEMENTS } from '../src/elements.js';
-import { stamp, line, fill } from '../src/input/tools.js';
+import { stamp, line, fill, thermometer } from '../src/input/tools.js';
 import { UndoHistory } from '../src/history/undo.js';
-import { Playback } from '../src/history/playback.js';
+import { Playback, RECORD } from '../src/history/playback.js';
 import { step } from '../src/sim/step.js';
 import { make, box, run, particles, awakeCount } from './helpers.js';
 
-const { SAND, WATER, STONE, WOOD, LAVA, EMPTY, FIRE } = TYPE;
+const { SAND, WATER, STONE, WOOD, LAVA, EMPTY, ICE, WET_SAND, FIRE } = TYPE;
 const scene = w => { const out = new Int32Array(w.size); for (let i = 0; i < w.size; i++) out[i] = w.packCell(i); return out; };
 
 test('every brush size is exactly as wide as it says (F5)', () => {
@@ -45,13 +45,6 @@ test('a one-cell click always draws, and the eraser leaves nothing behind (F4)',
     const v = make();
     stamp(v, 50, 30, 20, STONE);
     assert.equal(holes, particles(v));
-});
-
-test('fire heats lava but never cools it', () => {
-    const w = make();
-    box(w, 50, 30, 1, 1, LAVA, 1700);
-    stamp(w, 50, 30, 1, FIRE);
-    assert.equal(w.life[30 * 100 + 50], 1700);
 });
 
 test('undo brings back cleared, erased and covered particles, and redo repeats it (I1)', () => {
@@ -140,7 +133,7 @@ test('an edit made while paused can be stepped over', () => {
 test('history survives wrapping around its buffer and a resize (I3)', () => {
     const w = make(100, 60);
     const play = new Playback(w);
-    play.buffer = new Int32Array(w.chunkCount * 1025 * 7);
+    play.allocate(w.chunkCount * RECORD * 7);
     const seen = [];
     box(w, 0, 0, 100, 30, LAVA);
     w.markEdits();
@@ -189,4 +182,22 @@ test('random edits, rewinds, undos and resizes never break anything', () => {
             for (let i = 0; i < w.size; i++) if (!BY_ID[w.cells[i]]) assert.fail('bad cell');
         }
     }
+});
+
+test('the thermometer reads the material, its temperature and what is happening to it', () => {
+    const w = make();
+    const put = (type, degrees, life) => { w.set(30 * 100 + 50, 50, 30, type, degrees); if (life !== undefined) w.life[30 * 100 + 50] = life; return thermometer(w, 50, 30); };
+    assert.deepEqual(put(ICE, -42), { type: ICE, celsius: -42, state: '' });
+    assert.deepEqual(put(ICE, 10), { type: ICE, celsius: 0, state: 'melting' });
+    assert.deepEqual(put(WATER, 130), { type: WATER, celsius: 100, state: 'boiling' });
+    assert.deepEqual(put(WATER, -5), { type: WATER, celsius: 0, state: 'freezing' });
+    assert.deepEqual(put(STONE, 900), { type: STONE, celsius: 850, state: 'melting' });
+    assert.deepEqual(put(LAVA, 800), { type: LAVA, celsius: 850, state: 'hardening' });
+    assert.deepEqual(put(LAVA, 1000), { type: LAVA, celsius: 1000, state: '' });
+    assert.deepEqual(put(WET_SAND, 120), { type: WET_SAND, celsius: 100, state: 'drying' });
+    assert.deepEqual(put(WOOD, 600, 100), { type: WOOD, celsius: 600, state: 'burning' });
+    assert.deepEqual(put(FIRE), { type: FIRE, celsius: 1100, state: '' });
+    assert.deepEqual(put(EMPTY), { type: EMPTY, celsius: 20, state: '' });
+    assert.equal(thermometer(w, -1, 30), null);
+    assert.equal(thermometer(w, 50, 60), null);
 });

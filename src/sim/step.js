@@ -4,10 +4,11 @@ import { updatePowder } from './powder.js';
 import { updateLiquid, updateLava, wakePoolEdges } from './liquid.js';
 import { updateGas } from './gas.js';
 import { updateFire, updateBurningWood } from './burning.js';
-import { updateHotRock } from './heat.js';
 import { updateNanobot } from './nanobot.js';
 import { updateSludge } from './mud.js';
 import { fly } from './flight.js';
+import { heatPass } from './thermal.js';
+import { seep } from './soak.js';
 
 // Advance the world by one step. Rows run bottom to top so falling particles
 // leave room for the ones above, and each row picks a random direction so
@@ -42,10 +43,7 @@ export function step(w, ticks = 1) {
                 if (type === TYPE.EMPTY || moved[i]) continue;
                 switch (STATE_OF[type]) {
                     case STATE.STATIC:
-                        if (life[i] > 0 && w.reacting) {
-                            if (type === TYPE.STONE || type === TYPE.GLASS) updateHotRock(w, i, x, y, c);
-                            else if (type === TYPE.WOOD_OILED) updateBurningWood(w, i, x, y, c);
-                        }
+                        if (life[i] > 0 && w.reacting) updateBurningWood(w, i, x, y, c);
                         break;
                     case STATE.POWDER: updatePowder(w, i, x, y, c, type); break;
                     case STATE.LIQUID:
@@ -64,8 +62,9 @@ export function step(w, ticks = 1) {
         w.liquidFlowed = false;
         wakePoolEdges(w);
     }
+    for (let t = 0; t < ticks; t++) { heatPass(w); seep(w); }
     for (let c = 0; c < w.chunkCount; c++) {
-        if (awake[c] || w.nextAwake[c]) w.redraw[c] = w.changed[c] = 1;
+        if (awake[c] || w.nextAwake[c]) w.redraw[c] = w.changed[c] = w.seeping[c] = 1;
         // Reactions were skipped, so nothing may fall asleep yet.
         if (awake[c] && !w.reacting) w.nextAwake[c] = 1;
     }

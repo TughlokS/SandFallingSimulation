@@ -47,6 +47,7 @@ export function createClearHold(game) {
 export function setupToolbar(game) {
     const tools = [...document.querySelectorAll('.tool')];
     const preview = $('size-preview');
+    const isOn = name => name === 'grid' ? game.showGrid : name === 'heat' ? game.heatView : game.tool === name;
     const closeSliders = except => tools.forEach(t => { if (t !== except) t.classList.remove('open'); });
 
     for (const tool of tools) {
@@ -57,12 +58,13 @@ export function setupToolbar(game) {
 
         button.addEventListener('click', e => {
             // Without a mouse there is no hover, so a second tap opens the slider.
-            const wasActive = name === 'grid' ? game.showGrid : game.tool === name;
+            const wasActive = isOn(name);
             const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
             closeSliders(tool);
             if (touch && slider && wasActive && !tool.classList.contains('open')) return tool.classList.add('open');
             tool.classList.remove('open');
             if (name === 'grid') game.toggleGrid();
+            else if (name === 'heat') game.toggleHeatView();
             else if (name === 'jet') game.toggleJet();
             else game.setTool(name);
         });
@@ -110,8 +112,7 @@ export function setupToolbar(game) {
         for (const tool of tools) {
             const name = tool.dataset.tool;
             if (name === 'clear') continue;
-            const on = name === 'grid' ? game.showGrid : game.tool === name;
-            tool.querySelector('button').setAttribute('aria-pressed', on);
+            tool.querySelector('button').setAttribute('aria-pressed', isOn(name));
             const slider = tool.querySelector('input');
             if (slider) slider.value = name === 'grid' ? game.cellSize : game.sizes[name];
         }

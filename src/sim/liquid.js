@@ -1,9 +1,8 @@
-import { TYPE, STATE, STATE_OF, DENSITY, OPEN, ROCK, LAVA_MAX_HEAT } from '../elements.js';
-import { warm, dryOut, vent, HOT_LAVA } from './heat.js';
+import { TYPE, STATE, STATE_OF, DENSITY, OPEN } from '../elements.js';
 import { fall, slideWay, speedBelow, cellsFor, FALLING, UNIT } from './motion.js';
-import { burnOil, light, dampen, soakOil, SOAKED } from './burning.js';
-import { reactAcid, boilAcid } from './acid.js';
-import { arm } from './blast.js';
+import { burnOil } from './burning.js';
+import { sift } from './soak.js';
+import { reactAcid } from './acid.js';
 import { DUST } from './flying.js';
 
 const PUSH = 2;        // sideways speed gained per tick toward a lower spot
@@ -18,12 +17,10 @@ const MIX_DRAG = 0.5;  // chance per tick of not sinking through a lighter liqui
 export function updateLiquid(w, i, x, y, c, type) {
     if (w.reacting) {
         if (type === TYPE.WATER) {
-            if (reactWater(w, i, x, y)) return;
+            reactWater(w, i, x, y);
         } else if (type === TYPE.OIL) {
             if (w.life[i] > 0) { if (burnOil(w, i, x, y, c)) return; }
-            else if (w.life[i] < SOAKED) { w.life[i]++; w.nextAwake[c] = 1; } // just put out
-            else if (w.life[i] === 0 && soakIntoWood(w, i, x, y, c)) return;
-            if (w.life[i] === SOAKED && !touchesWood(w, i, x, y)) w.life[i] = 0;
+            else if (w.life[i] < 0) { w.life[i]++; w.nextAwake[c] = 1; } // just put out
         } else if (reactAcid(w, i, x, y, c)) return;
     }
     flow(w, i, x, y, c, type);
@@ -205,80 +202,49 @@ function dropDistance(w, i, x, dir) {
     return 0;
 }
 
-// Water next to fire and wood. Returns true when it boiled away.
+// Water puts out the flames around it.
 function reactWater(w, i, x, y) {
-    const { width, height } = w;
-    return (y > 0 && wet(w, i, x, y, i - width, x, y - 1)) ||
-        (y < height - 1 && wet(w, i, x, y, i + width, x, y + 1)) ||
-        (x > 0 && wet(w, i, x, y, i - 1, x - 1, y)) ||
-        (x < width - 1 && wet(w, i, x, y, i + 1, x + 1, y));
+    if (y > 0) douse(w, i, x, y, i - w.width, x, y - 1);
+    if (y < w.height - 1) douse(w, i, x, y, i + w.width, x, y + 1);
+    if (x > 0) douse(w, i, x, y, i - 1, x - 1, y);
+    if (x < w.width - 1) douse(w, i, x, y, i + 1, x + 1, y);
 }
 
-const DAMPENS = 0.008; // chance per reaction for water running past dry wood
+const FLAME_WARMS = 3;  // degrees water gets warmer by putting out a flame
 
-function wet(w, i, x, y, n, nx, ny) {
-    const t = w.cells[n];
-    if (t === TYPE.FIRE) {
-        // One drop can put out more than one flame.
-        const boils = w.rand() < 0.5;
-        w.set(n, nx, ny, boils ? TYPE.STEAM : TYPE.EMPTY);
-        if (boils) w.set(i, x, y, TYPE.EMPTY);
-        return boils;
-    }
-    if (isWood(t) && w.life[n] <= 0 && w.life[n] > -200 && w.rand() < DAMPENS) dampen(w, n, nx, ny);
-    return false;
+function douse(w, i, x, y, n, nx, ny) {
+    if (w.cells[n] !== TYPE.FIRE) return;
+    w.set(n, nx, ny, w.rand() < 0.03 ? TYPE.STEAM : TYPE.EMPTY);
+    w.temp[i] += FLAME_WARMS;
+    w.markWarm(x, y);
 }
 
-const isWood = t => t === TYPE.WOOD || t === TYPE.WOOD_OILED;
+// --- Lava. It flows more slowly as it cools and sets. ---
 
-// The index of a wood cell next to this one, or -1.
-function woodBeside(w, i, x, y) {
-    const { cells, width } = w;
-    return y > 0 && isWood(cells[i - width]) ? i - width
-        : y < w.height - 1 && isWood(cells[i + width]) ? i + width
-        : x > 0 && isWood(cells[i - 1]) ? i - 1
-        : x < width - 1 && isWood(cells[i + 1]) ? i + 1 : -1;
-}
-const touchesWood = (w, i, x, y) => woodBeside(w, i, x, y) >= 0;
-
-function soakIntoWood(w, i, x, y, c) {
-    const wood = woodBeside(w, i, x, y);
-    if (wood < 0) return false;
-    w.nextAwake[c] = 1;
-    if (w.rand() >= 0.05) return false;
-    if (soakOil(w, wood)) {
-        w.set(i, x, y, TYPE.EMPTY);
-        return true;
-    }
-    w.life[i] = SOAKED;
-    return false;
-}
-
-// --- Lava: life is heat. It flows more slowly as it cools, then turns to stone. ---
-
-const WATER_CHILL = 100;
-const ACID_CHILL = 50;
-const COLD_ROCK_CHILL = 6; // rock kept cold, usually by water behind it
-const WARM_ROCK_CHILL = 1;
+const STIFF = 743, RUNNY = 1193; // stored temperatures at which it hardly moves, and flows best
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 
 // What lava can move into: open cells and lighter liquids.
 const LAVA_ENTERS = OPEN.map((open, t) => open || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < DENSITY[TYPE.LAVA]) ? 1 : 0);
 
 export function updateLava(w, i, x, y, c) {
     w.nextAwake[c] = 1;
-    if (w.reacting && cool(w, i, x, y)) return;
+    const { cells, temp, vy, width, height } = w;
+    // Most lava is deep inside a pool, where it has nowhere to go.
+    if (vy[i] === 0 && y > 0 && y < height - 1 && x > 0 && x < width - 1 && cells[i - width] === TYPE.LAVA &&
+        cells[i + width] === TYPE.LAVA && cells[i - 1] === TYPE.LAVA && cells[i + 1] === TYPE.LAVA && vy[i + width] === 0) return;
+    if (w.reacting) spit(w, i, x, y);
     if (fall(w, i, x, y, c, TYPE.LAVA) === FALLING) return;
-    const { cells, life, vy, width, height } = w;
     i = w.landed;
     y = (i / width) | 0;
     vy[i] = speedBelow(w, i);
-    const heat = Math.min(1, life[i] / LAVA_MAX_HEAT);
+    const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF));
+    if (sift(w, i, x, y, c, TYPE.LAVA)) return;
     if (y < height - 1 && LAVA_ENTERS[cells[i + width]]) {
         if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
         return;
     }
     if (isTop(w, i, y) && squeeze(w, i, x, y, TYPE.LAVA, LAVA_PRESSURE * heat)) return;
-    // Most lava is deep inside a pool, where it has nowhere to go.
     if (!((x > 0 && (OPEN[cells[i - 1]] || (y < height - 1 && LAVA_ENTERS[cells[i + width - 1]]))) ||
         (x < width - 1 && (OPEN[cells[i + 1]] || (y < height - 1 && LAVA_ENTERS[cells[i + width + 1]]))))) return;
     for (let t = 0; t < w.ticks; t++) {
@@ -299,80 +265,10 @@ export function updateLava(w, i, x, y, c) {
     }
 }
 
-// Lose and share heat, and set fire to things. Returns true if it turned to stone.
-function cool(w, i, x, y) {
-    const { cells, life, width, height } = w;
-    const heat = Math.min(1, life[i] / LAVA_MAX_HEAT);
-    let loss = 1, rockChill = 0, coolest = -1, quenched = false;
-
-    for (let k = 0; k < 6; k++) {
-        const dx = k === 2 || k === 4 ? -1 : k === 3 || k === 5 ? 1 : 0;
-        const dy = k === 0 ? -1 : k === 1 || k > 3 ? 1 : 0;
-        const nx = x + dx, ny = y + dy;
-        if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-        const n = ny * width + nx, t = cells[n];
-        if (t === TYPE.EMPTY || t === TYPE.FIRE) continue;
-        const near = k < 4; // the last two only touch at a corner
-        if (t === TYPE.LAVA) {
-            if (life[n] < life[i] - 100 && (coolest < 0 || life[n] < life[coolest])) coolest = n;
-        } else if (t === TYPE.WATER) {
-            if (near) { loss += WATER_CHILL; quenched = true; }
-            if (w.rand() < 0.1 * heat) w.set(n, nx, ny, TYPE.STEAM);
-        } else if (t === TYPE.ACID) {
-            if (near) loss += ACID_CHILL;
-            if (w.rand() < 0.1 * heat) boilAcid(w, n, nx, ny);
-        } else if (ROCK[t]) {
-            if (life[n] < 30) rockChill = COLD_ROCK_CHILL;
-            else if (life[n] < 200 && rockChill === 0) rockChill = WARM_ROCK_CHILL;
-            if (near && life[i] >= HOT_LAVA) warm(w, n, nx, ny);
-        } else if (t === TYPE.WOOD || t === TYPE.WOOD_OILED || (t === TYPE.OIL && life[n] <= 0)) {
-            const chance = (t === TYPE.OIL ? 0.08 : 0.05) * (heat > 0.3 ? 1 : heat);
-            if (w.rand() >= chance) continue;
-            if (t !== TYPE.OIL && life[n] >= 0 && w.rand() < 0.3) w.set(n, nx, ny, TYPE.FIRE); // gone in a flash
-            else light(w, n, nx, ny, true);
-        } else if (near && life[i] >= HOT_LAVA) loss += scorch(w, i, x, y, n, nx, ny, t);
-    }
-
-    if (heat > 0.2 && y > 0 && cells[i - width] === TYPE.EMPTY && w.rand() < 0.005 * heat) {
-        // Mostly a small flame, sometimes a bubble that pops.
-        if (w.rand() < 0.6) w.set(i - width, x, y - 1, TYPE.FIRE);
-        else for (let k = 0; k < 4; k++) w.flying.add(x + 0.5, y - 0.5, (w.rand() - 0.5) * 1.4, -0.5 - w.rand(), TYPE.FIRE | DUST, 0, 0, 14 + 20 * w.rand());
-    }
-
-    loss += rockChill;
-    if (coolest >= 0) {
-        // Heat evens out inside a pool, so a chilled surface cools what is under it.
-        const shared = Math.min(80, (life[i] - life[coolest]) >> 2);
-        life[coolest] += shared;
-        loss += shared;
-    }
-    life[i] = Math.max(0, life[i] - loss);
-    if (life[i] > 0) return false;
-    // Water makes it crumble here and there. New rock still glows for a moment.
-    w.set(i, x, y, quenched && w.rand() < 0.15 ? TYPE.GRAVEL : TYPE.STONE);
-    life[i] = 40 + w.rand() * 80;
-    return true;
-}
-
-// Hot lava next to loose things. Returns the heat it costs.
-function scorch(w, i, x, y, n, nx, ny, t) {
-    const r = w.rand();
-    if (t === TYPE.SAND) {
-        if (r >= 0.02) return 0;
-        w.set(n, nx, ny, TYPE.GLASS);
-        w.life[n] = Math.min(320, w.life[i] / 4);
-        return 60;
-    }
-    if (t === TYPE.WET_SAND || t === TYPE.SLUDGE) {
-        if (r >= 0.05) return 0;
-        if (t === TYPE.WET_SAND && r < 0.03) { w.set(n, nx, ny, TYPE.STONE); vent(w, n, nx, ny); } // baked into brick
-        else dryOut(w, n, nx, ny);
-        return 40;
-    }
-    if (t === TYPE.ASH && r < 0.04) {
-        w.set(n, nx, ny, r < 0.012 ? TYPE.FIRE : TYPE.EMPTY);
-        return 15;
-    }
-    if (t === TYPE.NANOBOT && r < 0.05) arm(w, n, nx, ny);
-    return 0;
+// Hot lava with air above it spits: mostly a small flame, sometimes a bubble that pops.
+function spit(w, i, x, y) {
+    const heat = clamp01((w.temp[i] - 900) / 300);
+    if (y === 0 || w.cells[i - w.width] !== TYPE.EMPTY || w.rand() >= 0.005 * heat) return;
+    if (w.rand() < 0.6) w.set(i - w.width, x, y - 1, TYPE.FIRE);
+    else for (let k = 0; k < 4; k++) w.flying.add(x + 0.5, y - 0.5, (w.rand() - 0.5) * 1.4, -0.5 - w.rand(), TYPE.FIRE | DUST, 0, 0, 14 + 20 * w.rand());
 }

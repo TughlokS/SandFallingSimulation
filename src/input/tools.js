@@ -1,7 +1,10 @@
 // Drawing on the world: brush, eraser, lines, fill and picking.
 
-import { TYPE, BY_ID, STATE, STATE_OF, ROCK, LAVA_MAX_HEAT } from '../elements.js';
+import {
+    TYPE, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, HIGH_TO, LIFE_MIN, LIFE_RANGE, POROUS, DRY_AS, isDamp
+} from '../elements.js';
 
+const DRIES_FROM = 99; // degrees; water in it holds it at 100
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
 
@@ -26,17 +29,12 @@ export function stamp(w, cx, cy, size, type) {
             const ox = dx - offset, oy = dy - offset;
             if (ox * ox + oy * oy > r2 || (gaps && w.rand() < gaps)) continue;
             const i = y * w.width + x;
-            const now = w.cells[i];
-            if (now === type && !BY_ID[type].life && w.life[i] === 0) continue;
-            if (type === TYPE.FIRE) {
-                if (ROCK[now]) continue; // fireproof
-                if (now === TYPE.LAVA) {
-                    w.life[i] = Math.max(w.life[i], Math.min(LAVA_MAX_HEAT, w.life[i] + 200));
-                    w.wake(x, y);
-                    continue;
-                }
-            }
+            const now = w.cells[i], tone = w.shade[i], same = now === type && LIFE_RANGE[type] === 0;
+            // Leave a particle alone that is as good as new.
+            if (same && w.life[i] === LIFE_MIN[type] && Math.abs(w.temp[i] - START[type]) <= 0.5) continue;
+            if (type === TYPE.FIRE && !OPEN[now]) continue; // heats it instead, see World.torch
             w.paint(i, x, y, type);
+            if (same) w.shade[i] = tone; // or it would flicker under a brush that is held still
             if (falls) w.vy[i] = POUR_SPEED;
         }
     }
@@ -83,4 +81,18 @@ export function fill(w, x, y, type) {
 export function pick(w, x, y) {
     if (x < 0 || x >= w.width || y < 0 || y >= w.height) return null;
     return w.cells[y * w.width + x];
+}
+
+// What a cell is, how hot, and what the heat is doing to it. celsius is a whole number.
+export function thermometer(w, x, y) {
+    const type = pick(w, x, y);
+    if (type === null) return null;
+    const i = y * w.width + x, stored = w.temp[i], l = w.life[i];
+    const state = BURNS[type] !== 0 && l > 0 ? 'burning'
+        : POROUS[type] && isDamp(l) && stored >= DRIES_FROM ? 'drying'
+        : stored > HIGH[type] ? (HIGH_TO[type] === TYPE.STEAM ? 'boiling' : 'melting')
+        : stored < LOW[type] ? (type === TYPE.LAVA ? 'hardening' : 'freezing')
+        : POROUS[type] && l < 0 && type === DRY_AS[type] ? (isDamp(l) ? 'damp' : 'oily') // wet sand says so already
+        : '';
+    return { type, celsius: Math.round(w.seen(i)), state };
 }

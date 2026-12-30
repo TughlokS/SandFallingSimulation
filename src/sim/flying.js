@@ -1,6 +1,8 @@
 // Particles that were shot or thrown. They fly free of the grid, at any speed and
 // angle, and go back into it when they land. All of them live in one flat array.
 
+import { START } from '../elements.js';
+
 // Where each value sits in a particle's slot.
 export const X = 0, Y = 1, VX = 2, VY = 3; // cells, and cells per tick
 export const PX = 4, PY = 5;   // position one tick ago, for drawing the streak
@@ -9,7 +11,8 @@ export const KIND = 7;         // element id, plus the marks below
 export const SHADE = 8, LIFE = 9; // carried over to and from the grid
 export const FUSE = 10;        // ticks left in flight
 export const PATH = 11;        // cells flown so far
-export const SLOT = 12;
+export const TEMP = 12;        // its temperature
+export const SLOT = 13;
 
 export const DUST = 32;  // only for show: vanishes when it lands
 export const SPENT = 64; // already landed, drawn once more so its streak reaches the wall
@@ -26,7 +29,7 @@ export class Flying {
     get full() { return this.n === MAX_FLYING; }
 
     // Returns the slot of the new particle, or -1 when there is no room.
-    add(x, y, vx, vy, kind, shade, life, fuse) {
+    add(x, y, vx, vy, kind, shade, life, fuse, temp = START[kind & 31]) {
         if (this.n === MAX_FLYING) return -1;
         const p = this.n++ * SLOT, d = this.data;
         d[p + X] = d[p + PX] = x;
@@ -39,6 +42,7 @@ export class Flying {
         d[p + LIFE] = life;
         d[p + FUSE] = fuse;
         d[p + PATH] = 0;
+        d[p + TEMP] = temp;
         this.version++;
         return p;
     }

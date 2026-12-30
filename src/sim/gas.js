@@ -1,23 +1,26 @@
-import { TYPE, STATE, STATE_OF, DENSITY, LIFE_MIN, LIFE_RANGE } from '../elements.js';
+import { TYPE, STATE, STATE_OF, DENSITY, CAP, LIFE_MIN, LIFE_RANGE } from '../elements.js';
 
 const LIFE_MAX = LIFE_MIN[TYPE.STEAM] + LIFE_RANGE[TYPE.STEAM];
 const CONDENSE = 0.01;    // chance per step to become a droplet on a cool surface
-const COOL_SURFACE = 30;  // hotter surfaces than this keep steam from condensing
+const SPENT = 40;         // steam with less life than this does so at once
+const COOL = 90;          // degrees; hotter surfaces keep steam from condensing
+const DROPLET = 95;
 const RAINS = 0.012;      // chance per step for steam in thick smoke to become acid rain
 const RAIN_STRENGTH = 2;  // out of 8
+const RAIN_HEAT = 60;     // degrees
 const CLOUD = 5;          // gas cells around it that make a cloud
 
-// Steam slowly fades into the air. It only turns back into water on a cool, solid
-// surface such as a stone roof, where droplets form and drip down.
+// Steam slowly fades into the air. It only turns back into water on something cool,
+// such as a stone roof, where droplets form and drip down.
 export function updateGas(w, i, x, y, c, type) {
     const { life, width } = w;
     w.nextAwake[c] = 1;
     let rise = 0.7, wander = 0.3;
     if (type === TYPE.STEAM) {
         if (y === 0) return w.set(i, x, y, TYPE.EMPTY); // drifts out of view
-        if (w.reacting && w.rand() < CONDENSE && touchesCoolSurface(w, i, x)) return w.set(i, x, y, TYPE.WATER);
+        if (w.reacting && (life[i] < SPENT || w.rand() < CONDENSE) && touchesCool(w, i, x)) return w.set(i, x, y, TYPE.WATER, DROPLET);
         if (w.reacting && w.rand() < RAINS && inDirtyCloud(w, i, x, y)) {
-            w.set(i, x, y, TYPE.ACID);
+            w.set(i, x, y, TYPE.ACID, RAIN_HEAT);
             life[i] = RAIN_STRENGTH;
             return;
         }
@@ -36,11 +39,8 @@ export function updateGas(w, i, x, y, c, type) {
 }
 
 // Above or beside this cell. Steam rarely stays on top of anything.
-function touchesCoolSurface(w, i, x) {
-    const { cells, life, width } = w;
-    const cool = n => STATE_OF[cells[n]] === STATE.STATIC && life[n] < COOL_SURFACE;
-    return cool(i - width) || (x > 0 && cool(i - 1)) || (x < width - 1 && cool(i + 1));
-}
+const touchesCool = (w, i, x) => isCool(w, i - w.width) || (x > 0 && isCool(w, i - 1)) || (x < w.width - 1 && isCool(w, i + 1));
+const isCool = (w, n) => CAP[w.cells[n]] !== 0 && w.temp[n] < COOL;
 
 // Surrounded by gas, with smoke in it?
 function inDirtyCloud(w, i, x, y) {

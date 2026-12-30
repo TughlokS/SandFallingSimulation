@@ -2,7 +2,7 @@
 // so even the fastest one can't skip through a thin wall.
 
 import { TYPE, STATE, STATE_OF, BY_ID, OPEN, MAX_FALL } from '../elements.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, SLOT, DUST, SPENT } from './flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, SPENT } from './flying.js';
 import { UNIT } from './motion.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
@@ -53,20 +53,24 @@ export function fly1(w, p, share) {
         }
         if (ty < 0) { x = nx; y = ny; cx = tx; cy = ty; continue; } // above the screen, falls back in
 
-        let hx = tx, hy = ty, j = ty * width + tx;
         // Moving diagonally between two touching corners would leak through thin walls.
-        if (tx !== cx && ty !== cy && cy >= 0 && OPEN[cells[j]] &&
-            !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) { hy = cy; j = cy * width + tx; }
-
-        const there = cells[j];
-        if (OPEN[there]) {
-            if (!dust && (there !== TYPE.EMPTY || type === TYPE.OIL)) passThrough(w, p, j, tx, ty, there, type);
-            x = nx; y = ny; cx = tx; cy = ty;
-            continue;
-        }
-        if (dust) { alive = false; break; }
+        // It has to get through one of them first.
+        const j = ty * width + tx;
+        let result = THROUGH;
         d[p + X] = x; d[p + Y] = y;
-        const result = hit(w, p, j, hx, hy, there, type);
+        if (tx !== cx && ty !== cy && cy >= 0 && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) {
+            if (dust) { alive = false; break; }
+            result = hit(w, p, cy * width + tx, tx, cy, cells[cy * width + tx], type);
+        }
+        if (result === THROUGH) {
+            const there = cells[j];
+            if (OPEN[there]) {
+                if (!dust && (there !== TYPE.EMPTY || type === TYPE.OIL)) passThrough(w, p, j, tx, ty, there, type);
+            } else {
+                if (dust) { alive = false; break; }
+                result = hit(w, p, j, tx, ty, there, type);
+            }
+        }
         if (result === THROUGH) { x = nx; y = ny; cx = tx; cy = ty; continue; }
         if (result === BOUNCED) {
             const side = cy >= 0 && tx !== cx && !OPEN[cells[cy * width + tx]];
@@ -96,13 +100,13 @@ export function land(w, p) {
     const to = i >= 0 ? i : freeCell(w, x, Math.max(0, y), -1);
     if (to < 0) return;
     const tx = to % w.width, ty = (to / w.width) | 0;
-    w.set(to, tx, ty, type);
+    w.set(to, tx, ty, type, d[p + TEMP]);
     w.shade[to] = d[p + SHADE];
     if (d[p + LIFE] !== 0) w.life[to] = d[p + LIFE];
     const state = STATE_OF[type];
     if (state !== STATE.POWDER && state !== STATE.LIQUID) return;
     w.vy[to] = Math.max(0, Math.min(MAX_FALL[type], d[p + VY] * UNIT));
-    if (state === STATE.LIQUID) w.vx[to] = Math.max(-64, Math.min(64, d[p + VX] * UNIT));
+    if (state === STATE.LIQUID && type !== TYPE.SLUDGE) w.vx[to] = Math.max(-64, Math.min(64, d[p + VX] * UNIT));
 }
 
 // Can something get from one cell to the other in a straight line, without passing

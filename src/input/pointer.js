@@ -13,6 +13,7 @@ export function setupPointer(game, stage, onCantShoot) {
         active = e.pointerId;
         stage.setPointerCapture(e.pointerId); // keeps following outside the stage
         if (game.aim) return;
+        if (game.tool === 'picker' && e.pointerType === 'touch') return game.moveProbe(e.clientX, e.clientY);
         const { x, y } = cell(e);
         game.beginStroke(x, y, e.shiftKey);
     });
@@ -20,6 +21,7 @@ export function setupPointer(game, stage, onCantShoot) {
     stage.addEventListener('pointermove', e => {
         if (e.pointerId !== active) return;
         if (game.aim) return game.moveAim(e.clientX, e.clientY, e.shiftKey);
+        if (game.probe) return game.moveProbe(e.clientX, e.clientY);
         // Fast movements arrive in groups. Using every point keeps curves smooth.
         const points = e.getCoalescedEvents?.() ?? [];
         for (const p of points.length ? points : [e]) {
@@ -31,6 +33,7 @@ export function setupPointer(game, stage, onCantShoot) {
     const end = e => {
         if (e.pointerId !== active) return;
         active = null;
+        game.endProbe(e.type === 'pointerup');
         game.endStroke();
     };
     stage.addEventListener('pointerup', end);

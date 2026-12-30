@@ -1,8 +1,8 @@
-import { TYPE, STATE, STATE_OF, DENSITY, OPEN, SMOTHER } from '../elements.js';
-import { soakUp, dryWetSand, sticks } from './mud.js';
+import { TYPE, STATE, STATE_OF, DENSITY, OPEN, SMOTHER, isOily } from '../elements.js';
+import { sticks } from './mud.js';
+import { sift } from './soak.js';
 import { shatter } from './glass.js';
 import { SMOTHERED } from './burning.js';
-import { updateHotRock } from './heat.js';
 import { fall, slideWay, speedBelow, FALLING } from './motion.js';
 
 const DISPLACE_RANGE = 8;
@@ -11,11 +11,6 @@ const WATER_DRAG = 0.5;  // chance of not sinking in a tick
 const BREAKS_GLASS = 40; // speed at which falling gravel breaks a window
 
 export function updatePowder(w, i, x, y, c, type) {
-    if (w.reacting) {
-        if (type === TYPE.GRAVEL && w.life[i] > 0 && updateHotRock(w, i, x, y, c)) return;
-        if ((type === TYPE.SAND || type === TYPE.ASH) && soakUp(w, i, x, y, c, type)) return;
-        if (type === TYPE.WET_SAND && dryWetSand(w, i, x, y, c)) return;
-    }
     const { cells, vy, width } = w;
     // Most grains rest deep inside a pile.
     const under = i + width;
@@ -48,13 +43,13 @@ export function updatePowder(w, i, x, y, c, type) {
         return;
     }
     vy[i] = speedBelow(w, i);
-    if (y === w.height - 1) return;
+    if (y === w.height - 1 || sift(w, i, x, y, c, type)) return;
     const below = cells[i + width];
     if (STATE_OF[below] !== STATE.LIQUID || DENSITY[below] >= DENSITY[type]) return;
     w.nextAwake[c] = 1;
     if (w.rand() < WATER_DRAG / w.ticks) return;
     // Sand coats the oil it sinks through, so that won't burn for a while.
-    if (below === TYPE.OIL && SMOTHER[type] > 0) w.life[i + width] = SMOTHERED;
+    if (below === TYPE.OIL && SMOTHER[type] > 0 && !isOily(w.life[i])) w.life[i + width] = SMOTHERED;
     sink(w, i, x, y, i + width);
 }
 

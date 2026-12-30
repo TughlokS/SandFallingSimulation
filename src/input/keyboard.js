@@ -57,6 +57,7 @@ export function setupKeyboard(game, clearHold, dialog) {
         else if (e.code === 'ArrowRight') game.stepForward();
         else if (TOOL_KEYS[key]) game.setTool(TOOL_KEYS[key]);
         else if (key === 'shift') { if (game.aim) game.moveAim(game.aim.toX, game.aim.toY, true); return; }
+        else if (key === 'h') { if (!e.repeat) game.toggleHeatView(); }
         else if (key === 'd') { if (!e.repeat) clearHold.start(); }
         else if (key === '[') startSizing(e.code, -1);
         else if (key === ']') startSizing(e.code, 1);
