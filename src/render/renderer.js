@@ -1,7 +1,7 @@
 // Draws the world, one pixel per cell. The browser scales the canvas up. Only
 // chunks that changed are drawn again.
 
-import { TYPE, ELEMENTS, SHADES, CAP, BURNS } from '../elements.js';
+import { TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH } from '../elements.js';
 import { CHUNK } from '../sim/world.js';
 import { drawStreaks } from './streaks.js';
 
@@ -53,6 +53,31 @@ const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * 
 const STEAM_FADE = 200; // life at which it starts to fade
 const STEAM = heatTable((t, d) => COLOR[TYPE.STEAM].map((v, k) => COLOR[TYPE.EMPTY][k] + (v - d - COLOR[TYPE.EMPTY][k]) * (0.08 + 0.72 * t)));
 
+// The heat view, like a thermal camera: blue is cold, room temperature is dark, and hot
+// goes from red to white. Materials keep a hint of how bright they are, or a cold scene
+// would be one dark patch.
+const HEAT_STOPS = [
+    [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
+    [300, [214, 50, 70]], [600, [244, 118, 28]], [950, [255, 200, 60]], [1300, [255, 255, 235]]
+];
+const HEAT_FROM = -80, HEAT_TO = 1300, HEAT_STEP = 2; // degrees
+const HEAT_STEPS = (HEAT_TO - HEAT_FROM) / HEAT_STEP + 1, HINT = 0.14;
+const HEAT = new Int32Array(32 * HEAT_STEPS);
+for (const { id, color: [r, g, b] } of ELEMENTS) {
+    const hint = (0.3 * r + 0.6 * g + 0.1 * b - 110) * HINT;
+    for (let k = 0, stop = 0; k < HEAT_STEPS; k++) {
+        const degrees = HEAT_FROM + k * HEAT_STEP;
+        if (degrees > HEAT_STOPS[stop + 1][0]) stop++;
+        const [low, from] = HEAT_STOPS[stop], [high, to] = HEAT_STOPS[stop + 1];
+        HEAT[id * HEAT_STEPS + k] = pack(...blend(from, to, (degrees - low) / (high - low)).map(v => v + hint));
+    }
+}
+function heatColor(type, stored) {
+    const degrees = stored < LOW[type] ? LOW[type] : stored > HIGH[type] ? HIGH[type] : stored;
+    const k = (degrees - HEAT_FROM) / HEAT_STEP | 0;
+    return HEAT[type * HEAT_STEPS + (k < 0 ? 0 : k >= HEAT_STEPS ? HEAT_STEPS - 1 : k)];
+}
+
 let seed = 1;
 const flicker = () => { // 0 to 31, new for every cell and frame
     seed = Math.imul(seed, 1664525) + 1013904223 | 0;
@@ -99,7 +124,13 @@ export class Renderer {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d', { alpha: false });
         this.world = world;
+        this.heatView = false;
         this.resize();
+    }
+
+    showHeat(on) {
+        this.heatView = on;
+        this.world.redraw.fill(1);
     }
 
     resize() {
@@ -114,13 +145,13 @@ export class Renderer {
     }
 
     draw() {
-        const w = this.world, { redraw, chunkCount } = w, { dirty, streaked } = this;
+        const w = this.world, { redraw, warm, chunkCount } = w, { dirty, streaked, heatView } = this;
         // Chunks that had streaks on them are drawn again, to wipe the old ones off.
         for (let c = 0; c < chunkCount; c++) {
-            dirty[c] = redraw[c] | streaked[c];
+            dirty[c] = redraw[c] | streaked[c] | (heatView ? warm[c] : 0);
             redraw[c] = streaked[c] = 0;
         }
-        this.eachStrip((x0, y0, x1, y1) => this.paint(x0, y0, x1, y1));
+        this.eachStrip((x0, y0, x1, y1) => heatView ? this.paintHeat(x0, y0, x1, y1) : this.paint(x0, y0, x1, y1));
         if (w.flying.n > 0) {
             drawStreaks(w, this.pixels, streaked);
             for (let c = 0; c < chunkCount; c++) dirty[c] |= streaked[c];
@@ -151,6 +182,17 @@ export class Renderer {
                     : ALWAYS_LIVE[type] || (LIVE[type] && life[i] !== 0 && (life[i] > 0 || type !== TYPE.OIL)) ? liveColor(type, life[i], shade[i], temp[i])
                     : temp[i] > GLOWS_FROM && CAP[type] !== 0 ? glow(type, temp[i], shade[i])
                     : PALETTE[type * SHADES + shade[i]];
+            }
+        }
+    }
+
+    paintHeat(x0, y0, x1, y1) {
+        const { cells, temp, width } = this.world, pixels = this.pixels;
+        const background = PALETTE[0];
+        for (let y = y0; y < y1; y++) {
+            for (let i = y * width + x0, end = y * width + x1; i < end; i++) {
+                const type = cells[i];
+                pixels[i] = type === TYPE.EMPTY ? background : heatColor(type, temp[i]);
             }
         }
     }

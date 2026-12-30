@@ -370,7 +370,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 }
 #cursor-label svg { width: 15px; height: 15px; }
 #cursor-label .dot { width: 12px; height: 12px; }
-#cursor-label .size:empty { display: none; }
+#cursor-label span:empty:not(.dot) { display: none; }
+#cursor-label .reading { font-variant-numeric: tabular-nums; }
+#cursor-label .size:not(:empty) + .reading { padding-left: 8px; border-left: 1px solid rgba(255, 255, 255, 0.25); }
+#cursor-label.probing { z-index: 12; opacity: 1; padding: 8px 14px; font-size: 14px; }
+#cursor-label.probing :is(svg, .size) { display: none; }
+#cursor-label.probing .reading { padding: 0; border: 0; }
 
 /* --- Aiming the jet --- */
 
@@ -437,8 +442,9 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
     #controls { left: 50%; transform: translateX(-50%); padding: 4px 8px; }
     dialog { max-height: calc(100vh - 24px); }
 }
-@media (max-height: 340px) {
-    :root { --edge: 8px; --button: 38px; --gap: 2px; }
+/* Eight buttons, seven gaps, the divider and the padding have to fit. */
+@media (max-height: 380px) {
+    :root { --edge: 8px; --button: clamp(30px, calc((100vh - 48px) / 8), 40px); --gap: 2px; }
 }
 
 /* --- Phones held upright: everything docks below the canvas --- */
@@ -446,7 +452,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
 @media (max-width: 700px) and (orientation: portrait) {
     :root {
         --edge: 8px;
-        --button: 44px;
+        --button: min(44px, calc((100vw - 9px) / 8)); /* eight buttons side by side */
         --dock: calc(128px + env(safe-area-inset-bottom));
     }
     #stage { bottom: var(--dock); }

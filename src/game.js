@@ -7,7 +7,7 @@ import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, canShoot } from './sim/jet.js';
-import { stamp, line, fill, canFill, pick } from './input/tools.js';
+import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
 const MAX_FRAME_MS = 100;      // after a pause or a hidden tab, don't try to catch up
@@ -30,9 +30,11 @@ export class Game extends EventTarget {
         this.sizes = { brush: 5, eraser: 10 };
         this.cellSize = 4;
         this.showGrid = false;
+        this.heatView = false; // color everything by its temperature
         this.paused = false;
         this.stroke = null;
         this.aim = null;       // the jet being aimed, see beginAim
+        this.probe = null;     // where a finger holds the picker, in screen pixels
         this.lastForce = 0.5;
         this.toolBeforeJet = 'brush';
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
@@ -159,6 +161,12 @@ export class Game extends EventTarget {
     }
 
     toggleGrid() { this.showGrid = !this.showGrid; this.changed(); }
+
+    toggleHeatView() {
+        this.heatView = !this.heatView;
+        this.renderer.showHeat(this.heatView);
+        this.changed();
+    }
 
     // --- Playback ---
 
@@ -307,6 +315,25 @@ export class Game extends EventTarget {
         // Like a slingshot, it fires away from the pull.
         const dx = a.fromX - a.toX, dy = a.fromY - a.toY, length = Math.hypot(dx, dy);
         for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx / length, dy / length, a.force, this.paintType);
+    }
+
+    // --- Picking and measuring ---
+
+    // What is at a place on the screen: { type, celsius, state }, or null outside.
+    temperatureAt(clientX, clientY) {
+        const { x, y } = this.cellAt(clientX, clientY);
+        return thermometer(this.world, x, y);
+    }
+
+    // A finger hides what is under it, so the picker shows it first and picks on release.
+    moveProbe(clientX, clientY) { this.probe = { x: clientX, y: clientY }; }
+
+    endProbe(picks) {
+        const at = this.probe;
+        if (!at) return;
+        this.probe = null;
+        const { x, y } = this.cellAt(at.x, at.y);
+        if (picks) this.pickAt(x, y);
     }
 
     pickAt(x, y) {

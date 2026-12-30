@@ -1,6 +1,6 @@
 // Drawing on the world: brush, eraser, lines, fill and picking.
 
-import { TYPE, BY_ID, STATE, STATE_OF, OPEN, START } from '../elements.js';
+import { TYPE, BY_ID, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, HIGH_TO } from '../elements.js';
 
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
@@ -77,4 +77,16 @@ export function fill(w, x, y, type) {
 export function pick(w, x, y) {
     if (x < 0 || x >= w.width || y < 0 || y >= w.height) return null;
     return w.cells[y * w.width + x];
+}
+
+// What a cell is, how hot, and what the heat is doing to it. celsius is a whole number.
+export function thermometer(w, x, y) {
+    const type = pick(w, x, y);
+    if (type === null) return null;
+    const i = y * w.width + x, stored = w.temp[i];
+    const state = BURNS[type] !== 0 && w.life[i] > 0 ? 'burning'
+        : stored > HIGH[type] ? (HIGH_TO[type] === TYPE.STEAM ? 'boiling' : STATE_OF[HIGH_TO[type]] === STATE.POWDER ? 'drying' : 'melting')
+        : stored < LOW[type] ? (type === TYPE.LAVA ? 'hardening' : 'freezing')
+        : '';
+    return { type, celsius: Math.round(w.seen(i)), state };
 }
