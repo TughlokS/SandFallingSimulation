@@ -138,7 +138,16 @@ export class Game extends EventTarget {
     get spread() { return this.tools.settings.jet / 100; }
 
     setTool(tool) { this.endStroke(); this.tools.setTool(tool); this.changed(); }
-    toggleJet() { this.endStroke(); this.tools.toggleJet(); this.changed(); }
+
+    // The jet while a key is down, and the tool from before after it. A brush stroke that
+    // is being drawn goes on, and letting go in the middle of a shot ends the shot.
+    holdJet(held) {
+        if (held === this.tools.jetHeld) return;
+        this.tools.jetHeld = held;
+        if (!this.jetOn) this.endAim();
+        this.changed();
+    }
+
     setElement(key) { this.tools.choose(key, performance.now()); this.changed(); }
     swapElement() { this.tools.swap(performance.now()); this.changed(); }
 

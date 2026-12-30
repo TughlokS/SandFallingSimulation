@@ -5,7 +5,7 @@ import { ToolState, SETTINGS, fullPull } from '../src/tool-state.js';
 
 test('with the jet on, loose materials are shot and solid ones are drawn', () => {
     const tools = new ToolState();
-    tools.toggleJet();
+    tools.setTool('jet');
     const after = ['water', 'stone', 'glass', 'sand'].map(key => { tools.element = key; return tools.tool; });
     assert.deepEqual(after, ['jet', 'brush', 'brush', 'jet']);
     assert.equal(tools.jetOn, true);
@@ -22,14 +22,18 @@ test('choosing any other tool turns the jet off', () => {
     }
 });
 
-test('switching the jet off brings back the tool from before, whatever was chosen meanwhile', () => {
-    const tools = new ToolState();
-    tools.setTool('eraser');
-    tools.toggleJet();
-    tools.element = 'stone';
-    assert.equal(tools.tool, 'brush');
-    tools.toggleJet();
-    assert.equal(tools.tool, 'eraser');
+test('holding the jet and letting go brings back the tool from before, whatever was chosen meanwhile', () => {
+    for (const tool of ['brush', 'eraser', 'fill', 'picker', 'jet']) {
+        const tools = new ToolState();
+        tools.setTool(tool);
+        tools.jetHeld = true;
+        assert.equal(tools.tool, 'jet');
+        tools.element = 'stone';
+        assert.equal(tools.tool, 'brush');
+        tools.element = 'water';
+        tools.jetHeld = false;
+        assert.equal(tools.tool, tool);
+    }
 });
 
 test('a stroke keeps the tool it began with', () => {

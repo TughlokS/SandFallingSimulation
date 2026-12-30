@@ -20,7 +20,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 | Phone, and windows up to 650px high | Material, brush, eraser, shoot, undo, pause, More | Fill, picker, redo, step back, step forward, grid, heat view, clear |
 
 - **Desktop:** it floats on the right, 40px from the edge, in the middle of the height, and ends right after its last button.
-- **Phone, upright:** a bar along the bottom edge. It doesn't float, and the world ends above it, so nothing on the ground is covered.
+- **Phone, upright:** a bar along the bottom edge. It doesn't float, and the world ends above it, so nothing on the ground is covered. The buttons sit at least 24px above the edge, and 8px above the home bar where the phone says how high it is. Screens under 500px high have no home bar and keep 6px.
 - **Phone, on its side:** the same bar along the right edge.
 - **Names** pop up next to the mouse at once, with the key for it. A finger has to hold a button for 0.3 s, and then the name shows above it.
 - **Sliders:** a click or tap on a chosen tool opens its slider, and the next one closes it. A right click opens it on any tool.
@@ -42,7 +42,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 ### 4.1 Aiming the jet
 
-- Alt, or the Shoot button, switches jet mode on and off. The button stays lit while it is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
+- Holding Ctrl is the jet, and letting go brings back the tool from before, also in the middle of a shot. The Shoot button keeps the jet on until another tool is chosen. The button is lit while the jet is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
 - A press pins the nozzle: an 18px ring filled with the material's color.
 - The jet fires away from the pull, like a slingshot, for as long as the press lasts.
 - A band stretches from the nozzle toward the pointer. It goes from 6px and faint to 2px and bright as the force rises, and stops where the force is full, also when the pointer goes on. It ends in a hollow 16px ring, and a dot in the material's color fills the ring at full force.

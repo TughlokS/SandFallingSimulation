@@ -44,7 +44,9 @@ export function setupPointer(game, stage, wheelTurned) {
         e.preventDefault();
         if (e.deltaY === 0) return;
         const down = e.deltaY > 0;
-        if (e.ctrlKey || e.metaKey) return game.nudge(down ? -1 : 1);
+        // Pinching a touchpad arrives as a wheel with Ctrl that nobody holds.
+        const pinch = e.ctrlKey && !game.tools.jetHeld;
+        if (e.altKey || pinch) return game.nudge(down ? -1 : 1);
         const now = MATERIALS.findIndex(m => m.key === game.element);
         game.setElement(MATERIALS[(now + (down ? 1 : -1) + MATERIALS.length) % MATERIALS.length].key);
         wheelTurned();
