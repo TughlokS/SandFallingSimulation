@@ -36,6 +36,8 @@ export function focusOf(force, setting) {
     const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (JOINS[1] - JOINS[0]) + 0.6 * narrow));
     return t * t * (3 - 2 * t) * (1 - wide);
 }
+// In cells. The more bolts have joined, the further they get together, and one line has no end.
+const reachOf = (shot, force, focus) => focus === 1 ? Infinity : between(shot.reach, force) * (1 + 1.5 * focus ** 3);
 const beamHeat = (shot, focus) => shot.beam.joules * focus ** 3;
 const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
 
@@ -47,7 +49,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     let flow = between(shot.flow, force);
     if (shot.beam) {
         const focus = focusOf(force, setting);
-        if (focus > 0) beam(w, x, y, dx, dy, between(shot.reach, force), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus));
+        if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
         flow *= 1 - focus; // the rest still goes its own way
     }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.
@@ -81,11 +83,11 @@ export const BREAK_FROM = 0.008; // weaker hits than this never leave a mark
 
 // The first thing in the way of the middle of a jet, as { x, y }, or null. It flies like
 // one particle, see fly1.
-export function firstHit(w, x, y, dx, dy, force, type) {
+export function firstHit(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot } = BY_ID[type], speed = speedFor(shot, force), { cells, width, height } = w;
     const stops = (tx, ty) => !OPEN[cells[ty * width + tx]] && !isFalling(w, ty * width + tx, ty);
     let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y);
-    const most = shot.reach ? between(shot.reach, force) / speed : shot.fuse ? shot.fuse[1] : NO_LIMIT;
+    const most = shot.reach ? reachOf(shot, force, focusOf(force, setting)) / speed : shot.fuse ? shot.fuse[1] : NO_LIMIT;
     for (let ticks = most; ticks > 0; ticks--) {
         const keep = 1 - dragAt(shot, Math.hypot(vx, vy));
         vx *= keep;
@@ -134,7 +136,7 @@ export function describe(type, force, setting = 0.5) {
         const beamed = beamHeat(shot, focus), joules = heatAt(shot, force) * between(shot.flow, force) * (1 - focus) + beamed;
         return {
             volts: 1000 * 10 ** (4 * force),
-            reach: between(shot.reach, force) / CELLS_PER_METER,
+            reach: reachOf(shot, force, focus) / CELLS_PER_METER, // about, for bolts
             celsius: focus > 0 ? Math.round(beamTemp(shot, focus)) : null, // loose bolts have no one temperature
             effect: beamed >= GONE_AT[TYPE.STONE] ? 'Vaporizes stone' : joules >= MELTS ? 'Melts stone' : shot.gentle
         };

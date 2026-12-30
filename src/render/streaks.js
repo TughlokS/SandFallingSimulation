@@ -7,7 +7,7 @@
 import { TYPE, BY_ID, STATE, STATE_OF, LOSES } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
 import { LIT, RESTS } from '../sim/electric.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS } from '../sim/flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS, GROWS, FADES } from '../sim/flying.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
 const DIAMOND = 13;      // cells between the bright spots in a rocket flame
@@ -104,13 +104,26 @@ export function drawStreaks(w, pixels, touched) {
 const ARC_LIGHT = [[190, 225, 255], [48, 84, 175], [20, 30, 98], [9, 9, 48]];
 const BEAM_LIGHT = [[255, 255, 255], [175, 230, 255], [70, 135, 255], [40, 74, 210], [25, 36, 145], [14, 16, 86], [6, 6, 40]];
 const BURST = 8; // cells around the end of a beam
+const FAINT = 4; // light that nobody would see
+
+// A bolt grows out from where it starts, dim at first. Once it is there, light runs back along
+// it, and then it fades. Many of them are at different points of this, so together they
+// don't flash.
+const GROWING = 0.4, BACK = 2; // brightness, and ticks for the light to run back
+function brightness(when, left) {
+    if (left > GROWS * (1 - when) + FADES) return 0; // not there yet
+    const since = FADES - left - BACK * (1 - when);
+    return since < 0 ? GROWING : 1 - 0.8 * since / FADES;
+}
 
 function drawBolt(w, pixels, touched, d, p) {
     const { width, height, chunksX } = w, look = d[p + SHADE], profile = look === ARC ? ARC_LIGHT : BEAM_LIGHT;
     const x0 = d[p + PX], y0 = d[p + PY], x1 = d[p + X], y1 = d[p + Y], dx = x1 - x0, dy = y1 - y0;
     const lengthwise = Math.abs(dx) >= Math.abs(dy), steps = Math.max(1, Math.ceil(lengthwise ? Math.abs(dx) : Math.abs(dy)));
-    const power = d[p + POWER] * (look === ARC && d[p + FUSE] <= 1 ? 0.5 : 1); // an arc fades before it goes
-    const wide = profile.length - 1;
+    const power = d[p + POWER] * (look === ARC ? brightness(d[p + LIFE], d[p + FUSE]) : 1);
+    if (power === 0) return;
+    let wide = profile.length - 1;
+    while (wide > 0 && profile[wide][2] * power * power < FAINT) wide--;
     const shine = (x, y, light, k) => {
         if (x < 0 || x >= width || y < 0 || y >= height) return;
         const i = y * width + x;
@@ -123,7 +136,7 @@ function drawBolt(w, pixels, touched, d, p) {
         const wave = look === ARC ? 1 : 0.75 + 0.2 * Math.sin(s * 0.31 - w.steps * 0.9) + 0.15 * Math.sin(s * 0.083 - w.steps * 0.37);
         shine(x, y, profile[0], power);
         for (let k = 1; k <= wide; k++) {
-            const light = profile[k], much = power * wave;
+            const light = profile[k], much = power * power * wave; // a weak one is thin
             if (lengthwise) { shine(x, y - k, light, much); shine(x, y + k, light, much); }
             else { shine(x - k, y, light, much); shine(x + k, y, light, much); }
         }

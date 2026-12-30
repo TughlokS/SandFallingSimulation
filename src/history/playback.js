@@ -13,7 +13,7 @@ const CHUNK_CELLS = CHUNK * CHUNK;
 export const RECORD = 1 + CHUNK_CELLS + CHUNK_CELLS / 2;
 const MAX_FRAMES = 600;         // 10 seconds
 const MAX_BYTES = 72 * 1024 * 1024;
-const MAX_FLYING_BYTES = 24 * 1024 * 1024;
+const MAX_FLYING_BYTES = 48 * 1024 * 1024;
 const tempsOf = at => (at + 1 + CHUNK_CELLS) * 2; // where a record's temperatures start, in halves
 const flyingBytes = f => f.after ? f.after.byteLength : 0;
 

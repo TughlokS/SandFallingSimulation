@@ -70,3 +70,37 @@ test('steel that has cooled down looks cold again', () => {
         });
     }
 });
+
+test('a bolt grows out from the jet, and is brightest once it is there', () => {
+    const w = make(400, 120, 3), renderer = new Renderer(canvas(), w);
+    renderer.draw();
+    while (w.flying.n < 40) { w.flying.clear(); shoot(w, 10, 60, 1, 0, 0.5, ELECTRIC); }
+    const dark = luminance(renderer.pixels[0]), reach = [], light = [];
+    for (let t = 0; t < 12; t++) {
+        renderer.draw();
+        let far = 0, sum = 0;
+        for (let i = 0; i < w.size; i++) { const l = luminance(renderer.pixels[i]) - dark; sum += l; if (l > 0.01) far = Math.max(far, i % 400); }
+        reach.push(far);
+        light.push(sum);
+        step(w);
+    }
+    assert.ok(reach[1] < reach[3] && reach[3] < Math.max(...reach), reach.join());
+    const top = light.indexOf(Math.max(...light));
+    assert.ok(top >= 3 && light[top] > 1.5 * light[2], light.join());
+});
+
+test('a fan of lightning in the air never flashes as a whole', () => {
+    for (const force of [0.2, 0.5, 1]) {
+        const w = make(400, 240), renderer = new Renderer(canvas(), w), seconds = 3, blocks = Array.from({ length: 24 }, () => []);
+        for (let t = 0; t < seconds * 120; t++) {
+            shoot(w, 20, 120, 1, 0, force, ELECTRIC, 1);
+            step(w);
+            if (t % 2 === 0) continue;
+            renderer.draw();
+            const sums = new Float64Array(24);
+            for (let i = 0; i < w.size; i++) sums[Math.floor(i / 400 / 60) * 6 + Math.min(5, Math.floor(i % 400 / 66))] += luminance(renderer.pixels[i]);
+            blocks.forEach((series, k) => series.push(sums[k] / 60 / 66));
+        }
+        for (const series of blocks) assert.ok(flashes(series) < 3 * seconds, `force ${force}: ${flashes(series)}`);
+    }
+});

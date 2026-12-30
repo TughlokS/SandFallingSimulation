@@ -316,7 +316,7 @@ export class Game extends EventTarget {
     // What the jet is hitting, like temperatureAt.
     aimedAt() {
         const { x, y, dx, dy } = this.aimLine();
-        const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType);
+        const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType, this.spread);
         return at && thermometer(this.world, at.x, at.y);
     }
 

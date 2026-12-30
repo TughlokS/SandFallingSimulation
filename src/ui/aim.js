@@ -51,8 +51,9 @@ export function setupAim(game) {
         }
         const jet = describe(material.id, aim.force, game.spread), bolt = jet.volts !== undefined;
         put(heat, bolt ? voltage(jet.volts) : degrees(jet.celsius));
-        const reach = bolt && `${jet.celsius === null ? 'Reaches' : `${degrees(jet.celsius)}, reaches`} ${short(jet.reach)} m`;
-        put(speed, `${bolt ? reach : `${short(jet.metersPerSecond)} m/s`}${aim.locked ? ' \u00b7 locked' : ''}`);
+        const reach = bolt && jet.reach < Infinity && `about ${short(jet.reach)} m`; // the full beam has no end
+        const carries = bolt && (jet.celsius === null ? `Reaches ${reach}` : `${degrees(jet.celsius)}${reach ? `, reaches ${reach}` : ''}`);
+        put(speed, `${bolt ? carries : `${short(jet.metersPerSecond)} m/s`}${aim.locked ? ' \u00b7 locked' : ''}`);
         put(effect, jet.effect);
         const now = performance.now();
         if (now - readAt < READ_MS) return;
