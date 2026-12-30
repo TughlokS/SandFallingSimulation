@@ -70,13 +70,18 @@ The app consists of three Z-Index layers:
 
 ### 3.2 Aiming the jet
 
-- Alt, or the Shoot button, switches jet mode on and off. The button stays lit while it is on.
+- Alt, or the Shoot button, switches jet mode on and off. The button stays lit while it is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
 - A press pins the nozzle: an 18px ring filled with the material's color.
 - The jet fires away from the pull, like a slingshot, for as long as the press lasts.
 - A band stretches from the nozzle to the pointer. It goes from 6px and faint to 2px and bright as the force rises.
-- Full force is a third of the stage's shorter side, between 110px and 420px. The first 8px do nothing.
-- A panel shows the force in large digits, then the jet's name, its speed and angle, and what it can do. It sits beside the pointer on the side away from the jet, and above the finger on touch screens. It never leaves the screen.
-- Solid materials can't be shot. A press then shows a hint instead.
+- Full force is a seventh of the window's shorter side, between 72px and 180px. Toward an edge that is closer than that, the room that is left is enough, but never less than 40px. The first 8px do nothing.
+- Two dashed lines show how far the jet spreads.
+- A panel shows the force in large digits, then the temperature of the jet, its speed, what it can do, and what it is about to hit and how hot that is. Electricity shows its voltage and its reach instead of temperature and speed. The panel sits beside the pointer on the side away from the jet. On touch screens it sits at the top, or at the bottom while the hand is up there. It never leaves the screen.
+
+### 3.3 Tool settings
+
+- A right click on the canvas opens a small panel beside the pointer with the one setting of the tool in hand: brush size, eraser size or jet spread. The wheel and the arrow keys move its slider. Esc or a click anywhere closes it, and that click already draws.
+- On touch screens, a tap on the lit tool opens and closes its slider.
 
 ## 4. Component B: The Right Element Bar (Materials)
 **Position:** Fixed, Vertically Centered, Right: 20px.
