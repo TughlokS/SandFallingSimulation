@@ -6,7 +6,7 @@
 
 import {
     TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, SMOTHER, ACID_COST, AMBIENT, MAX_TEMP, START, CAP, BURNS, FUEL, GONE_AT,
-    LOW_DONE, HIGH_TO, CRACKS_AT, CRACKS, HOLDS, IN_WATER, IN_OIL
+    BRITTLE_AT, BRITTLE, LOW_DONE, HIGH_TO, CRACKS_AT, CRACKS, HOLDS, IN_WATER, IN_OIL
 } from '../elements.js';
 import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, DUST } from './flying.js';
 import { punchAt, heatAt, jetTemp, BREAK_FROM } from './jet.js';
@@ -82,7 +82,8 @@ function collide(w, p, j, x, y, there, type) {
 // up. Steam and nitrogen only change its temperature.
 function scorch(w, p, j, x, y, there, type, heat, rate) {
     const d = w.flying.data, { shot } = BY_ID[type], gas = STATE_OF[type] === STATE.GAS;
-    if (type === TYPE.LAVA && there === TYPE.LAVA) return BOUNCED;
+    const melt = shot.heat !== undefined && CAP[type] !== 0; // lava or molten metal
+    if (melt && there === type) return BOUNCED;
     if (there === TYPE.NANOBOT && !gas) arm(w, j, x, y);
     if (gas && isBurning(w, j)) {
         if (SMOTHER[type] === 0) { if (w.rand() < STEAM_DOUSES) putOut(w, j, x, y); }
@@ -106,7 +107,7 @@ function scorch(w, p, j, x, y, there, type, heat, rate) {
         w.temp[j] = Math.min(MAX_TEMP, w.temp[j] + warmer);
         w.markWarm(x, y);
         w.wake(x, y);
-        if (type === TYPE.LAVA) d[p + TEMP] -= warmer * CAP[there] / CAP[TYPE.LAVA] / 2;
+        if (melt) d[p + TEMP] -= warmer * CAP[there] / CAP[type] / 2;
         if (w.temp[j] > 850 && w.rand() < 0.1) spark(w, p, 3);
         settle(w, j, x, y, !gas);
     }
@@ -208,7 +209,8 @@ function corrode(w, d, p, j, x, y, there) {
 // Wear down or break something solid.
 function strike(w, p, j, x, y, there, type, shot, rate) {
     const d = w.flying.data;
-    const chance = punchAt(shot, rate) * d[p + POWER] / HARD[there] - BREAK_FROM;
+    const hard = HARD[there] * (w.temp[j] < BRITTLE_AT[there] ? BRITTLE[there] : 1);
+    const chance = punchAt(shot, rate) * d[p + POWER] / hard - BREAK_FROM;
     if (chance > 0 && w.rand() < chance) {
         if (there === TYPE.GLASS && (type !== TYPE.WATER || rate < CLEAN_CUT)) shatter(w, j, 15 + Math.floor(80 * rate));
         else chip(w, p, j, x, y, there, type);

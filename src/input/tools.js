@@ -1,7 +1,7 @@
 // Drawing on the world: brush, eraser, lines, fill and picking.
 
 import {
-    TYPE, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, HIGH_TO, LIFE_MIN, LIFE_RANGE, POROUS, DRY_AS, isDamp
+    TYPE, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, LOW_TO, HIGH_TO, LIFE_MIN, LIFE_RANGE, POROUS, DRY_AS, isDamp
 } from '../elements.js';
 
 const DRIES_FROM = 99; // degrees; water in it holds it at 100
@@ -91,7 +91,7 @@ export function thermometer(w, x, y) {
     const state = BURNS[type] !== 0 && l > 0 ? 'burning'
         : POROUS[type] && isDamp(l) && stored >= DRIES_FROM ? 'drying'
         : stored > HIGH[type] ? (HIGH_TO[type] === TYPE.STEAM ? 'boiling' : 'melting')
-        : stored < LOW[type] ? (type === TYPE.LAVA ? 'hardening' : 'freezing')
+        : stored < LOW[type] ? (LOW_TO[type] === TYPE.ICE ? 'freezing' : 'hardening')
         : POROUS[type] && l < 0 && type === DRY_AS[type] ? (isDamp(l) ? 'damp' : 'oily') // wet sand says so already
         : '';
     return { type, celsius: Math.round(w.seen(i)), state };

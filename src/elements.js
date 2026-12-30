@@ -6,7 +6,8 @@ export const STATE = { AIR: 0, POWDER: 1, LIQUID: 2, GAS: 3, FIRE: 4, STATIC: 5 
 export const TYPE = {
     EMPTY: 0, SAND: 1, WATER: 2, STONE: 3, FIRE: 4, WOOD: 5, SMOKE: 6, STEAM: 7,
     ACID: 8, OIL: 9, WOOD_OILED: 10, LAVA: 11, ASH: 12, NANOBOT: 13, GRAVEL: 14, GLASS: 15,
-    WET_SAND: 16, SLUDGE: 17, ICE: 18, NITROGEN: 19 // ids stop at 31, see World.packCell
+    WET_SAND: 16, SLUDGE: 17, ICE: 18, NITROGEN: 19,
+    STEEL: 20, MOLTEN_METAL: 21 // ids stop at 31, see World.packCell
 };
 
 // life: [min, max] steps a new particle starts with.
@@ -15,7 +16,8 @@ export const TYPE = {
 //   wood, sand, gravel, ash: below 0 is what has soaked in, see OILY
 //   acid: strength, from 8 (pure) to 1 (mostly water)
 // maxFall: top falling speed, in sixteenths of a cell per tick (16 = 120 cells a second).
-// hard: how well it stands up to being shot at. Stone at 60 is the toughest.
+// hard: how well it stands up to being shot at. Stone has 60. From 100 on, no explosion breaks it.
+// brittle: [degrees, share of its hardness that is left when it is colder than that]
 // shot: how it behaves when shot from the jet. Pairs are [gentlest, full force].
 //   top: speed at full force, in cells per tick (50 = 6000 cells a second)
 //   rub: degrees it gains from friction at top speed
@@ -36,6 +38,8 @@ export const TYPE = {
 //   start: temperature of a new particle, 20 when left out
 //   c: joules that make one particle one degree hotter. Air, gas and fire have none.
 //   k: how well it conducts      stir: how much faster its own currents carry heat
+//   most: joules it passes on to more of the same at once, 30 when left out
+//   hops: heat also jumps this many cells at once inside a metal, see hop in thermal.js
 //   air: share of the usual loss to the air
 //   low, high: [where it changes, joules the change takes, what it becomes]
 //   fire: temperatures at which it lights from a flame, lights by itself, and burns
@@ -101,6 +105,9 @@ export const ELEMENTS = [
     { id: TYPE.STONE, key: 'stone', label: 'Stone', group: 'static', color: [82, 79, 69], density: 100, state: STATE.STATIC,
         acid: [6, 0.035], hard: 60,
         heat: { c: 2.2, k: 1.7, high: [850, 2400, TYPE.LAVA], cracks: [450, 0.01], flameMax: 800, gone: 23000 } },
+    { id: TYPE.STEEL, key: 'steel', label: 'Steel', group: 'static', color: [126, 138, 152], density: 100, state: STATE.STATIC, grain: 1.1,
+        acid: [6, 0.02], hard: 180, brittle: [-50, 0.25],
+        heat: { c: 3.9, k: 45, most: 600, hops: 6, air: 2, high: [1450, 2100, TYPE.MOLTEN_METAL], gone: 45000 } },
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', group: 'static', color: [139, 90, 43], density: 100, state: STATE.STATIC,
         acid: [4, 0.07], hard: 18,
         heat: { c: 1.1, k: 0.12, fire: { flash: 300, auto: 350, burns: 950 }, gone: 2700 },
@@ -129,6 +136,9 @@ export const ELEMENTS = [
     { id: TYPE.LAVA, key: 'lava', label: 'Lava', group: 'liquid', color: [255, 100, 0], density: 50, state: STATE.LIQUID, maxFall: 56,
         hard: 7, shot: { top: 26, rub: 250, punch: 16, mass: 16, heat: [200, 7000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
         heat: { start: 1250, c: 3.5, k: 0.6, stir: 5, air: 0.3, low: [850, 2400, TYPE.STONE], gone: 23000 } },
+    { id: TYPE.MOLTEN_METAL, key: 'molten-metal', label: 'Molten Metal', group: 'liquid', color: [255, 176, 64], density: 70, state: STATE.LIQUID, maxFall: 70, glow: true,
+        hard: 9, shot: { top: 26, rub: 200, punch: 18, mass: 18, heat: [250, 8000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
+        heat: { start: 1600, c: 5.5, k: 30, stir: 1, air: 0.3, low: [1450, 2100, TYPE.STEEL], gone: 45000 } },
     { id: TYPE.ASH, key: 'ash', label: 'Ash', group: 'powder', color: [160, 160, 160], density: 3, state: STATE.POWDER, maxFall: 12,
         hard: 0.6, shot: { top: 16, rub: 80, punch: 0.8, mass: 2, flow: [5, 12], width: [5, 4], spread: [0.4, 0.1], drag: 0.03, lift: 0.3, bounce: 0.1 },
         heat: { c: 0.4, k: 0.08, reacts: 450, gone: 1000 },
@@ -201,12 +211,14 @@ export const AUTO = new Float32Array(size).fill(Infinity);
 export const BURNS = new Float32Array(size);
 export const ACTS = new Float32Array(size).fill(Infinity); // the lowest of these where anything happens
 export const CRACKS_AT = new Float32Array(size).fill(Infinity), CRACKS = new Float32Array(size);
+export const HOPS = new Uint8Array(size); // cells
 export const GAS_STOPS = new Float32Array(size), GAS_MOST = new Float32Array(size), GAS_COST = new Float32Array(size);
 for (const { id, heat } of ELEMENTS) {
     if (!heat) continue;
-    const { start = AMBIENT, c = 0, low, high, fire, flameMax, reacts = Infinity, cracks, gone, gas } = heat;
+    const { start = AMBIENT, c = 0, low, high, fire, flameMax, reacts = Infinity, cracks, gone, gas, hops = 0 } = heat;
     START[id] = start;
     CAP[id] = c;
+    HOPS[id] = hops;
     if (low) { LOW[id] = low[0]; LOW_DONE[id] = low[0] - low[1] / c; LOW_TO[id] = low[2]; }
     if (high) { HIGH[id] = high[0]; HIGH_DONE[id] = high[0] + high[1] / c; HIGH_TO[id] = high[2]; }
     if (fire) { FUEL[id] = 1; FLASH[id] = fire.flash; AUTO[id] = fire.auto; BURNS[id] = fire.burns; }
@@ -236,6 +248,7 @@ function heatRates(every) {
     for (const a of solids) {
         air[a.id] = 0.015 * every * (a.heat.air ?? 1);
         leak[a.id] = 0.0025 * every;
+        if (a.heat.most) limit[a.id << 5 | a.id] = a.heat.most * every;
         for (const b of solids) {
             const ka = pull(a.heat), kb = pull(b.heat), at = a.id << 5 | b.id;
             const slow = a === b && a.id === TYPE.LAVA ? LAVA_SELF : 1;
@@ -279,11 +292,13 @@ for (const { id, soak } of ELEMENTS) {
 }
 
 export const HARD = new Float32Array(size);
+export const BRITTLE_AT = new Float32Array(size).fill(-Infinity), BRITTLE = new Float32Array(size);
 export const ACID_COST = new Uint8Array(size); // 0: acid leaves it alone
 export const ACID_RATE = new Float32Array(size);
 export const SMOTHER = new Float32Array(size);
 for (const e of ELEMENTS) {
     HARD[e.id] = e.hard ?? 0;
+    if (e.brittle) [BRITTLE_AT[e.id], BRITTLE[e.id]] = e.brittle;
     [ACID_COST[e.id], ACID_RATE[e.id]] = e.acid ?? [0, 0];
     SMOTHER[e.id] = e.smother ?? 0;
 }

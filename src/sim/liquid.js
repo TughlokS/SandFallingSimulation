@@ -13,7 +13,10 @@ const PRESSURE = 0.1;    // how readily tall liquid collapses
 const LAVA_PRESSURE = 0.01; // thick, so it collapses slowly
 const MIX_DRAG = 0.5;  // chance per tick of not sinking through a lighter liquid
 
-// Water, oil and acid. Sludge is in mud.js.
+// Thin liquids: water, oil and acid. Sludge is in mud.js.
+const THIN = new Uint8Array(32);
+for (const t of [TYPE.WATER, TYPE.OIL, TYPE.ACID]) THIN[t] = 1;
+
 export function updateLiquid(w, i, x, y, c, type) {
     if (w.reacting) {
         if (type === TYPE.WATER) {
@@ -157,7 +160,7 @@ function slip(w, i, x, v) {
     if (n > 0) w.move(i, x, (i / width) | 0, to, x + n * dir, (i / width) | 0);
     if (stopped || n === want) return;
     const next = to + dir;
-    if (n < reach && STATE_OF[cells[next]] === STATE.LIQUID && cells[next] !== TYPE.LAVA && cells[next] !== TYPE.SLUDGE) {
+    if (n < reach && THIN[cells[next]]) {
         // Two equal masses that collide swap speeds, so a push travels through
         // the liquid as a wave.
         const ahead = vx[next];
@@ -176,8 +179,7 @@ export function wakePoolEdges(w) {
     const { cells, width, height } = w;
     for (let y = 0; y < height - 1; y++) {
         for (let x = 0, i = y * width; x < width; x++, i++) {
-            const t = cells[i];
-            if (t !== TYPE.WATER && t !== TYPE.OIL && t !== TYPE.ACID) continue;
+            if (!THIN[cells[i]]) continue;
             if ((x > 0 && OPEN[cells[i - 1]]) || (x < width - 1 && OPEN[cells[i + 1]])) {
                 w.wake(x, y);
                 // Columns push from up to PRESSURE_REACH cells away.
@@ -219,34 +221,34 @@ function douse(w, i, x, y, n, nx, ny) {
     w.markWarm(x, y);
 }
 
-// --- Lava. It flows more slowly as it cools and sets. ---
+// --- Lava and molten metal. They flow more slowly as they cool and set. ---
 
 const STIFF = 743, RUNNY = 1193; // stored temperatures at which it hardly moves, and flows best
 const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 
-// What lava can move into: open cells and lighter liquids.
-const LAVA_ENTERS = OPEN.map((open, t) => open || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < DENSITY[TYPE.LAVA]) ? 1 : 0);
+// What each of them can move into: open cells and lighter liquids.
+const ENTERS = Array.from(DENSITY, own => OPEN.map((open, t) => open || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < own) ? 1 : 0));
 
-export function updateLava(w, i, x, y, c) {
+export function updateLava(w, i, x, y, c, type) {
     w.nextAwake[c] = 1;
     const { cells, temp, vy, width, height } = w;
     // Most lava is deep inside a pool, where it has nowhere to go.
-    if (vy[i] === 0 && y > 0 && y < height - 1 && x > 0 && x < width - 1 && cells[i - width] === TYPE.LAVA &&
-        cells[i + width] === TYPE.LAVA && cells[i - 1] === TYPE.LAVA && cells[i + 1] === TYPE.LAVA && vy[i + width] === 0) return;
+    if (vy[i] === 0 && y > 0 && y < height - 1 && x > 0 && x < width - 1 && cells[i - width] === type &&
+        cells[i + width] === type && cells[i - 1] === type && cells[i + 1] === type && vy[i + width] === 0) return;
     if (w.reacting) spit(w, i, x, y);
-    if (fall(w, i, x, y, c, TYPE.LAVA) === FALLING) return;
+    if (fall(w, i, x, y, c, type) === FALLING) return;
     i = w.landed;
     y = (i / width) | 0;
     vy[i] = speedBelow(w, i);
-    const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF));
-    if (sift(w, i, x, y, c, TYPE.LAVA)) return;
-    if (y < height - 1 && LAVA_ENTERS[cells[i + width]]) {
+    const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF)), enters = ENTERS[type];
+    if (sift(w, i, x, y, c, type)) return;
+    if (y < height - 1 && enters[cells[i + width]]) {
         if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
         return;
     }
-    if (isTop(w, i, y) && squeeze(w, i, x, y, TYPE.LAVA, LAVA_PRESSURE * heat)) return;
-    if (!((x > 0 && (OPEN[cells[i - 1]] || (y < height - 1 && LAVA_ENTERS[cells[i + width - 1]]))) ||
-        (x < width - 1 && (OPEN[cells[i + 1]] || (y < height - 1 && LAVA_ENTERS[cells[i + width + 1]]))))) return;
+    if (isTop(w, i, y) && squeeze(w, i, x, y, type, LAVA_PRESSURE * heat)) return;
+    if (!((x > 0 && (OPEN[cells[i - 1]] || (y < height - 1 && enters[cells[i + width - 1]]))) ||
+        (x < width - 1 && (OPEN[cells[i + 1]] || (y < height - 1 && enters[cells[i + width + 1]]))))) return;
     for (let t = 0; t < w.ticks; t++) {
         if (w.rand() < 0.9 - 0.7 * heat) continue; // hot lava moves 80% of the time, cold 10%
         const dir = w.rand() < 0.5 ? 1 : -1;
@@ -254,7 +256,7 @@ export function updateLava(w, i, x, y, c) {
             const dx = k & 1 ? -dir : dir, nx = x + dx;
             if (nx < 0 || nx >= width) continue;
             if (k < 2) {
-                if (y === height - 1 || !LAVA_ENTERS[cells[i + width + dx]]) continue;
+                if (y === height - 1 || !enters[cells[i + width + dx]]) continue;
                 w.move(i, x, y, i + width + dx, nx, y + 1);
             } else {
                 if (!OPEN[cells[i + dx]]) continue;

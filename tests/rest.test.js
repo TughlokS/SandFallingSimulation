@@ -1,24 +1,9 @@
-// Every material on top of every other one comes to rest, and then costs nothing. This takes
-// a while, so it has a file of its own.
+// Things that once kept moving forever come to rest, and then cost nothing. The materials on
+// top of each other are in rest-pairs-1.test.js and rest-pairs-2.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MATERIALS, TYPE, DROP } from '../src/elements.js';
-import { make, box, run, awakeCount, secondsUntil } from './helpers.js';
-
-const MOST = 250; // seconds
-
-for (const part of ['first', 'second']) test(`every pair comes to rest in the end, ${part} half`, () => {
-    const never = [];
-    for (const a of MATERIALS) for (const b of MATERIALS) if (a.id < b.id === (part === 'first')) {
-        const w = make(40, 40, a.id * 32 + b.id + 5);
-        box(w, 6, 20, 28, 8, a.id);
-        box(w, 6, 28, 28, 8, b.id);
-        let seconds = 0;
-        while ((awakeCount(w) || w.flying.n) && seconds < MOST) { run(w, 60); seconds++; }
-        if (seconds === MOST) never.push(`${a.key} on ${b.key}`);
-    }
-    assert.deepEqual(never, []);
-});
+import { TYPE, DROP } from '../src/elements.js';
+import { make, box, awakeCount, secondsUntil } from './helpers.js';
 
 const rests = (w, most, what) => assert.ok(secondsUntil(w, most, w => awakeCount(w) === 0) < most, `${what} never rests`);
 

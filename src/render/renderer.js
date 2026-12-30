@@ -11,6 +11,7 @@ const LIFT = 6;      // brightness added before the shade is taken away
 const GRAIN = 0.7;   // default strength of the shade
 const GLOWS_FROM = 450, GLOWS_FULLY = 1000; // degrees
 const LAVA_DARK = 740, LAVA_BRIGHT = 1250;  // stored temperatures, so lava darkens while it sets
+const MOLTEN_DARK = 1000, MOLTEN_BRIGHT = 1650;
 
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
 const pack = (r, g, b) => (255 << 24 | clamp(b) << 16 | clamp(g) << 8 | clamp(r));
@@ -67,6 +68,7 @@ function stain(type, life, shade) {
     return STAIN[(at * STAINS + (((oily ? -life - OILY : -life) * (STAINS - 1) / HOLDS[at]) | 0)) * SHADES + shade];
 }
 const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
+const MOLTEN = heatTable((t, d) => [220 + 60 * t - d, 110 + 135 * t - d, 40 + 130 * t - d]);
 
 // Steam and nitrogen thin out into the background as they age.
 const THINS_FROM = 200; // life
@@ -116,9 +118,10 @@ function liveColor(type, life, shade, degrees) {
     const thins = THINS[type];
     if (thins !== null) return thins[levelOf(life, 0, THINS_FROM) * SHADES + shade];
     const f = flicker();
-    if (type === TYPE.LAVA) {
-        const s = shade - (f >> 1);
-        return LAVA[levelOf(degrees, LAVA_DARK, LAVA_BRIGHT) * SHADES + (s > 0 ? s : 0)];
+    if (type === TYPE.LAVA || type === TYPE.MOLTEN_METAL) {
+        const s = shade - (f >> 1), at = s > 0 ? s : 0;
+        return type === TYPE.LAVA ? LAVA[levelOf(degrees, LAVA_DARK, LAVA_BRIGHT) * SHADES + at]
+            : MOLTEN[levelOf(degrees, MOLTEN_DARK, MOLTEN_BRIGHT) * SHADES + at];
     }
     if (type === TYPE.FIRE) {
         if (life > 80) return pack(255, 235 + f, 90 + f);
@@ -137,7 +140,7 @@ function liveColor(type, life, shade, degrees) {
 
 // Colors that change all the time, and those that do while something burns or fades.
 const ALWAYS_LIVE = new Uint8Array(32);
-for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_LIVE[t] = 1;
+for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.MOLTEN_METAL, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_LIVE[t] = 1;
 const LIVE = new Uint8Array(32);
 for (const { id } of ELEMENTS) if (THINS[id] || BURNS[id] !== 0) LIVE[id] = 1;
 

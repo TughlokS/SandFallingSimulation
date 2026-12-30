@@ -35,7 +35,7 @@ Run the tests with `npm test` (Node 20 or newer, nothing to install).
 | `src/input/` | Pointer, keyboard and drawing tools |
 | `src/history/` | Undo and redo, and frame-by-frame playback |
 | `src/ui/` | Toolbar, element panel, cursor and the aiming band |
-| `tests/` | One file per subject. `pairs.test.js` and `rest.test.js` try every material on every other one. `speed.js` measures time per tick. |
+| `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
 
 ## Rules worth knowing
 

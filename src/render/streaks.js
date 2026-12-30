@@ -49,6 +49,7 @@ export function drawStreaks(w, pixels, touched) {
             glow = rate > 0.08 ? 0.3 + 0.7 * t : 0;
             if (rate > LASER_FROM) { g = 70; b = 40; }
         } else if (type === TYPE.LAVA) { r = 255; g = 120; b = 20; glow = 0.35 + 0.4 * rate; }
+        else if (type === TYPE.MOLTEN_METAL) { r = 255; g = 180; b = 80; glow = 0.45 + 0.4 * rate; }
         else if (rate > GLOW_FROM && (type === TYPE.WATER || type === TYPE.ACID || type === TYPE.STEAM || type === TYPE.NITROGEN)) {
             // Fast liquid and gas turn white with froth.
             const t = (rate - GLOW_FROM) / (1 - GLOW_FROM);

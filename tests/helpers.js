@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
-import { TYPE, START, BURNS } from '../src/elements.js';
+import { TYPE, START, BURNS, MATERIALS } from '../src/elements.js';
 
 export const make = (w = 100, h = 60, seed = 7) => new World(w, h, seed);
 // A box of fresh particles, whatever was there before.
@@ -66,3 +66,19 @@ export const isBurning = (w, i) => BURNS[w.cells[i]] !== 0 && w.life[i] > 0;
 export const burning = w => w.cells.reduce((n, t, i) => n + (isBurning(w, i) ? 1 : 0), 0);
 export const wood = w => w.count(TYPE.WOOD) + w.count(TYPE.WOOD_OILED);
 export const hottest = (w, type) => w.cells.reduce((most, t, i) => t === type ? Math.max(most, w.temp[i]) : most, -Infinity);
+
+// Every material on top of every other one comes to rest, and then costs nothing. This takes
+// a while, so the two halves are in files of their own and run at the same time.
+const MOST = 400; // seconds. A block of molten metal is the slowest to cool.
+export function neverRest(half) {
+    const never = [];
+    for (const a of MATERIALS) for (const b of MATERIALS) if (a.id < b.id === (half === 1)) {
+        const w = make(40, 40, a.id * 32 + b.id + 5);
+        box(w, 6, 20, 28, 8, a.id);
+        box(w, 6, 28, 28, 8, b.id);
+        let seconds = 0;
+        while ((awakeCount(w) || w.flying.n) && seconds < MOST) { run(w, 60); seconds++; }
+        if (seconds === MOST) never.push(`${a.key} on ${b.key}`);
+    }
+    return never;
+}
