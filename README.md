@@ -1,66 +1,63 @@
 # Falling Sand
 
-A falling sand game in plain JavaScript, with no build step.
+A sandbox in the browser where every grain has its own temperature. Draw with 22 materials, then heat them, freeze them, soak them, blow them up or cut them with lightning, and see what they do to each other.
 
-## Run it
+**[Play it](https://tughloks.github.io/SandFallingSimulation/)**, on a computer or a phone. There is nothing to install.
 
-The page uses JavaScript modules, so it needs a local web server:
+![A burning wooden house between a lava fall that steams in a lake and a steel mast that is hit by lightning](docs/screenshot.png)
 
-```
-py serve.py
-```
+## The sandbox
 
-Then open http://localhost:8000. Any other static server works too, but Python's own `http.server` can refuse some files when a browser asks for many at once.
+There is no goal and no score. You get an empty world, a floor, and materials that behave a lot like the real ones:
 
-To play on a phone on the same Wi-Fi, run `py serve.py --phone` and open the address it prints.
+- **Heat matters.** Every cell has a temperature, and heat flows from one to the next. Wood catches fire when it is hot enough, steel melts at 1,450 °C, and water has to take up the heat before it boils. Nothing changes in an instant, though heat travels faster here than in real life.
+- **Things soak.** Sand, gravel, ash and wood take up water and oil. Damp wood is hard to light, oily sand burns on its surface, and wet sand holds steep walls.
+- **Things fall and flow.** Gravity, momentum and water pressure are close to life. Powders pile up, liquids find their level, gases rise or crawl along the ground.
+- **You can shoot.** The jet fires almost any loose material. Pull back like a slingshot: a longer pull makes it faster and hotter. Water at full force wears down stone, and lightning at full force cuts steel.
+- **You can go back.** Undo and redo, pause, and step through it frame by frame.
 
-Run the tests with `npm test` (Node 20 or newer, nothing to install).
+## Materials
 
-## Where things are
-
-| Path | What it does |
+| Group | |
 | --- | --- |
-| `src/elements.js` | One table with every element: color, density, state, lifetime, heat, and what soaks into it |
-| `src/game.js` | The main loop and everything a tool or button can do |
-| `src/tool-state.js` | Which tool is in hand, its settings, and how far to pull for full force |
-| `src/sim/world.js` | The grid, the 32x32 chunks, snapshots and resizing |
-| `src/sim/step.js` | One physics step. The other files in `sim/` hold the rules for each kind of element. |
-| `src/sim/motion.js` | Gravity, falling speed and landing |
-| `src/sim/thermal.js` | Temperature: how heat flows, and what melts, freezes, boils or lights |
-| `src/sim/soak.js` | Water and oil inside sand, gravel, ash and wood, and grains that trickle into coarser ones |
-| `src/sim/burning.js`, `acid.js`, `mud.js`, `glass.js`, `blast.js` | The other reactions: fire, acid, how wet sand and sludge move, breaking glass, explosions |
-| `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
-| `src/sim/electric.js` | Lightning, sparks, and charge that runs through what conducts |
-| `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
-| `src/render/renderer.js` | Draws the chunks that changed |
-| `src/render/streaks.js` | Draws what is in the air as streaks, flames and beams |
-| `src/input/` | Pointer, keyboard and drawing tools |
-| `src/history/` | Undo and redo, and frame-by-frame playback |
-| `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
-| `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
-| `src/ui/slide-menu.js` | Hold, slide and let go, or tap: how the library and More open |
-| `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band |
-| `icons/` | One picture per material, named after its key |
-| `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
+| Special | <img src="icons/fire.svg" width="20" alt=""> Fire &nbsp; <img src="icons/electricity.svg" width="20" alt=""> Electricity &nbsp; <img src="icons/nanobot.svg" width="20" alt=""> Nano Bot |
+| Gases | <img src="icons/smoke.svg" width="20" alt=""> Smoke &nbsp; <img src="icons/steam.svg" width="20" alt=""> Steam &nbsp; <img src="icons/nitrogen.svg" width="20" alt=""> Nitrogen |
+| Liquids | <img src="icons/water.svg" width="20" alt=""> Water &nbsp; <img src="icons/acid.svg" width="20" alt=""> Acid &nbsp; <img src="icons/oil.svg" width="20" alt=""> Oil &nbsp; <img src="icons/lava.svg" width="20" alt=""> Lava &nbsp; <img src="icons/molten-metal.svg" width="20" alt=""> Molten Metal &nbsp; <img src="icons/sludge.svg" width="20" alt=""> Sludge |
+| Powders | <img src="icons/sand.svg" width="20" alt=""> Sand &nbsp; <img src="icons/gravel.svg" width="20" alt=""> Gravel &nbsp; <img src="icons/ash.svg" width="20" alt=""> Ash &nbsp; <img src="icons/wet-sand.svg" width="20" alt=""> Wet Sand |
+| Solids | <img src="icons/stone.svg" width="20" alt=""> Stone &nbsp; <img src="icons/steel.svg" width="20" alt=""> Steel &nbsp; <img src="icons/wood.svg" width="20" alt=""> Wood &nbsp; <img src="icons/wood-oiled.svg" width="20" alt=""> Oiled Wood &nbsp; <img src="icons/glass.svg" width="20" alt=""> Glass &nbsp; <img src="icons/ice.svg" width="20" alt=""> Ice |
 
-## Rules worth knowing
+The library has a search and filters for what is hot, cold, burns, conducts, soaks or can be shot.
 
-- A new material needs its entry in `src/elements.js` and a picture in `icons/`. The library, its search and its filters read the rest from the table.
-- Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
-- Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
-- A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.
-- Change cells through `World.set`, `World.move` or `World.paint`, which wake the right chunks.
-- Shot and thrown particles are not in the grid. They live in `World.flying`, check every cell on their way, and go back into the grid when they land. That is what allows speeds of 50 cells per tick.
-- How a material behaves when shot is all in its `shot` entry in `src/elements.js`, and `hard` says how well it stands up to being hit. Impact and heat grow with the square of the speed. A jet gets hot from friction (`rub`), with much more heat than in real life. What has no `shot` entry is solid, and the brush draws it while the jet is on.
-- `World.temp` holds the temperature of every cell in °C. The room is 20 °C, air always is, and heat runs 120 times faster than in real life. Nothing changes the moment it is hot enough: it stays at its melting or boiling point until it has taken up the heat for the change. The stored temperature runs past that point to keep count, and `World.seen` gives the real one.
-- Heat in steel also jumps six cells at once (`hops`), or a bar would warm up far too slowly.
-- `World.charge` counts down after a charge ran through a cell. First the cell is lit, then it stays dark for a while (`RESTS`), and until the end it takes no other charge, so every charge runs out. Keep both together above 40 ticks: large areas that flash more than three times a second can set off seizures. It lasts a moment, so undo and playback don't keep it. What conducts, and how well, is in the `wire` entry.
-- Only chunks marked in `World.warm` pass heat on, 30 times a second each. Set a cell's temperature through `World.set`, or call `World.markWarm` after writing to `temp`. How a material takes heat is in its `heat` entry in `src/elements.js`.
-- What sand, gravel, ash and wood have soaked up is in `World.life`: 0 is dry, below 0 is water down to -256, and further down is oil. 240 units make one particle. Write it with `store` in `src/sim/soak.js`, which also turns sand into wet sand and so on. How much a material holds and how many levels a liquid sinks is in its `soak` entry. Chunks marked in `World.seeping` are visited 15 times a second.
-- For everything else `World.life` is the time left for fire, gas, nano bots and burning wood or oil, and the strength from 1 to 8 for acid. Below 0, oil was just put out and a nano bot's fuse is lit. An oily grain that burns has its oil above 256.
-- A jet or an explosion that heats something adds joules, and never makes it hotter than itself. A cell that turns into something else may lose heat, but never gains any.
-- Reactions run on chance, so tests repeat them with several random seeds. `SEED=1 npm test` tries others.
-- Undo stores the scene from just before each action, so it also takes back whatever moved since then.
+## Things to try
+
+1. Pour lava into water, and watch it turn to stone under the steam.
+2. Set oil on fire, then pour water on it.
+3. Build a glass jar and fill it with lava. Then cool the jar with nitrogen.
+4. Put one end of a steel bar in lava and ice on the other end.
+5. Let sand soak up oil, and light it.
+6. Shoot electricity at a steel mast that stands in a lake.
+7. Release nano bots on a wooden house, and drop one flame on them.
+8. Press H at any time to see the heat.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
+| H | Heat view: blue is cold, red to white is hot |
+| Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too. |
+| `[` and `]`, or Ctrl + wheel | The same setting without the panel |
+| Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
+| Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
+| Alt | Jet mode on or off. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The values show how hot and fast it is and what it hits. |
+| Shift while aiming | Keep the force and only turn |
+| Hold D | Clear the canvas. The button in More takes two taps. |
+| Ctrl + Z, Ctrl + Y | Undo, redo |
+| Space, Left, Right | Pause, previous frame, next frame |
+| Shift + click, Shift + drag | Line from the last point, straight stroke |
+| Ctrl + G | Grid |
+
+On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name.
 
 ## What reacts with what
 
@@ -85,20 +82,18 @@ Run the tests with `npm test` (Node 20 or newer, nothing to install).
 | Nano bots | Eat almost anything. Fire sets off a whole swarm in a chain. Lava and acid can kill them. |
 | Smoke and steam | In a thick cloud together they rain weak acid. |
 
-## Shortcuts
+## Run it yourself
 
-| Key | Action |
-| --- | --- |
-| B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
-| H | Heat view: blue is cold, red to white is hot |
-| Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too. |
-| `[` and `]`, or Ctrl + wheel | The same setting without the panel |
-| Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
-| Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
-| Alt | Jet mode on or off. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The values show how hot and fast it is and what it hits. |
-| Shift while aiming | Keep the force and only turn |
-| Hold D | Clear the canvas. The button in More takes two taps. |
-| Ctrl + Z, Ctrl + Y | Undo, redo |
-| Space, Left, Right | Pause, previous frame, next frame |
-| Shift + click, Shift + drag | Line from the last point, straight stroke |
-| Ctrl + G | Grid |
+It is plain JavaScript with no build step, but the page uses modules, so it needs a local web server:
+
+```
+py serve.py
+```
+
+Then open http://localhost:8000. Any other static server works too, but Python's own `http.server` can refuse some files when a browser asks for many at once.
+
+To play on a phone on the same Wi-Fi, run `py serve.py --phone` and open the address it prints.
+
+Run the tests with `npm test` (Node 20 or newer, nothing to install).
+
+How the code is laid out, and the rules it relies on, are in [docs/development.md](docs/development.md). The design of the interface is in [ui_design_spec.md](ui_design_spec.md).
