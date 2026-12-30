@@ -115,7 +115,7 @@ function scorch(w, p, j, x, y, there, type, heat, rate) {
     return type === TYPE.FIRE && w.rand() >= 0.35 ? GONE : BOUNCED;
 }
 
-function vaporize(w, j, x, y, there) {
+export function vaporize(w, j, x, y, there) {
     if (there === TYPE.WATER || there === TYPE.ICE) return w.set(j, x, y, TYPE.STEAM);
     if (there === TYPE.ACID) return boilAcid(w, j, x, y);
     if (there === TYPE.OIL) return w.set(j, x, y, TYPE.FIRE);

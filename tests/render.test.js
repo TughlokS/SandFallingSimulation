@@ -29,8 +29,8 @@ function flashes(series) {
 }
 
 test('lightning held on a sheet of steel flashes less than three times a second', () => {
-    const jet = w => shoot(w, w.width / 2, 5, 0, 1, 1, ELECTRIC), brush = w => stamp(w, w.width >> 1, 10, 5, ELECTRIC);
-    for (const [name, draw] of [['jet', jet], ['brush', brush]]) {
+    const jet = force => w => shoot(w, w.width / 2, 5, 0, 1, force, ELECTRIC), brush = w => stamp(w, w.width >> 1, 10, 5, ELECTRIC);
+    for (const [name, draw] of [['jet', jet(0.65)], ['full jet', jet(1)], ['brush', brush]]) {
         const w = make(200, 120), renderer = new Renderer(canvas(), w), seconds = 4;
         box(w, 0, 20, 200, 100, STEEL);
         // One part of the screen as a whole, and single cells near and far from the bolt.
@@ -46,7 +46,8 @@ test('lightning held on a sheet of steel flashes less than three times a second'
             spots.forEach(([x, y], k) => single[k].push(luminance(renderer.pixels[y * 200 + x])));
         }
         for (const series of [whole, ...single]) assert.ok(flashes(series) < 3 * seconds, `${name}: ${flashes(series)} in ${seconds} s`);
-        assert.ok(flashes(whole) >= 1, `${name}: it can be seen`);
+        // The full beam soon has cut through and hits nothing any more.
+        if (name !== 'full jet') assert.ok(flashes(whole) >= 1, `${name}: it can be seen`);
     }
 });
 

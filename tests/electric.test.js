@@ -1,7 +1,7 @@
 // Electricity: bolts through the air, and charge that runs through what conducts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, STATE, STATE_OF, BY_ID, CAP } from '../src/elements.js';
+import { TYPE, STATE, STATE_OF, BY_ID, CAP, MAX_TEMP } from '../src/elements.js';
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
 import { zap, isLit, FULL, LIT, RESTS } from '../src/sim/electric.js';
@@ -151,29 +151,49 @@ test('the beam and its arcs stop at a wall, also one of corners', () => each((wo
     insulate(w);
     for (let t = 0; t < 20; t++) {
         w.temp.fill(20);
-        shoot(w, 10, 45, 1, 0.01, 1, ELECTRIC);
+        shoot(w, 10, 45, 1, 0.01, 0.65, ELECTRIC); // at full force it cuts through
         for (const [, , x1] of bolts(w)) assert.ok(x1 < 72, `${x1}, ${at}`);
         tick(w);
     }
 }, 2));
 
-test('the beam is hot, but not as hot as fire', () => each((world, at) => {
-    const left = (type, jetOf, seconds) => {
+test('the full beam is as hot as lightning and cuts deeper than fire, but takes no more than it has heat for', () => each((world, at) => {
+    const left = (type, jetOf, seconds, force = 1) => {
         const w = world(200, 60);
         box(w, 60, 0, 140, 60, type);
-        for (let t = 0; t < seconds * 60; t++) { for (let k = 0; k < 2; k++) shoot(w, 10, 30, 1, 0, 1, jetOf); run(w, 1); }
-        return { gone: 8400 - w.count(type), hot: hottest(w, type) };
+        for (let t = 0; t < seconds * 60; t++) { for (let k = 0; k < 2; k++) shoot(w, 10, 30, 1, 0, force, jetOf); run(w, 1); }
+        assert.ok(hottest(w, type) <= MAX_TEMP, at);
+        let deep = 0;
+        while (deep < 140 && w.cells[30 * 200 + 60 + deep] !== type) deep++;
+        return { gone: 8400 - w.count(type), deep };
     };
-    for (const type of [STONE, SAND, WATER, GLASS]) {
-        const beam = left(type, ELECTRIC, 1).gone, fire = left(type, FIRE, 1).gone;
-        assert.ok(beam > 5 && beam < fire / 2, `${BY_ID[type].key}: ${beam} and ${fire}, ${at}`);
+    for (const type of [STONE, GLASS]) {
+        const beam = left(type, ELECTRIC, 0.1), fire = left(type, FIRE, 0.1);
+        assert.ok(beam.deep > fire.deep && beam.gone > fire.gone, `${BY_ID[type].key}: ${beam.deep} and ${fire.deep}, ${at}`);
     }
-    const steel = left(STEEL, ELECTRIC, 2);
-    assert.ok(steel.gone < 10, `${steel.gone}, ${at}`); // hardly any of it melts
-    between(steel.hot, 450, 1450, `steel glows, ${at}`);
-    const { celsius } = describe(ELECTRIC, 1);
-    assert.ok(celsius > 2500 && celsius < describe(FIRE, 1).celsius);
-}, 1));
+    between(left(STEEL, ELECTRIC, 0.2).gone, 10, 24 * 300000 / 45000, `steel, ${at}`); // half of the heat runs off through it
+    assert.ok(left(STONE, ELECTRIC, 0.2, 0.6).gone < 10, at); // hardly a beam yet
+    assert.ok(describe(ELECTRIC, 1).celsius > 5 * describe(FIRE, 1).celsius);
+}, 2));
+
+test('the beam goes on behind what it turned to vapor, in the same tick', () => each((world, at) => {
+    const w = world(200, 60);
+    box(w, 60, 0, 1, 60, STONE);
+    box(w, 100, 0, 1, 60, STEEL);
+    shoot(w, 10, 30, 1, 0, 1, ELECTRIC);
+    assert.equal(w.cells[30 * 200 + 60] === STONE, false, at);
+    assert.equal(w.cells[30 * 200 + 100] === STEEL, false, at);
+    assert.ok(beams(w).some(([, , x1]) => x1 > 195), at);
+}));
+
+test('a beam that starts just outside the grid ends, and changes nothing there', () => {
+    for (const [x, y, dx, dy] of [[30.8, 60.1, 0.6, -0.8], [30.8, -0.1, 0.6, 0.8], [-0.1, 30.8, 0.8, 0.6], [100.1, 30.8, -0.8, 0.6]]) {
+        const w = make(100, 60);
+        box(w, 0, 0, 100, 60, STONE);
+        shoot(w, x, y, dx, dy, 1, ELECTRIC);
+        for (const type of w.cells) assert.ok(BY_ID[type]);
+    }
+});
 
 test('no bolt gets through a wall one cell thick, not even between two corners', () => each((world, at) => {
     for (const type of [STONE, GLASS, STEEL, WOOD]) {
@@ -325,7 +345,7 @@ test('stepping back and forward in the middle of a bolt gives the same scenes, w
     play.save();
     const look = () => [w.cells.slice(), w.flying.save()];
     for (let f = 0; f < 40; f++) {
-        for (let k = 0; k < 2; k++) { shoot(w, 10, 30, 1, 0, 1, ELECTRIC); step(w); }
+        for (let k = 0; k < 2; k++) { shoot(w, 10, 30, 1, 0, 0.7, ELECTRIC); step(w); }
         play.save();
         seen.push(look());
     }
@@ -389,10 +409,11 @@ test('the values beside the cursor are its voltage and its reach', () => {
     between(last.volts, 9e6, 11e6, 'full');
     between(last.reach, 6.9, 7.1, 'meters');
     assert.equal(describe(ELECTRIC, 0.3).celsius, null); // it has no beam yet
-    assert.equal(describe(ELECTRIC, 1).celsius, 3200);
+    assert.equal(describe(ELECTRIC, 1).celsius, 27800); // air that lightning runs through
     assert.equal(describe(ELECTRIC, 1, 1).celsius, null); // a fan never gets one
     assert.equal(describe(ELECTRIC, 0.3).effect, 'Runs through metal and water');
-    assert.equal(describe(ELECTRIC, 1).effect, 'Melts stone');
+    assert.equal(describe(ELECTRIC, 0.65).effect, 'Melts stone');
+    assert.equal(describe(ELECTRIC, 1).effect, 'Vaporizes stone');
 });
 
 test('what the jet will hit is only as far away as it reaches', () => {

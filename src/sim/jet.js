@@ -1,6 +1,6 @@
 // The jet: how force turns into speed, spread and power, and what it can do.
 
-import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START } from '../elements.js';
+import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START, GONE_AT } from '../elements.js';
 import { fly1, dragAt, pullOn } from './flight.js';
 import { isFalling } from './impact.js';
 import { bolt, beam, FULL } from './electric.js';
@@ -36,6 +36,7 @@ export function focusOf(force, setting) {
     const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (JOINS[1] - JOINS[0]) + 0.6 * narrow));
     return t * t * (3 - 2 * t) * (1 - wide);
 }
+const beamHeat = (shot, focus) => shot.beam.joules * focus ** 3;
 const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
 
 // Shoot for one tick. dx, dy is the direction, with length 1.
@@ -46,7 +47,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     let flow = between(shot.flow, force);
     if (shot.beam) {
         const focus = focusOf(force, setting);
-        if (focus > 0) beam(w, x, y, dx, dy, between(shot.reach, force), chargeOf(force), focus, shot.beam.joules * focus, beamTemp(shot, focus));
+        if (focus > 0) beam(w, x, y, dx, dy, between(shot.reach, force), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus));
         flow *= 1 - focus; // the rest still goes its own way
     }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.
@@ -130,12 +131,12 @@ export function describe(type, force, setting = 0.5) {
     const { shot } = BY_ID[type];
     if (shot.reach) {
         const focus = focusOf(force, setting);
-        const joules = heatAt(shot, force) * between(shot.flow, force) * (1 - focus) + shot.beam.joules * focus;
+        const beamed = beamHeat(shot, focus), joules = heatAt(shot, force) * between(shot.flow, force) * (1 - focus) + beamed;
         return {
             volts: 1000 * 10 ** (4 * force),
             reach: between(shot.reach, force) / CELLS_PER_METER,
             celsius: focus > 0 ? Math.round(beamTemp(shot, focus)) : null, // loose bolts have no one temperature
-            effect: joules >= MELTS ? 'Melts stone' : shot.gentle
+            effect: beamed >= GONE_AT[TYPE.STONE] ? 'Vaporizes stone' : joules >= MELTS ? 'Melts stone' : shot.gentle
         };
     }
     const rate = speedFor(shot, force) / shot.top;

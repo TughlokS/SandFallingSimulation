@@ -4,12 +4,13 @@
 // lights up, takes some heat and passes on a little less than it got. A cell that is lit,
 // or was a moment ago, takes no other charge, so a front never turns back and always runs out.
 
-import { TYPE, OPEN, CAP, MAX_TEMP, LOSES, WIRE_HEAT } from '../elements.js';
+import { TYPE, OPEN, CAP, AMBIENT, MAX_TEMP, GONE_AT, LOSES, WIRE_HEAT } from '../elements.js';
 import { MOST_LIT } from './world.js';
 import { BOLT, ARC, BEAM, BURSTS, PX, PY, POWER } from './flying.js';
 import { light } from './burning.js';
 import { settle } from './thermal.js';
 import { arm } from './blast.js';
+import { vaporize } from './impact.js';
 
 export const FULL = 1000;  // strength of the strongest bolt
 export const LIT = 24;     // ticks a cell stays lit
@@ -149,20 +150,30 @@ function wander(w, x, y, angle, pieces, shines) {
 // --- The beam that bolts join into at high force ---
 
 const SPOTS = 3;           // cells a tick it heats
-const RUNS_OFF = 0.85;     // share of its heat that a conductor carries away
+const RUNS_OFF = 0.5;      // share of its heat that a conductor carries away
 const ARC_EVERY = 45;      // cells of beam for each arc around it that starts in a tick
 const ARC_LONG = [12, 50], ARC_OUT = [3, 9]; // cells
 
-// A straight line to the first thing in the way. focus says how much of a beam it is yet.
+// A straight line to the first thing in the way. It turns what it can to vapor and goes on
+// behind it, until its heat is used up. focus says how much of a beam it is yet.
 export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees) {
     const { cells, width, height } = w;
-    let far = 0, cx = Math.floor(x), cy = Math.floor(y), hits = -1;
+    let far = 0, hits = -1;
+    let cx = Math.max(0, Math.min(width - 1, Math.floor(x))), cy = Math.max(0, Math.min(height - 1, Math.floor(y)));
     while (far < reach) {
         const tx = Math.floor(x + dx * (far + 0.5)), ty = Math.floor(y + dy * (far + 0.5));
         if (tx < 0 || tx >= width || ty < 0 || ty >= height) break;
         if (!OPEN[cells[ty * width + tx]]) hits = ty * width + tx;
         else if (tx !== cx && ty !== cy && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) hits = cy * width + tx;
-        if (hits >= 0) break;
+        if (hits >= 0) {
+            const type = cells[hits], conducts = LOSES[type] !== 0;
+            const needs = Math.max(0, GONE_AT[type] - Math.max(0, w.temp[hits] - AMBIENT) * CAP[type]) / (conducts ? 1 - RUNS_OFF : 1);
+            if (!(needs <= joules)) break; // always so for nano bots
+            joules -= needs;
+            vaporize(w, hits, hits % width, (hits / width) | 0, type);
+            hits = -1;
+            continue; // the same step again, the way may be free now
+        }
         cx = tx;
         cy = ty;
         far += 0.5;
@@ -185,7 +196,7 @@ function burn(w, i, x, y, strength, joules, degrees) {
     const type = w.cells[i];
     if (type === TYPE.NANOBOT) return arm(w, i, x, y);
     if (LOSES[type] !== 0) { zap(w, i, strength); joules *= 1 - RUNS_OFF; }
-    if (w.temp[i] < degrees) w.temp[i] = Math.min(degrees, w.temp[i] + joules / CAP[type]);
+    if (w.temp[i] < degrees) w.temp[i] = Math.min(degrees, MAX_TEMP, w.temp[i] + joules / CAP[type]);
     w.markWarm(x, y);
     w.wake(x, y);
     if (w.rand() < LIGHTS) light(w, i, x, y);
