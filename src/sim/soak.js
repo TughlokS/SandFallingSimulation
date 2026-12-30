@@ -18,8 +18,9 @@ const LEAK = 0.3;          // chances per visit
 const FLOATS_OUT = 0.06;
 const DRIES = 10 * GROUPS / 120; // units per visit, 10 a second
 const DRIES_THROUGH = 6;   // dry grains
-const FAR = 48;            // grains to follow the damp back to its water
-const EVEN = 0.1;          // differences in fullness that don't count there
+const FED = 255;           // World.fed beside water. One less for every grain on the way from there.
+const FORGETS = 40;        // how much of it is gone per visit when the water is
+const EVEN = 0.1;          // how much wetter than the grain that feeds it a grain can be
 const SHARE = Float32Array.from(HOLDS, holds => holds && 1 / holds);
 
 const LIQUID = new Int8Array(32).fill(-1);
@@ -61,7 +62,10 @@ function visit(w, cx, cy, every) {
         if (life[i] === 0) continue;
         if (passOn(w, i, x, y, type, leftward, every)) busy = true;
         if (LEAKS[type] !== 0 && leak(w, i, x, y, type, every)) busy = true;
-        if (isDamp(life[i]) && dry(w, i, x, y, type, every)) busy = true;
+        if (isDamp(life[i])) {
+            if (feed(w, i, x, y, type)) busy = true;
+            if (w.fed[i] === 0 && dry(w, i, x, y, type, every)) busy = true;
+        }
     }
     return busy;
 }
@@ -77,13 +81,20 @@ export function store(w, i, x, y, liquid, units) {
         w.vy[i] = speed;
     }
     w.life[i] = units <= 0 ? 0 : liquid === IN_WATER ? -units : -OILY - units;
+    const c = markSeeping(w, x, y);
+    w.redraw[c] = w.changed[c] = 1;
+}
+
+// Have a cell looked at again, and its neighbors too. Returns its chunk.
+function markSeeping(w, x, y) {
     const { seeping, chunksX } = w, cx = x >> CHUNK_BITS, cy = y >> CHUNK_BITS, c = cy * chunksX + cx;
-    w.redraw[c] = w.changed[c] = seeping[c] = 1;
+    seeping[c] = 1;
     const ex = x & (CHUNK - 1), ey = y & (CHUNK - 1);
     if (ex === 0 && cx > 0) seeping[c - 1] = 1;
     if (ex === CHUNK - 1 && cx < chunksX - 1) seeping[c + 1] = 1;
     if (ey === 0 && cy > 0) seeping[c - chunksX] = 1;
     if (ey === CHUNK - 1 && cy < w.chunksY - 1) seeping[c + chunksX] = 1;
+    return c;
 }
 
 // Units that still fit in, or 0 when it holds the other liquid or burns.
@@ -205,9 +216,9 @@ function leak(w, i, x, y, type, every) {
     return true;
 }
 
-// Damp things dry in the air, also through some dry grains on top. Not while water feeds them.
+// Damp things dry in the air, also through some dry grains on top.
 function dry(w, i, x, y, type, every) {
-    if (!isAired(w, i, x, y) || isFed(w, i)) return false;
+    if (!isAired(w, i, x, y)) return false;
     const units = DRIES * every * (type === TYPE.SLUDGE ? 0.5 : 1) + w.rand() | 0;
     if (units > 0) store(w, i, x, y, IN_WATER, unitsIn(w.life[i]) - units);
     return true;
@@ -221,42 +232,36 @@ function isAired(w, i, x, y) {
     return up < 0 || OPEN[cells[up]] === 1;
 }
 
-// Follow the damp to where it is wettest. Where it is about the same all around, go
-// straight on, or around the corner. Is there water at the end?
-function isFed(w, i) {
-    const { cells, life, width, size } = w;
-    let way = -1; // 0 up, 1 left, 2 right, 3 down
-    for (let k = 0; k < FAR; k++) {
-        const x = i % width, here = -life[i] * SHARE[cells[i]], back = 3 - way;
-        let next = -1, turn = -1, most = here, ahead = false;
-        for (let side = 0; side < 4; side++) {
-            if (side === back) continue;
-            let n;
-            if (side === 0) { if (i < width) continue; n = i - width; }
-            else if (side === 1) { if (x === 0) continue; n = i - 1; }
-            else if (side === 2) { if (x === width - 1) continue; n = i + 1; }
-            else { if (i + width >= size) continue; n = i + width; }
-            const type = cells[n];
-            if (type === TYPE.WATER) return true;
-            const l = life[n];
-            if (l >= 0 || l < -OILY || POROUS[type] === 0) continue;
-            const full = -l * SHARE[type];
-            if (full > most) { most = full; next = n; turn = side; }
-            else if (most === here && !ahead && full > here - EVEN) { next = n; turn = side; ahead = side === way; }
-        }
-        if (next < 0) return false;
-        i = next;
-        way = turn;
+// Water feeds the damp grains around it, and those the next ones, as long as they don't get
+// wetter on the way. Nothing dries that is fed. Returns true when this one changed.
+function feed(w, i, x, y, type) {
+    const { cells, life, fed, width, height } = w;
+    const least = -life[i] * SHARE[type] - EVEN, had = fed[i];
+    let most = 0;
+    for (let side = 0; side < 4; side++) {
+        let n;
+        if (side === 0) { if (y === 0) continue; n = i - width; }
+        else if (side === 1) { if (x === 0) continue; n = i - 1; }
+        else if (side === 2) { if (x === width - 1) continue; n = i + 1; }
+        else { if (y === height - 1) continue; n = i + width; }
+        const next = cells[n], l = life[n];
+        if (next === TYPE.WATER) { most = FED + 1; break; }
+        if (fed[n] > most && l < 0 && l >= -OILY && POROUS[next] !== 0 && -l * SHARE[next] >= least) most = fed[n];
     }
-    return false;
+    const now = most > had ? most - 1 : Math.max(0, had - FORGETS);
+    if (now === had) return false;
+    fed[i] = now;
+    markSeeping(w, x, y);
+    return true;
 }
 
 // --- Fine grains trickle into the gaps between coarse ones, only so deep ---
 
+// Not mud: gravel sinks in it, so the two would trade places forever.
 const TRICKLES = 0.05; // chance per tick
 const SIFTS = new Uint8Array(1024); // levels, at fine << 5 | coarse
 for (const [fine, coarse, levels] of [
-    [TYPE.SAND, TYPE.GRAVEL, 3], [TYPE.ASH, TYPE.GRAVEL, 4], [TYPE.SLUDGE, TYPE.GRAVEL, 2], [TYPE.LAVA, TYPE.GRAVEL, 2], [TYPE.SAND, TYPE.ASH, 2]
+    [TYPE.SAND, TYPE.GRAVEL, 3], [TYPE.ASH, TYPE.GRAVEL, 4], [TYPE.LAVA, TYPE.GRAVEL, 2], [TYPE.SAND, TYPE.ASH, 2]
 ]) SIFTS[fine << 5 | coarse] = levels;
 
 // Returns true when it sank by a level. A grain only sinks where the bed goes on below,

@@ -49,16 +49,16 @@ export const TYPE = {
 //     levels: how far they spread down, sideways and up. Infinity is on and on, 0 is never.
 //     speed: share of the difference it passes on per visit      drinks: units per visit
 //     keeps: units that never leave it again
-//   clings: share of what it can hold that it never hands to another material. Less, and
-//     water could run in circles: down through gravel and up again through the sand beside it.
+//   clings: share of what it can hold that it never hands to another material. Keep it above
+//     1 - 1 / levels up, or water runs in circles: down through gravel, and up again in the sand.
 //   leaks: liquid seeps out where its side is open      burns: temperature of its flames when oily
 const SAND_SOAKS = {
-    dry: TYPE.SAND, clings: 0.7, burns: 480,
+    dry: TYPE.SAND, clings: 0.82, burns: 480,
     water: { holds: 84, levels: [20, 10, 5], speed: 0.6, drinks: 12, full: TYPE.WET_SAND },
     oil: { holds: 72, levels: [12, 5, 3], speed: 0.25, drinks: 5 }
 };
 const ASH_SOAKS = {
-    dry: TYPE.ASH, clings: 0.65, burns: 900,
+    dry: TYPE.ASH, clings: 0.77, burns: 900,
     water: { holds: 144, levels: [8, 5, 4], speed: 0.3, drinks: 1.5, full: TYPE.SLUDGE },
     oil: { holds: 144, levels: [8, 5, 4], speed: 0.2, drinks: 3 }
 };

@@ -1,10 +1,11 @@
 // Fire. Fuel has to get hot before it burns, and it needs air.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE, BY_ID } from '../src/elements.js';
+import { TYPE, BY_ID, IN_OIL } from '../src/elements.js';
+import { store } from '../src/sim/soak.js';
 import { stamp } from '../src/input/tools.js';
 import {
-    box, hotBox, run, each, awakeCount, warmCount, secondsUntil, between, flames, isBurning, burning, wood, hottest
+    make, box, hotBox, run, each, awakeCount, warmCount, secondsUntil, between, flames, isBurning, burning, wood, hottest
 } from './helpers.js';
 
 const { EMPTY, WATER, STONE, FIRE, WOOD, STEAM, OIL, WOOD_OILED, LAVA, ASH, NANOBOT, GRAVEL, ICE } = TYPE;
@@ -20,6 +21,19 @@ test('a steady flame lights wood after a moment, and a short one does not', () =
     run(v, 120);
     assert.equal(burning(v), 0, `after 0.3 s of flames, ${at}`);
 }));
+
+// The oil in it once made it light like loose oil, at 60 degrees.
+test('oiled wood takes a moment to light too, and a trace of oil changes little', () => each((world, where) => {
+    const lights = units => {
+        const w = world(60, 60);
+        box(w, 10, 30, 40, 5, units ? TYPE.WOOD_OILED : WOOD);
+        for (let i = 0; i < w.size; i++) if (units && w.cells[i] !== EMPTY) store(w, i, i % 60, i / 60 | 0, IN_OIL, units);
+        return secondsUntil(w, 10, w => burning(w) > 0, w => flames(w, 10, 50, 29));
+    };
+    const dry = lights(0), trace = lights(5), full = lights(96);
+    between(full, 0.25, 0.7, `full of oil, ${where}`);
+    between(trace / dry, 0.6, 1.5, `a trace of oil, ${where}`);
+}, 2));
 
 test('a block of wood burns away, and none of it is left', () => {
     for (const type of [WOOD, WOOD_OILED]) each((world, at) => {
@@ -128,6 +142,18 @@ test('drawing over hot or cold things of the same kind makes them fresh', () => 
     stamp(w, 50, 45, 8, EMPTY);
     assert.equal(w.temp[45 * 100 + 50], 20);
 }, 1));
+
+test('holding a brush still over its own material changes nothing on the screen', () => {
+    const w = make();
+    for (let k = 0; k < 60; k++) {
+        stamp(w, 50, 30, 20, ICE);
+        const before = w.shade.slice();
+        run(w, 1);
+        stamp(w, 50, 30, 20, ICE);
+        assert.equal(w.shade.reduce((n, s, i) => n + (w.cells[i] === ICE && before[i] !== s && k > 0 ? 1 : 0), 0), 0);
+        assert.ok(w.temp[30 * 100 + 50] < -79);
+    }
+});
 
 test('wood in hot gravel always comes to rest', () => {
     for (const fuel of [WOOD, WOOD_OILED, OIL]) each((world, at) => {

@@ -268,6 +268,16 @@ test('steam never lights anything, however hard it blows', () => each((world, at
     for (let t = 0; t < 120; t++) { shoot(w, 50, 20, 0, 1, 1, STEAM); run(w, 1); assert.equal(burning(w) + w.count(FIRE), 0, at); }
 }, 2));
 
+// Mud kept the sideways speed that it landed with, and a drop of water beside it kept following it.
+test('mud from a jet has no sideways speed left once it lies still', () => each((world, at) => {
+    const w = world(100, 60);
+    box(w, 60, 30, 40, 30, STONE);
+    fire(w, SLUDGE, 0.8, 60, { y: 55 });
+    run(w, 1200);
+    assert.ok(w.count(SLUDGE) > 50, at);
+    for (let i = 0; i < w.size; i++) if (w.cells[i] === SLUDGE) assert.equal(w.vx[i], 0, at);
+}, 1));
+
 test('no jet makes a thing hotter than itself or colder than water', () => {
     const most = { // acid fizzes into steam on ash
         [FIRE]: 4000, [STEAM]: 200, [LAVA]: 1250, [ACID]: 105, [WATER]: 20, [SAND]: 20

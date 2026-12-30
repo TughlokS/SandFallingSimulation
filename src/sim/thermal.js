@@ -155,7 +155,7 @@ function conduct(w, c, cx, cy, leftward) {
             if (l !== 0) {
                 if (burning) now += (BURNS[a] - now) * catching;
                 else if (now > 100 && l < 0 && l >= -OILY && POROUS[a] !== 0) now = steamOff(w, i, x, y, a, now);
-                if (l < -OILY && acts > OIL_ACTS) acts = OIL_ACTS;
+                if (l < -OILY && acts > OIL_ACTS && FUEL[a] === 0) acts = OIL_ACTS;
             }
             temp[i] = now;
             off = now - AMBIENT;
@@ -208,7 +208,7 @@ export function settle(w, i, x, y, lit = false) {
     if (w.temp[i] > 100 && isDamp(w.life[i]) && POROUS[a] !== 0) w.temp[i] = steamOff(w, i, x, y, a, w.temp[i]);
     const now = w.temp[i];
     if (now >= HIGH_DONE[a] || now <= LOW_DONE[a]) change(w, i, x, y, a, now, false);
-    else if (now >= ACTS[a] || (w.life[i] < -OILY && now >= OIL_ACTS)) react(w, i, x, y, a, now, lit, false, false);
+    else if (now >= ACTS[a] || (w.life[i] < -OILY && now >= OIL_ACTS && FUEL[a] === 0)) react(w, i, x, y, a, now, lit, false, false);
 }
 
 // Melt, freeze, set or boil. The particle has taken up or lost all the heat that takes,

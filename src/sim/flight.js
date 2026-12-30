@@ -106,7 +106,7 @@ export function land(w, p) {
     const state = STATE_OF[type];
     if (state !== STATE.POWDER && state !== STATE.LIQUID) return;
     w.vy[to] = Math.max(0, Math.min(MAX_FALL[type], d[p + VY] * UNIT));
-    if (state === STATE.LIQUID) w.vx[to] = Math.max(-64, Math.min(64, d[p + VX] * UNIT));
+    if (state === STATE.LIQUID && type !== TYPE.SLUDGE) w.vx[to] = Math.max(-64, Math.min(64, d[p + VX] * UNIT));
 }
 
 // Can something get from one cell to the other in a straight line, without passing

@@ -29,11 +29,12 @@ export function stamp(w, cx, cy, size, type) {
             const ox = dx - offset, oy = dy - offset;
             if (ox * ox + oy * oy > r2 || (gaps && w.rand() < gaps)) continue;
             const i = y * w.width + x;
-            const now = w.cells[i];
+            const now = w.cells[i], tone = w.shade[i], same = now === type && LIFE_RANGE[type] === 0;
             // Leave a particle alone that is as good as new.
-            if (now === type && LIFE_RANGE[type] === 0 && w.life[i] === LIFE_MIN[type] && Math.abs(w.temp[i] - START[type]) <= 0.5) continue;
+            if (same && w.life[i] === LIFE_MIN[type] && Math.abs(w.temp[i] - START[type]) <= 0.5) continue;
             if (type === TYPE.FIRE && !OPEN[now]) continue; // heats it instead, see World.torch
             w.paint(i, x, y, type);
+            if (same) w.shade[i] = tone; // or it would flicker under a brush that is held still
             if (falls) w.vy[i] = POUR_SPEED;
         }
     }

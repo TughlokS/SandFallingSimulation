@@ -113,6 +113,15 @@ test('one level of water on sand is gone in some seconds', () => each((world, wh
     between(depth(w, waterIn), 7, 12, where);
 }, 2));
 
+test('nothing dries under water, and the top of the bed does once the water is gone', () => each((world, where) => {
+    const w = tank(world, SAND, WATER);
+    const dampOnTop = () => { let n = 0; for (let x = 1; x < 59; x++) if (waterIn(w.life[TOP * 60 + x]) > 0) n++; return n; };
+    assert.ok(secondsUntil(w, 120, w => awakeCount(w) === 0) < 120, where);
+    assert.equal(dampOnTop(), 58, where);
+    for (let i = 0; i < w.size; i++) if (w.cells[i] === WATER) w.set(i, i % 60, i / 60 | 0, EMPTY);
+    assert.ok(secondsUntil(w, 40, () => dampOnTop() === 0) < 40, `${dampOnTop()} are still damp, ${where}`);
+}, 2));
+
 test('a wall of sand holds a lake, and a wall of gravel lets it through', () => each((world, where) => {
     const across = type => {
         const w = world(100, 80);

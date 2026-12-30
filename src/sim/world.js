@@ -44,6 +44,7 @@ export class World {
         this.moved = new Uint8Array(this.size);
         this.vy = new Int8Array(this.size); // falling speed, see motion.js
         this.vx = new Int8Array(this.size); // sideways speed of liquids
+        this.fed = new Uint8Array(this.size); // how well water feeds a damp cell, see soak.js
         this.temp = new Float32Array(this.size).fill(AMBIENT); // see the heat notes in elements.js
 
         this.chunksX = Math.ceil(width / CHUNK);
