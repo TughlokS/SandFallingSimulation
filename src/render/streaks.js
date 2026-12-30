@@ -49,8 +49,8 @@ export function drawStreaks(w, pixels, touched) {
             glow = rate > 0.08 ? 0.3 + 0.7 * t : 0;
             if (rate > LASER_FROM) { g = 70; b = 40; }
         } else if (type === TYPE.LAVA) { r = 255; g = 120; b = 20; glow = 0.35 + 0.4 * rate; }
-        else if (rate > GLOW_FROM && (type === TYPE.WATER || type === TYPE.ACID || type === TYPE.STEAM)) {
-            // Fast liquid turns white with froth.
+        else if (rate > GLOW_FROM && (type === TYPE.WATER || type === TYPE.ACID || type === TYPE.STEAM || type === TYPE.NITROGEN)) {
+            // Fast liquid and gas turn white with froth.
             const t = (rate - GLOW_FROM) / (1 - GLOW_FROM);
             r += (235 - r) * t * 0.35; g += (250 - g) * t * 0.35; b += (255 - b) * t * 0.35;
             glow = 0.3 * t;
@@ -70,7 +70,7 @@ export function drawStreaks(w, pixels, touched) {
             if (glow === 0) {
                 // A grain with a short tail.
                 const a = steps === 1 ? 1 : 0.12 + 0.88 * t * t;
-                pixels[i] = mix(pixels[i], r, g, b, type === TYPE.STEAM || type === TYPE.SMOKE ? a * 0.5 : dust ? a * 0.8 : a);
+                pixels[i] = mix(pixels[i], r, g, b, STATE_OF[type] === STATE.GAS ? a * 0.5 : dust ? a * 0.8 : a);
                 continue;
             }
             let k = glow;

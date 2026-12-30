@@ -6,7 +6,7 @@
 
 import {
     TYPE, STATE, STATE_OF, OPEN, AMBIENT, START, CAP, LOW, HIGH, LOW_DONE, HIGH_DONE, LOW_TO, HIGH_TO,
-    FLAME_MAX, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, DROP, IN_WATER, isDamp
+    GAS_STOPS, GAS_MOST, GAS_COST, FLAME_MAX, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, DROP, IN_WATER, isDamp
 } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from './world.js';
 import { boilAcid } from './acid.js';
@@ -20,9 +20,6 @@ const SETTLED = 0.5;       // degrees from room temperature that no longer matte
 const REDDENS = 430;       // from here on the picture changes with the temperature
 const SAVE_EVERY = 8;      // passes between two copies for the history
 const FLAME_COST = 0.2;    // life a flame loses per joule it gives away
-const STEAM_COST = 0.35;
-const STEAM_STOPS = 95;    // steam gives no heat to anything warmer
-const STEAM_MOST = 20;     // joules
 const GLOW = 500;          // anything this hot lights fuel like a flame does
 const FILM = 300;          // water and acid flash to steam on anything this hot, and stay cool themselves
 const BURNS_IN = 0.15;     // share of the way burning fuel gets to its flame temperature in a pass
@@ -71,7 +68,7 @@ const happens = (w, p) => w.rand() < (w.heatRates.every === 1 ? p : p * (2 - p))
 // Passes go left and right in turn, or heat would spread faster to one side.
 function conduct(w, c, cx, cy, leftward) {
     const { cells, temp, life, width, height, heatRates, torch } = w;
-    const { pair, limit, air, leak, flame, steam, every } = heatRates;
+    const { pair, limit, air, leak, flame, gas, every } = heatRates;
     const x0 = cx * CHUNK, y0 = cy * CHUNK, x1 = Math.min(width, x0 + CHUNK), y1 = Math.min(height, y0 + CHUNK);
     // The next chunk may be at rest. Nothing flows into it until something near it is warm.
     const coldX = cx < w.chunksX - 1 && w.warm[c + 1] === 0 ? x1 - 1 : -1;
@@ -85,14 +82,14 @@ function conduct(w, c, cx, cy, leftward) {
         const stored = temp[i];
         let off = stored - AMBIENT;
         const cap = CAP[a];
-        // Flames and steam are never at room temperature, so nothing happens here.
+        // Flames, steam and nitrogen are never at room temperature, so nothing happens here.
         if (stored === AMBIENT && temp[i + 1] === AMBIENT && temp[i + width] === AMBIENT && temp[i - 1] === AMBIENT &&
             temp[i - width] === AMBIENT && life[i] <= 0 && torch === null) continue;
         if (cap !== 0) {
             const low = LOW[a], high = HIGH[a], t = stored < low ? low : stored > high ? high : stored;
             const l = life[i], fuel = FUEL[a] !== 0 || l > OILY || l < -OILY, burning = fuel && l > 0;
             const same = pair[a << 5 | a], sameLimit = limit[a << 5 | a];
-            let q = leak[a] * (AMBIENT - t), open = 0, wet = false, lit = false, seared = false, boiled = false;
+            let q = leak[a] * (AMBIENT - t), open = 0, wet = false, chilled = false, lit = false, seared = false, boiled = false;
             for (let side = 0; side < 4; side++) {
                 let n;
                 if (side === 0) { if (x === width - 1) continue; n = i + 1; }
@@ -136,8 +133,13 @@ function conduct(w, c, cx, cy, leftward) {
                 } else if (b === TYPE.FIRE) {
                     lit = true;
                     if (t < FLAME_MAX[a] && t < temp[n]) q += spend(life, n, flame * (temp[n] - t), FLAME_COST);
-                } else if (b === TYPE.STEAM) {
-                    if (t < STEAM_STOPS) q += spend(life, n, Math.min(STEAM_MOST, Math.min(steam, cap / 4) * (temp[n] - t)), STEAM_COST);
+                } else if (gas[b] !== 0) {
+                    const stops = GAS_STOPS[b], cold = temp[n] < stops, gap = cold ? t - temp[n] : temp[n] - t;
+                    if (cold && t > AMBIENT) open++; // it takes no less than plain air would
+                    if (cold ? t <= stops : t >= stops) continue;
+                    const joules = spend(life, n, Math.min(GAS_MOST[b], Math.min(gas[b], cap / 4) * gap), GAS_COST[b]);
+                    q += cold ? -joules : joules;
+                    if (cold && gap > CRACKS_AT[a]) chilled = true;
                 } else open++;
             }
             if (boiled) { edges |= sidesOf(x, y, x0, y0, x1, y1); most = Math.max(most, 1); continue; }
@@ -162,7 +164,7 @@ function conduct(w, c, cx, cy, leftward) {
             if (now >= acts || now <= LOW_DONE[a]) {
                 if (now >= HIGH_DONE[a] || now <= LOW_DONE[a]) change(w, i, x, y, a, now, wet);
                 else react(w, i, x, y, a, now, lit, seared, torched);
-            } else if (wet && now > CRACKS_AT[a] && happens(w, CRACKS[a])) crack(w, i, x, y, a);
+            } else if (((wet && now > CRACKS_AT[a]) || chilled) && happens(w, CRACKS[a])) crack(w, i, x, y);
         }
         if (off < 0) off = -off;
         if (off <= SETTLED) continue;
@@ -186,7 +188,7 @@ const sidesOf = (x, y, x0, y0, x1, y1) => (x === x0 ? 1 : 0) | (x === x1 - 1 ? 2
 
 function ask(w, c) { w.warm[c] = w.asked[c] = 1; }
 
-// A flame or a puff of steam that gives heat away gets shorter by it.
+// A flame or a puff of gas that heats or cools something gets shorter by it.
 function spend(life, n, joules, cost) {
     life[n] = Math.max(1, life[n] - joules * cost);
     return joules;
@@ -237,12 +239,13 @@ function steamOff(w, i, x, y, a, now) {
     return 100;
 }
 
-// Solid things need something to hold on to, or stone and ice would hang in the air.
+// Solid things need something to hold on to, or stone and ice would hang in the air. Ice also floats on still water.
 function rests(w, i, x, y) {
     if (w.vy[i] !== 0) return false;
     if (y === w.height - 1) return true;
     const { cells, width } = w, below = STATE_OF[cells[i + width]];
     return below === STATE.STATIC || (below === STATE.POWDER && w.vy[i + width] === 0) ||
+        (cells[i] === TYPE.WATER && cells[i + width] === TYPE.WATER && w.vy[i + width] === 0) ||
         (y > 0 && STATE_OF[cells[i - width]] === STATE.STATIC) ||
         (x > 0 && STATE_OF[cells[i - 1]] === STATE.STATIC) ||
         (x < width - 1 && STATE_OF[cells[i + 1]] === STATE.STATIC);
@@ -280,7 +283,7 @@ function react(w, i, x, y, a, now, lit, seared, torched) {
     else if (seared && now >= AUTO[a] && FUEL[a] && a !== TYPE.OIL && happens(w, CHARS)) w.set(i, x, y, TYPE.ASH); // no air
 }
 
-function crack(w, i, x, y, a) {
-    if (a === TYPE.GLASS) shatter(w, i, 40);
+export function crack(w, i, x, y) {
+    if (w.cells[i] === TYPE.GLASS) shatter(w, i, 40);
     else w.set(i, x, y, TYPE.GRAVEL);
 }

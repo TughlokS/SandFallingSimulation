@@ -110,7 +110,8 @@ export function describe(type, force) {
     const heat = heatAt(shot, rate), punch = punchAt(shot, rate);
     const stone = punch / HARD[TYPE.STONE] - BREAK_FROM, wood = punch / HARD[TYPE.WOOD] - BREAK_FROM;
     let effect;
-    if (type === TYPE.STEAM) effect = wood > 0.04 ? 'Strips wood' : shot.mass * rate > 0.6 ? 'Blows piles away' : shot.gentle;
+    if (shot.hot?.[0] < 0) effect = shot.gentle;
+    else if (type === TYPE.STEAM) effect = wood > 0.04 ? 'Strips wood' : shot.mass * rate > 0.6 ? 'Blows piles away' : shot.gentle;
     else if (heat >= VAPORIZES) effect = 'Vaporizes stone';
     else if (heat * between(shot.flow, force) >= MELTS) effect = 'Melts stone';
     else if (heat > 0) effect = shot.gentle;

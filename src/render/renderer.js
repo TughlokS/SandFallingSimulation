@@ -68,18 +68,21 @@ function stain(type, life, shade) {
 }
 const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
 
-// Steam thins out into the background as it ages.
-const STEAM_FADE = 200; // life at which it starts to fade
-const STEAM = heatTable((t, d) => COLOR[TYPE.STEAM].map((v, k) => COLOR[TYPE.EMPTY][k] + (v - d - COLOR[TYPE.EMPTY][k]) * (0.08 + 0.72 * t)));
+// Steam and nitrogen thin out into the background as they age.
+const THINS_FROM = 200; // life
+const thinning = (color, least, most) => heatTable((t, d) => blend(COLOR[TYPE.EMPTY], color.map(v => v - d), least + (most - least) * t));
+const THINS = COLOR.map(() => null);
+THINS[TYPE.STEAM] = thinning(COLOR[TYPE.STEAM], 0.08, 0.8);
+THINS[TYPE.NITROGEN] = thinning(COLOR[TYPE.NITROGEN], 0.1, 0.7);
 
 // The heat view, like a thermal camera: blue is cold, room temperature is dark, and hot
 // goes from red to white. Materials keep a hint of how bright they are, or a cold scene
 // would be one dark patch.
 const HEAT_STOPS = [
-    [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
+    [-190, [170, 238, 255]], [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
     [300, [214, 50, 70]], [600, [244, 118, 28]], [950, [255, 200, 60]], [1300, [255, 255, 235]]
 ];
-const HEAT_FROM = -80, HEAT_TO = 1300, HEAT_STEP = 2; // degrees
+const HEAT_FROM = HEAT_STOPS[0][0], HEAT_TO = 1300, HEAT_STEP = 2; // degrees
 const HEAT_STEPS = (HEAT_TO - HEAT_FROM) / HEAT_STEP + 1, HINT = 0.14;
 const HEAT = new Int32Array(32 * HEAT_STEPS);
 for (const { id, color: [r, g, b] } of ELEMENTS) {
@@ -110,7 +113,8 @@ function glow(type, degrees, shade) {
 }
 
 function liveColor(type, life, shade, degrees) {
-    if (type === TYPE.STEAM) return STEAM[(life >= STEAM_FADE ? LEVELS - 1 : (life * (LEVELS - 1) / STEAM_FADE) | 0) * SHADES + shade];
+    const thins = THINS[type];
+    if (thins !== null) return thins[levelOf(life, 0, THINS_FROM) * SHADES + shade];
     const f = flicker();
     if (type === TYPE.LAVA) {
         const s = shade - (f >> 1);
@@ -135,7 +139,7 @@ function liveColor(type, life, shade, degrees) {
 const ALWAYS_LIVE = new Uint8Array(32);
 for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.ACID, TYPE.NANOBOT]) ALWAYS_LIVE[t] = 1;
 const LIVE = new Uint8Array(32);
-for (const { id } of ELEMENTS) if (id === TYPE.STEAM || BURNS[id] !== 0) LIVE[id] = 1;
+for (const { id } of ELEMENTS) if (THINS[id] || BURNS[id] !== 0) LIVE[id] = 1;
 
 export class Renderer {
     constructor(canvas, world) {

@@ -1,7 +1,7 @@
 // Moving everything that is in the air. A particle checks every cell on its way,
 // so even the fastest one can't skip through a thin wall.
 
-import { TYPE, STATE, STATE_OF, BY_ID, OPEN, MAX_FALL } from '../elements.js';
+import { TYPE, STATE, STATE_OF, BY_ID, OPEN, DENSITY, MAX_FALL } from '../elements.js';
 import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, SPENT } from './flying.js';
 import { UNIT } from './motion.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
@@ -48,7 +48,7 @@ export function fly1(w, p, share) {
         if (tx === cx && ty === cy) { x = nx; y = ny; continue; }
 
         if (tx < 0 || tx >= width || ty >= height) { // the edges of the screen are walls
-            if (dust || OPEN[type]) { alive = false; break; } // gas and fire leave the screen
+            if (dust || (OPEN[type] && DENSITY[type] <= 0)) { alive = false; break; } // fire and light gases leave the screen
             d[p + X] = x; d[p + Y] = y;
             if (!bounce(w, p, tx < 0 || tx >= width, ty >= height)) { land(w, p); alive = false; }
             break;

@@ -6,11 +6,11 @@ export const STATE = { AIR: 0, POWDER: 1, LIQUID: 2, GAS: 3, FIRE: 4, STATIC: 5 
 export const TYPE = {
     EMPTY: 0, SAND: 1, WATER: 2, STONE: 3, FIRE: 4, WOOD: 5, SMOKE: 6, STEAM: 7,
     ACID: 8, OIL: 9, WOOD_OILED: 10, LAVA: 11, ASH: 12, NANOBOT: 13, GRAVEL: 14, GLASS: 15,
-    WET_SAND: 16, SLUDGE: 17, ICE: 18 // ids stop at 31, see World.packCell
+    WET_SAND: 16, SLUDGE: 17, ICE: 18, NITROGEN: 19 // ids stop at 31, see World.packCell
 };
 
 // life: [min, max] steps a new particle starts with.
-//   fire, smoke, steam, nanobot: steps left to live
+//   fire, gases, nanobot: steps left to live. Gases stay below 256, see OILY
 //   oil, wood, oiled wood: burn timer, 0 = not burning
 //   wood, sand, gravel, ash: below 0 is what has soaked in, see OILY
 //   acid: strength, from 8 (pure) to 1 (mostly water)
@@ -40,9 +40,13 @@ export const TYPE = {
 //   low, high: [where it changes, joules the change takes, what it becomes]
 //   fire: temperatures at which it lights from a flame, lights by itself, and burns
 //   reacts: temperature at which something else happens to it, see react in thermal.js
-//   cracks: [temperature, chance per pass] when it is this hot and gets wet
+//   cracks: [degrees, chance per pass] when it is this hot and gets wet, or meets a gas
+//     this much colder than itself
 //   flameMax: a plain flame gets it no hotter than this
 //   gone: joules from a jet that destroy one particle outright
+//   gas: what a gas gives to things it touches, or takes from them when it is cold
+//     rate: joules per degree      most: joules at once      cost: life it loses per joule
+//     stops: things already this warm, or this cold, get nothing
 // soak: what liquids do inside it.
 //   dry: what it is without any
 //   water, oil: how it takes them up
@@ -108,7 +112,10 @@ export const ELEMENTS = [
         shot: { top: 12, rub: 40, punch: 0, mass: 1.2, flow: [4, 10], width: [5, 4], spread: [0.4, 0.12], drag: 0.05, lift: -0.2, fuse: [12, 90] } },
     { id: TYPE.STEAM, key: 'steam', label: 'Steam', group: 'gas', color: [230, 230, 250], density: -1, state: STATE.GAS, life: [120, 300],
         shot: { top: 24, hot: [110, 70], punch: 5, mass: 4, heat: [25, 300], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: -0.2, fuse: [12, 90], gentle: 'Drifts' },
-        heat: { start: 105 } },
+        heat: { start: 105, gas: { rate: 0.2, stops: 95, most: 20, cost: 0.35 } } },
+    { id: TYPE.NITROGEN, key: 'nitrogen', label: 'Nitrogen', group: 'gas', color: [150, 225, 246], density: 1, state: STATE.GAS, life: [160, 250], smother: 0.6,
+        shot: { top: 26, hot: [-190, 40], punch: 1.5, mass: 3, heat: [20, 500], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: 0.15, fuse: [12, 90], gentle: 'Freezes water' },
+        heat: { start: -190, gas: { rate: 0.2, stops: -150, most: 20, cost: 0.35 } } },
     { id: TYPE.ACID, key: 'acid', label: 'Acid', group: 'liquid', color: [50, 205, 50], density: 6, state: STATE.LIQUID, maxFall: 96, glow: true, life: [8, 8],
         hard: 1.5, shot: { top: 44, rub: 70, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, gentle: 'Dissolves slowly' },
         heat: { c: 3.9, k: 0.55, stir: 3, high: [110, 600, TYPE.STEAM], gone: 950 } },
@@ -194,9 +201,10 @@ export const AUTO = new Float32Array(size).fill(Infinity);
 export const BURNS = new Float32Array(size);
 export const ACTS = new Float32Array(size).fill(Infinity); // the lowest of these where anything happens
 export const CRACKS_AT = new Float32Array(size).fill(Infinity), CRACKS = new Float32Array(size);
+export const GAS_STOPS = new Float32Array(size), GAS_MOST = new Float32Array(size), GAS_COST = new Float32Array(size);
 for (const { id, heat } of ELEMENTS) {
     if (!heat) continue;
-    const { start = AMBIENT, c = 0, low, high, fire, flameMax, reacts = Infinity, cracks, gone } = heat;
+    const { start = AMBIENT, c = 0, low, high, fire, flameMax, reacts = Infinity, cracks, gone, gas } = heat;
     START[id] = start;
     CAP[id] = c;
     if (low) { LOW[id] = low[0]; LOW_DONE[id] = low[0] - low[1] / c; LOW_TO[id] = low[2]; }
@@ -205,6 +213,7 @@ for (const { id, heat } of ELEMENTS) {
     if (flameMax) FLAME_MAX[id] = flameMax;
     if (gone) GONE_AT[id] = gone;
     if (cracks) [CRACKS_AT[id], CRACKS[id]] = cracks;
+    if (gas) { GAS_STOPS[id] = gas.stops; GAS_MOST[id] = gas.most; GAS_COST[id] = gas.cost; }
     ACTS[id] = Math.min(HIGH_DONE[id], FLASH[id], reacts);
 }
 
@@ -214,7 +223,7 @@ for (const { id, heat } of ELEMENTS) {
 //   limit: the most joules those two can pass on at once
 //   air: joules per degree and open side, lost to the air      leak: lost to the background
 //   flame: joules per degree a flame gives to what it touches
-//   steam: joules per degree steam gives to what it settles on
+//   gas: joules per degree between a gas and what it touches, 0 for gases that do nothing
 // Huge worlds make half the passes and move twice as much in each.
 const HEAT_SPEED = 120, PASSES = 30;
 const PAIR_CAP = 0.22; // more than this share of the smaller particle's heat would overshoot
@@ -235,7 +244,8 @@ function heatRates(every) {
     }
     // Water and acid carry heat off faster.
     for (const wet of [TYPE.WATER, TYPE.ACID]) for (const { id } of solids) limit[wet << 5 | id] = limit[id << 5 | wet] = 60 * every;
-    return { every, pair, limit, air, leak, flame: 0.016 * every, steam: 0.2 * every };
+    const gas = Float64Array.from({ length: size }, (_, id) => (BY_ID[id]?.heat?.gas?.rate ?? 0) * every);
+    return { every, pair, limit, air, leak, flame: 0.016 * every, gas };
 }
 const HUGE = 600000; // cells
 const RATES = heatRates(1), HUGE_RATES = heatRates(2);
