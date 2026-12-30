@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, ELEMENTS, MATERIALS, BY_ID, HARD, CAP, START, GONE_AT, HIGH_DONE, STATE, STATE_OF, MAX_TEMP } from '../src/elements.js';
-import { shoot, describe, spreadFor, speedFor, jetTemp } from '../src/sim/jet.js';
+import { shoot, describe, firstHit, spreadFor, speedFor, jetTemp } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
-import { X, Y, VX, VY, KIND, POWER, SLOT } from '../src/sim/flying.js';
+import { thermometer } from '../src/input/tools.js';
+import { X, Y, VX, VY, KIND, POWER, SLOT, SPENT } from '../src/sim/flying.js';
 import { drawStreaks } from '../src/render/streaks.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
@@ -219,9 +220,66 @@ test('everything in the air lands in the end, and the screen goes back to sleep'
 test('the values beside the cursor fit what the jet really does', () => {
     for (const { id } of SHOOTABLE) for (let f = 1; f <= 10; f++) {
         const d = describe(id, f / 10);
-        assert.ok(d.name && d.effect && d.metersPerSecond > 0);
+        assert.ok(d.effect && Number.isInteger(d.celsius) && d.metersPerSecond > 0);
         if (/^(Cuts|Vaporizes) stone$/.test(d.effect)) assert.ok(timeThrough(id, f / 10, STONE, { limit: 360 }) < Infinity, `${id} at ${f}0`);
     }
+});
+
+test('a flame says that it melts stone from the force on at which it does', () => {
+    for (const force of [0.2, 0.4, 0.5, 0.6, 0.7, 0.8]) {
+        const w = make(100, 60);
+        box(w, 50, 0, 8, 60, STONE);
+        const seconds = secondsUntil(w, 1, w => w.count(LAVA) > 0, w => { for (let t = 0; t < 2; t++) shoot(w, 10, 30, 1, 0, force, FIRE); });
+        assert.equal(describe(FIRE, force).effect === 'Melts stone', seconds < 0.25, `${force}: ${seconds} seconds`);
+    }
+});
+
+// --- What the jet is about to hit ---
+
+test('the first thing in the way of a jet', () => {
+    const w = make(200, 100);
+    assert.equal(firstHit(w, 20, 50, 1, 0, 1, WATER), null);
+    box(w, 70, 0, 10, 100, STONE);
+    const at = firstHit(w, 20, 50, 1, 0, 1, WATER);
+    between(at.x, 70, 73, 'wall 50 away');
+    between(at.y, 47, 53, 'wall 50 away');
+    w.temp[52 * 200 + 72] = 500; // of the cells around the hit, the hottest
+    assert.deepEqual(firstHit(w, 20, 50, 1, 0, 1, WATER), { x: 72, y: 52 });
+    assert.equal(thermometer(w, 72, 52).celsius, 500);
+    assert.equal(firstHit(w, 20, 50, -1, 0, 1, WATER), null); // out of the screen
+    assert.equal(firstHit(w, 20, 50, 1, 0, 0.1, FIRE), null); // too far for a small flame
+    for (let i = 0; i < 90; i++) w.set((5 + i) * 200 + 30 + (i >> 1), 30 + (i >> 1), 5 + i, GLASS); // one cell thick, slanted
+    const slanted = firstHit(w, 20, 50, 1, 0, 1, WATER);
+    assert.equal(w.cells[slanted.y * 200 + slanted.x], GLASS);
+});
+
+// Where a particle in the middle of the jet first touches something.
+function touches(w, type, speed, dx, dy) {
+    const p = w.flying.add(20.5, 100.5, dx * speed, dy * speed, type, 0, 0, 1200), d = w.flying.data;
+    for (;;) {
+        const before = Math.hypot(d[p + VX], d[p + VY]);
+        step(w);
+        // Landed, or a bounce took much of its speed away.
+        if (d[p + KIND] >= SPENT || Math.hypot(d[p + VX], d[p + VY]) < before * 0.8) return [d[p + X], d[p + Y]];
+    }
+}
+
+test('a jet hits where the readout looks, also when it falls in a curve', () => {
+    for (const type of [WATER, SAND, OIL, LAVA]) for (const force of [0.3, 0.4, 0.6, 1]) for (const dy of [0, -0.4, 0.4]) {
+        const w = make(300, 200), dx = Math.sqrt(1 - dy * dy);
+        box(w, 0, 150, 300, 50, STONE);
+        box(w, 200, 0, 100, 200, STONE);
+        const seen = firstHit(w, 20.5, 100.5, dx, dy, force, type);
+        const [x, y] = touches(w, type, speedFor(BY_ID[type].shot, force), dx, dy);
+        assert.ok(Math.hypot(seen.x - x, seen.y - y) <= 3, `${BY_ID[type].key} at ${force}, ${dy}: ${seen.x} ${seen.y}, not ${x} ${y}`);
+    }
+});
+
+test('drops that fall across the jet are not in its way', () => {
+    const w = make(200, 100);
+    box(w, 100, 0, 10, 100, STONE);
+    for (let y = 20; y < 80; y += 4) { w.set(y * 200 + 60, 60, y, WATER); w.vy[y * 200 + 60] = 40; }
+    assert.ok(firstHit(w, 20, 50, 1, 0, 1, WATER).x >= 100);
 });
 
 test('a jet right at the edge of the screen never leaves the grid', () => {

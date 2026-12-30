@@ -37,13 +37,14 @@ const CLEAN_CUT = 0.7;     // share of top speed at which water cuts glass witho
 const GRINDS_FROM = 0.3;   // share of top speed at which grains grind each other down
 const SHATTER_FROM = 0.45; // share of top speed at which grains break on hard things
 
+// Particles still falling are no wall. Without this, a stream that meets its own
+// drips would clog up in mid-air.
+export const isFalling = (w, j, y) => STATE_OF[w.cells[j]] !== STATE.STATIC &&
+    ((y < w.height - 1 && OPEN[w.cells[j + w.width]] !== 0) || w.vy[j] >= UNIT);
+
 export function hit(w, p, j, x, y, there, type) {
     const result = collide(w, p, j, x, y, there, type);
-    // Particles still falling are no wall. Without this, a stream that meets its own
-    // drips would clog up in mid-air.
-    if (result === BOUNCED && STATE_OF[there] !== STATE.STATIC && w.cells[j] === there &&
-        ((y < w.height - 1 && OPEN[w.cells[j + w.width]]) || w.vy[j] >= UNIT)) return THROUGH;
-    return result;
+    return result === BOUNCED && w.cells[j] === there && isFalling(w, j, y) ? THROUGH : result;
 }
 
 function collide(w, p, j, x, y, there, type) {

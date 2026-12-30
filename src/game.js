@@ -6,7 +6,7 @@ import { Renderer } from './render/renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
-import { shoot } from './sim/jet.js';
+import { shoot, firstHit } from './sim/jet.js';
 import { ToolState, fullPull, NO_FORCE_PX } from './tool-state.js';
 import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
 
@@ -298,12 +298,26 @@ export class Game extends EventTarget {
         const a = this.aim;
         // A solid chosen in the middle of a shot only pauses it.
         if (!a || a.force === 0 || this.tool !== 'jet') return;
-        const box = this.stage.getBoundingClientRect();
-        const x = (a.fromX - box.left) / this.cellSize;
-        const y = this.world.height - (box.bottom - a.fromY) / this.cellSize;
-        // Like a slingshot, it fires away from the pull.
+        const { x, y, dx, dy } = this.aimLine();
+        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx, dy, a.force, this.paintType, this.spread);
+    }
+
+    // Where the jet starts in the world, and its direction. Like a slingshot, it fires
+    // away from the pull.
+    aimLine() {
+        const a = this.aim, box = this.stage.getBoundingClientRect();
         const dx = a.fromX - a.toX, dy = a.fromY - a.toY, length = Math.hypot(dx, dy);
-        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx / length, dy / length, a.force, this.paintType, this.spread);
+        return {
+            x: (a.fromX - box.left) / this.cellSize, y: this.world.height - (box.bottom - a.fromY) / this.cellSize,
+            dx: dx / length, dy: dy / length
+        };
+    }
+
+    // What the jet is hitting, like temperatureAt.
+    aimedAt() {
+        const { x, y, dx, dy } = this.aimLine();
+        const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType);
+        return at && thermometer(this.world, at.x, at.y);
     }
 
     // --- Picking and measuring ---

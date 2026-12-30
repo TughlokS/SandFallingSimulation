@@ -3,13 +3,12 @@
 
 import { TYPE, BY_KEY, BY_ID, cssColor } from '../elements.js';
 
-const READ_MS = 120;     // the thermometer changes no more often than this, so it can be read
+export const READ_MS = 120; // what is measured changes no more often than this, so it can be read
 const ABOVE_FINGER = 56; // pixels
 
-const describe = ({ type, celsius, state }) => {
-    const degrees = `${celsius < 0 ? '\u2212' : ''}${Math.abs(celsius)} \u00b0C`;
-    return `${type === TYPE.EMPTY ? 'Air' : BY_ID[type].label}, ${degrees}${state && `, ${state}`}`;
-};
+export const degrees = celsius => `${celsius < 0 ? '\u2212' : ''}${Math.abs(celsius).toLocaleString('en')} \u00b0C`;
+export const describeCell = ({ type, celsius, state }) =>
+    `${type === TYPE.EMPTY ? 'Air' : BY_ID[type].label}, ${degrees(celsius)}${state && `, ${state}`}`;
 
 export function setupCursor(game, stage) {
     const ring = document.getElementById('cursor');
@@ -57,7 +56,7 @@ export function setupCursor(game, stage) {
         readAt = now;
         const at = game.temperatureAt(atX, atY);
         // Beside a mouse, reading the empty air all the time would only be in the way.
-        const text = at && (probing || at.type !== TYPE.EMPTY) ? describe(at) : '';
+        const text = at && (probing || at.type !== TYPE.EMPTY) ? describeCell(at) : '';
         if (text === reading.textContent) return false;
         reading.textContent = text;
         if (probing) dot.style.setProperty('--color', cssColor(BY_ID[at ? at.type : TYPE.EMPTY]));

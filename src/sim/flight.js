@@ -7,8 +7,12 @@ import { UNIT } from './motion.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
 const PULL = 1 / UNIT;   // gravity, in cells per tick squared
-const DUST_DRAG = 0.04;
+const DUST_DRAG = 0.04, DUST_PULL = 0.6 * PULL;
 const DRIFTS = 0.7;      // slower gas, fire and nano bots go back to moving by themselves
+
+// Speed lost to the air, as a share per tick. A full-force jet keeps going.
+export const dragAt = (shot, speed) => shot.drag * Math.max(0, 1 - speed / shot.top);
+export const pullOn = shot => PULL * (shot.lift ?? 1);
 
 // One tick for everything in the air.
 export function fly(w) {
@@ -31,11 +35,9 @@ export function fly1(w, p, share) {
     d[p + PY] = d[p + Y];
 
     const speed = Math.hypot(d[p + VX], d[p + VY]);
-    // Slow particles lose speed to the air first. A full-force jet keeps going.
-    const drag = dust ? DUST_DRAG : shot.drag * Math.max(0, 1 - speed / shot.top);
-    const keep = 1 - drag * share;
+    const keep = 1 - (dust ? DUST_DRAG : dragAt(shot, speed)) * share;
     d[p + VX] *= keep;
-    d[p + VY] = d[p + VY] * keep + PULL * (dust ? 0.6 : shot.lift ?? 1) * share;
+    d[p + VY] = d[p + VY] * keep + (dust ? DUST_PULL : pullOn(shot)) * share;
 
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(d[p + VX]), Math.abs(d[p + VY])) * share));
     let x = d[p + X], y = d[p + Y], cx = Math.floor(x), cy = Math.floor(y);

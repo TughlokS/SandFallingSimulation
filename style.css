@@ -441,9 +441,12 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.25); }
     font-variant-numeric: tabular-nums;
 }
 #aim-force { min-width: 1.75em; font-size: 26px; font-weight: 600; line-height: 1; text-align: center; }
-#aim-info .lines { display: flex; flex-direction: column; min-width: 104px; font-size: 12px; line-height: 1.35; }
-#aim-name { font-weight: 600; }
-#aim-detail, #aim-effect { color: var(--text-soft); }
+/* Wide enough for most of what it can say, or it would move with every new number. */
+#aim-info .lines { display: flex; flex-direction: column; min-width: 150px; font-size: 12px; line-height: 1.35; }
+#aim-heat { font-size: 15px; font-weight: 600; }
+#aim-speed, #aim-effect { color: var(--text-soft); }
+#aim-hits { margin-top: 4px; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+#aim-info span:empty { display: none; }
 .aiming #cursor-label { opacity: 0; }
 
 #hint {

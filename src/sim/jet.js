@@ -1,7 +1,8 @@
 // The jet: how force turns into speed, spread and power, and what it can do.
 
-import { TYPE, BY_ID, HARD, SHADES, LIFE_MIN, LIFE_RANGE, START } from '../elements.js';
-import { fly1 } from './flight.js';
+import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START } from '../elements.js';
+import { fly1, dragAt, pullOn } from './flight.js';
+import { isFalling } from './impact.js';
 
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
 const between = ([a, b], t) => a + (b - a) * t;
@@ -56,7 +57,51 @@ export const punchAt = (shot, rate) => shot.punch * rate * rate;
 export const heatAt = (shot, rate) => shot.heat ? shot.heat[0] + shot.heat[1] * rate ** 3 : 0;
 export const BREAK_FROM = 0.008; // weaker hits than this never leave a mark
 
-const MELTS = 700, VAPORIZES = 18000; // joules per hit that do this to stone soon enough to notice
+// The first thing in the way of the middle of a jet, as { x, y }, or null. It flies like
+// one particle, see fly1.
+export function firstHit(w, x, y, dx, dy, force, type) {
+    const { shot } = BY_ID[type], speed = speedFor(shot, force), { cells, width, height } = w;
+    const stops = (tx, ty) => !OPEN[cells[ty * width + tx]] && !isFalling(w, ty * width + tx, ty);
+    let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y);
+    for (let ticks = shot.fuse ? shot.fuse[1] : NO_LIMIT; ticks > 0; ticks--) {
+        const keep = 1 - dragAt(shot, Math.hypot(vx, vy));
+        vx *= keep;
+        vy = vy * keep + pullOn(shot);
+        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy))));
+        for (let s = 0; s < steps; s++) {
+            x += vx / steps;
+            y += vy / steps;
+            const tx = Math.floor(x), ty = Math.floor(y);
+            if (tx === cx && ty === cy) continue;
+            if (tx < 0 || tx >= width || ty >= height) return null;
+            if (ty >= 0) {
+                if (stops(tx, ty)) return hottestNear(w, tx, ty);
+                if (tx !== cx && ty !== cy && cy >= 0 && stops(tx, cy) && stops(cx, ty)) return hottestNear(w, tx, cy);
+            }
+            cx = tx;
+            cy = ty;
+        }
+    }
+    return null;
+}
+
+// A jet is wider than one cell, and never hits the same one for long.
+const NEAR = 3;
+function hottestNear(w, x, y) {
+    const { cells, temp, width, height } = w, type = cells[y * width + x];
+    let best = y * width + x;
+    for (let ny = Math.max(0, y - NEAR); ny <= Math.min(height - 1, y + NEAR); ny++) {
+        for (let nx = Math.max(0, x - NEAR); nx <= Math.min(width - 1, x + NEAR); nx++) {
+            const n = ny * width + nx;
+            if (cells[n] === type && temp[n] > temp[best]) best = n;
+        }
+    }
+    return { x: best % width, y: Math.floor(best / width) };
+}
+
+// What does this to stone soon enough to notice.
+const MELTS = 2000;      // joules per tick
+const VAPORIZES = 18000; // joules per hit
 
 // For the values beside the cursor.
 export function describe(type, force) {
@@ -67,7 +112,7 @@ export function describe(type, force) {
     let effect;
     if (type === TYPE.STEAM) effect = wood > 0.04 ? 'Strips wood' : shot.mass * rate > 0.6 ? 'Blows piles away' : shot.gentle;
     else if (heat >= VAPORIZES) effect = 'Vaporizes stone';
-    else if (heat >= MELTS) effect = 'Melts stone';
+    else if (heat * between(shot.flow, force) >= MELTS) effect = 'Melts stone';
     else if (heat > 0) effect = shot.gentle;
     else if (stone > 0.05) effect = 'Cuts stone';
     else if (stone > 0) effect = 'Wears stone down';
@@ -77,7 +122,7 @@ export function describe(type, force) {
     else if (shot.mass * rate > 0.6) effect = 'Blows piles away';
     else effect = shot.gentle ?? 'Gentle push';
     return {
-        name: shot.names[force < 0.4 ? 0 : force < 0.8 ? 1 : 2],
+        celsius: Math.round(jetTemp(shot, rate, START[type])),
         metersPerSecond: speedFor(shot, force) * 1.2, // 120 ticks a second, 100 cells a meter
         effect
     };
