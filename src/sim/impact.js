@@ -4,8 +4,8 @@
 // things chip away bit by bit, and loose things are thrown aside. A particle that
 // is much stronger than what it hits goes straight through and loses some power.
 
-import { TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, ROCK, SMOTHER, ACID_COST, MELT_HEAT, VAPOR_HEAT } from '../elements.js';
-import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, DUST } from './flying.js';
+import { TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, ROCK, SMOTHER, ACID_COST, START, MELT_HEAT, VAPOR_HEAT } from '../elements.js';
+import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, DUST } from './flying.js';
 import { punchAt, heatAt, BREAK_FROM } from './jet.js';
 import { UNIT } from './motion.js';
 import { light, dampen, putOut } from './burning.js';
@@ -251,13 +251,13 @@ function strike(w, p, j, x, y, there, type, shot, rate) {
 // Stone breaks into gravel, sand or dust, and wood into splinters. Fine grains leave
 // mostly dust, so sandblasting a wall ends with less material than it began with.
 function chip(w, p, j, x, y, there, type) {
-    const shade = w.shade[j], r = w.rand();
+    const shade = w.shade[j], temp = w.temp[j], r = w.rand();
     w.set(j, x, y, TYPE.EMPTY);
     const fine = type === TYPE.SAND || type === TYPE.WET_SAND;
     const kind = there !== TYPE.STONE ? there | DUST
         : r < (fine ? 0.12 : 0.4) ? TYPE.GRAVEL
         : r < (fine ? 0.22 : 0.5) ? TYPE.SAND : there | DUST;
-    toss(w, p, x, y, kind, shade, 0, 3);
+    toss(w, p, x, y, kind, shade, 0, 3, temp);
 }
 
 // Fast grains wear each other down: gravel to sand, and sand to dust.
@@ -278,9 +278,9 @@ function shove(w, p, j, x, y, there, type, shot, rate, speed) {
     there = w.cells[j];
     const push = shot.mass * rate * d[p + POWER] / HARD[there] - 0.1;
     if (push <= 0 || w.flying.full || w.rand() >= push) return BOUNCED;
-    const shade = w.shade[j], life = w.life[j];
+    const shade = w.shade[j], life = w.life[j], temp = w.temp[j];
     w.set(j, x, y, TYPE.EMPTY);
-    toss(w, p, x, y, there, shade, life, Math.min(SPLASH_SPEED, 1 + speed * 0.3 * Math.min(1, push)));
+    toss(w, p, x, y, there, shade, life, Math.min(SPLASH_SPEED, 1 + speed * 0.3 * Math.min(1, push)), temp);
     if (push < 1.5) return BOUNCED;
     // Plowing on, a bit slower for every particle it moved.
     const slow = 1 - Math.min(0.5, 0.25 / push);
@@ -290,14 +290,14 @@ function shove(w, p, j, x, y, there, type, shot, rate, speed) {
 }
 
 // Send material flying from a cell: onward if there is room, otherwise back out.
-function toss(w, p, x, y, kind, shade, life, speed) {
+function toss(w, p, x, y, kind, shade, life, speed, temp) {
     const d = w.flying.data, v = Math.hypot(d[p + VX], d[p + VY]) || 1;
     const ux = d[p + VX] / v, uy = d[p + VY] / v;
     const bx = Math.floor(x + 0.5 + ux * 2), by = Math.floor(y + 0.5 + uy * 2);
     const onward = bx >= 0 && bx < w.width && by >= 0 && by < w.height && OPEN[w.cells[by * w.width + bx]];
     const angle = Math.atan2(uy, ux) + (onward ? 0 : Math.PI) + (w.rand() - 0.5) * (onward ? 1 : 2.2);
     const s = speed * (0.3 + 0.7 * w.rand());
-    w.flying.add(x + 0.5, y + 0.5, Math.cos(angle) * s, Math.sin(angle) * s, kind, shade, life, (kind & DUST) ? 14 + 20 * w.rand() : 1200);
+    w.flying.add(x + 0.5, y + 0.5, Math.cos(angle) * s, Math.sin(angle) * s, kind, shade, life, (kind & DUST) ? 14 + 20 * w.rand() : 1200, temp);
 }
 
 // --- Small things for the eye ---
@@ -315,6 +315,7 @@ function puff(w, p, type) {
 function turnInto(d, p, type) {
     d[p + KIND] = type;
     d[p + LIFE] = 0;
+    if (OPEN[type]) d[p + TEMP] = START[type];
 }
 
 // --- Bouncing and passing by ---

@@ -33,42 +33,67 @@ export const TYPE = {
 // acid: [strength it takes to dissolve one particle, chance per reaction].
 // smother: how well it puts out flames it touches.
 // grain: how strongly the per-particle shade darkens the color.
+// heat: how it takes up, passes on and loses heat. Temperatures are in degrees Celsius.
+//   start: temperature of a new particle, 20 when left out
+//   c: joules that make one particle one degree hotter. Air, gas and fire have none.
+//   k: how well it conducts      stir: how much faster its own currents carry heat
+//   air: share of the usual loss to the air
+//   low, high: [where it changes into something else, joules the change takes]
+//   fire: temperatures at which it lights from a flame, lights by itself, and burns
+//   flameMax: a plain flame gets it no hotter than this
+//   gone: joules from a jet that destroy one particle outright
 export const ELEMENTS = [
     { id: TYPE.EMPTY, key: 'empty', label: 'Empty', color: [7, 7, 8], density: 0, state: STATE.AIR },
     { id: TYPE.SAND, key: 'sand', label: 'Sand', group: 'powder', color: [235, 200, 117], density: 10, state: STATE.POWDER, maxFall: 100,
-        acid: [7, 0.02], smother: 0.12, hard: 2, shot: { top: 30, punch: 12, wear: 0.7, mass: 8, flow: [6, 14], width: [5, 4], spread: [0.3, 0.035], drag: 0.004, bounce: 0.3, names: ['Sand spray', 'Sandblaster', 'Abrasive jet'] } },
+        acid: [7, 0.02], smother: 0.12, hard: 2, shot: { top: 30, punch: 12, wear: 0.7, mass: 8, flow: [6, 14], width: [5, 4], spread: [0.3, 0.035], drag: 0.004, bounce: 0.3, names: ['Sand spray', 'Sandblaster', 'Abrasive jet'] },
+        heat: { c: 1.3, k: 0.2, high: [500, 340], flameMax: 480, gone: 14000 } },
     { id: TYPE.GRAVEL, key: 'gravel', label: 'Gravel', group: 'powder', color: [150, 143, 130], density: 12, state: STATE.POWDER, maxFall: 112, grain: 2.4,
-        acid: [6, 0.04], smother: 0.04, hard: 3.5, shot: { top: 36, punch: 42, wear: 0.4, mass: 14, flow: [2, 5], width: [5, 3], spread: [0.26, 0.04], drag: 0.001, bounce: 0.35, blast: 0.4, names: ['Gravel toss', 'Slingshot', 'Shotgun'] } },
+        acid: [6, 0.04], smother: 0.04, hard: 3.5, shot: { top: 36, punch: 42, wear: 0.4, mass: 14, flow: [2, 5], width: [5, 3], spread: [0.26, 0.04], drag: 0.001, bounce: 0.35, blast: 0.4, names: ['Gravel toss', 'Slingshot', 'Shotgun'] },
+        heat: { c: 1.4, k: 0.7, high: [850, 3060], flameMax: 800, gone: 16000 } },
     { id: TYPE.WATER, key: 'water', label: 'Water', group: 'liquid', color: [79, 164, 184], density: 5, state: STATE.LIQUID, maxFall: 100,
-        hard: 1.5, shot: { top: 50, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, names: ['Garden hose', 'Pressure washer', 'Water cutter'], gentle: 'Puts out fire' } },
+        hard: 1.5, shot: { top: 50, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, names: ['Garden hose', 'Pressure washer', 'Water cutter'], gentle: 'Puts out fire' },
+        heat: { c: 4.2, k: 0.6, stir: 3, low: [0, 80], high: [100, 600], gone: 936 } },
     { id: TYPE.STONE, key: 'stone', label: 'Stone', group: 'static', color: [82, 79, 69], density: 100, state: STATE.STATIC,
-        acid: [6, 0.035], hard: 60 },
+        acid: [6, 0.035], hard: 60,
+        heat: { c: 2.2, k: 1.7, high: [850, 2400], flameMax: 800, gone: 23000 } },
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', group: 'static', color: [139, 90, 43], density: 100, state: STATE.STATIC,
-        acid: [4, 0.07], hard: 18 },
+        acid: [4, 0.07], hard: 18,
+        heat: { c: 1.1, k: 0.12, fire: { flash: 300, auto: 350, burns: 950 }, gone: 2700 } },
     { id: TYPE.FIRE, key: 'fire', label: 'Fire', group: 'special', color: [255, 69, 0], density: -1, state: STATE.FIRE, life: [80, 120], glow: true,
-        shot: { top: 50, punch: 0, mass: 3, heat: [5, 2600], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], names: ['Flamethrower', 'Rocket jet', 'Laser'], gentle: 'Sets wood on fire' } },
+        shot: { top: 50, punch: 0, mass: 3, heat: [5, 2600], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], names: ['Flamethrower', 'Rocket jet', 'Laser'], gentle: 'Sets wood on fire' },
+        heat: { start: 1100 } },
     { id: TYPE.SMOKE, key: 'smoke', label: 'Smoke', group: 'gas', color: [136, 136, 136], density: -2, state: STATE.GAS, life: [80, 120],
         shot: { top: 12, punch: 0, mass: 1.2, flow: [4, 10], width: [5, 4], spread: [0.4, 0.12], drag: 0.05, lift: -0.2, fuse: [12, 90], names: ['Smoke puff', 'Smoke machine', 'Smoke cannon'] } },
     { id: TYPE.STEAM, key: 'steam', label: 'Steam', group: 'gas', color: [230, 230, 250], density: -1, state: STATE.GAS, life: [120, 300],
-        shot: { top: 24, punch: 5, mass: 4, heat: [1, 60], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: -0.2, fuse: [12, 90], names: ['Kettle', 'Steam vent', 'Steam lance'], gentle: 'Drifts' } },
+        shot: { top: 24, punch: 5, mass: 4, heat: [1, 60], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: -0.2, fuse: [12, 90], names: ['Kettle', 'Steam vent', 'Steam lance'], gentle: 'Drifts' },
+        heat: { start: 105 } },
     { id: TYPE.ACID, key: 'acid', label: 'Acid', group: 'liquid', color: [50, 205, 50], density: 6, state: STATE.LIQUID, maxFall: 96, glow: true, life: [8, 8],
-        hard: 1.5, shot: { top: 44, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, names: ['Acid spray', 'Acid washer', 'Etching jet'], gentle: 'Dissolves slowly' } },
+        hard: 1.5, shot: { top: 44, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, names: ['Acid spray', 'Acid washer', 'Etching jet'], gentle: 'Dissolves slowly' },
+        heat: { c: 3.9, k: 0.55, stir: 3, high: [110, 600], gone: 950 } },
     { id: TYPE.OIL, key: 'oil', label: 'Oil', group: 'liquid', color: [51, 51, 51], density: 2, state: STATE.LIQUID, maxFall: 80,
-        acid: [3, 0.015], hard: 1.2, shot: { top: 40, punch: 5, mass: 6, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.015], drag: 0.006, bounce: 0.2, names: ['Oil spray', 'Fuel jet', 'Injector'], gentle: 'Soaks wood' } },
+        acid: [3, 0.015], hard: 1.2, shot: { top: 40, punch: 5, mass: 6, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.015], drag: 0.006, bounce: 0.2, names: ['Oil spray', 'Fuel jet', 'Injector'], gentle: 'Soaks wood' },
+        heat: { c: 1.6, k: 0.15, stir: 6, fire: { flash: 60, auto: 230, burns: 1100 }, gone: 420 } },
     { id: TYPE.WOOD_OILED, key: 'wood-oiled', label: 'Oiled Wood', group: 'static', color: [74, 59, 42], density: 100, state: STATE.STATIC,
-        acid: [5, 0.05], hard: 16 },
+        acid: [5, 0.05], hard: 16,
+        heat: { c: 1.2, k: 0.14, fire: { flash: 200, auto: 320, burns: 1000 }, gone: 2700 } },
     { id: TYPE.LAVA, key: 'lava', label: 'Lava', group: 'liquid', color: [255, 100, 0], density: 50, state: STATE.LIQUID, maxFall: 56, life: [1200, 1800],
-        hard: 7, shot: { top: 26, punch: 16, mass: 16, heat: [30, 700], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, names: ['Lava spill', 'Lava cannon', 'Thermal lance'], gentle: 'Sets wood on fire' } },
+        hard: 7, shot: { top: 26, punch: 16, mass: 16, heat: [30, 700], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, names: ['Lava spill', 'Lava cannon', 'Thermal lance'], gentle: 'Sets wood on fire' },
+        heat: { start: 1250, c: 3.5, k: 0.6, stir: 5, air: 0.3, low: [850, 2400], gone: 23000 } },
     { id: TYPE.ASH, key: 'ash', label: 'Ash', group: 'powder', color: [160, 160, 160], density: 3, state: STATE.POWDER, maxFall: 12,
-        hard: 0.6, shot: { top: 16, punch: 0.8, mass: 2, flow: [5, 12], width: [5, 4], spread: [0.4, 0.1], drag: 0.03, lift: 0.3, bounce: 0.1, names: ['Ash cloud', 'Dust blower', 'Dust cannon'] } },
+        hard: 0.6, shot: { top: 16, punch: 0.8, mass: 2, flow: [5, 12], width: [5, 4], spread: [0.4, 0.1], drag: 0.03, lift: 0.3, bounce: 0.1, names: ['Ash cloud', 'Dust blower', 'Dust cannon'] },
+        heat: { c: 0.4, k: 0.08, gone: 1000 } },
     { id: TYPE.NANOBOT, key: 'nanobot', label: 'Nano Bot', group: 'special', color: [255, 50, 110], density: 15, state: STATE.LIQUID, life: [90, 90], glow: true,
-        acid: [4, 0.08], hard: 5, shot: { top: 36, punch: 10, mass: 8, flow: [1, 2], width: [4, 2], spread: [0.3, 0.02], drag: 0.002, bounce: 0.2, names: ['Nano swarm', 'Nano darts', 'Nano needle'], gentle: 'Eats what it hits' } },
+        acid: [4, 0.08], hard: 5, shot: { top: 36, punch: 10, mass: 8, flow: [1, 2], width: [4, 2], spread: [0.3, 0.02], drag: 0.002, bounce: 0.2, names: ['Nano swarm', 'Nano darts', 'Nano needle'], gentle: 'Eats what it hits' },
+        heat: { c: 2.0, k: 5.0 } },
     { id: TYPE.GLASS, key: 'glass', label: 'Glass', group: 'static', color: [178, 206, 204], density: 100, state: STATE.STATIC, grain: 0.6, glint: 50,
-        hard: 9 },
+        hard: 9,
+        heat: { c: 2.0, k: 1.0, high: [1400, 1470], gone: 20000 } },
     { id: TYPE.WET_SAND, key: 'wet-sand', label: 'Wet Sand', group: 'powder', color: [158, 122, 66], density: 11, state: STATE.POWDER, maxFall: 106,
-        acid: [8, 0.015], smother: 0.3, hard: 3, shot: { top: 24, punch: 8, wear: 0.5, mass: 11, flow: [5, 11], width: [5, 4], spread: [0.24, 0.04], drag: 0.003, bounce: 0.05, names: ['Sand clods', 'Slurry pump', 'Slurry cutter'], gentle: 'Smothers fire' } },
+        acid: [8, 0.015], smother: 0.3, hard: 3, shot: { top: 24, punch: 8, wear: 0.5, mass: 11, flow: [5, 11], width: [5, 4], spread: [0.24, 0.04], drag: 0.003, bounce: 0.05, names: ['Sand clods', 'Slurry pump', 'Slurry cutter'], gentle: 'Smothers fire' },
+        heat: { c: 2.6, k: 2.0, high: [100, 250], gone: 15000 } },
     { id: TYPE.SLUDGE, key: 'sludge', label: 'Sludge', group: 'liquid', color: [66, 76, 94], density: 8, state: STATE.LIQUID, maxFall: 64,
-        smother: 0.4, hard: 2.5, shot: { top: 20, punch: 3, mass: 12, flow: [5, 10], width: [5, 4], spread: [0.26, 0.05], drag: 0.008, bounce: 0, names: ['Sludge splat', 'Mudslinger', 'Mud cannon'], gentle: 'Smothers fire' } }
+        smother: 0.4, hard: 2.5, shot: { top: 20, punch: 3, mass: 12, flow: [5, 10], width: [5, 4], spread: [0.26, 0.05], drag: 0.008, bounce: 0, names: ['Sludge splat', 'Mudslinger', 'Mud cannon'], gentle: 'Smothers fire' },
+        heat: { c: 3.2, k: 1.2, stir: 2, high: [100, 400], gone: 3500 } }
 ];
 
 export const GROUPS = ['powder', 'liquid', 'gas', 'static', 'special'];
@@ -97,6 +122,22 @@ for (const e of ELEMENTS) {
         LIFE_RANGE[e.id] = e.life[1] - e.life[0];
     }
     OPEN[e.id] = e.state === STATE.AIR || e.state === STATE.GAS || e.state === STATE.FIRE ? 1 : 0;
+}
+
+// Heat. A stored temperature may run past the point where the material changes. What it
+// runs over by is how far the melting or boiling has come. LOW and HIGH are the limits
+// of the temperature it really has.
+export const AMBIENT = 20;
+export const START = new Float32Array(size).fill(AMBIENT);
+export const CAP = new Float32Array(size); // 0: holds no heat of its own
+export const LOW = new Float32Array(size).fill(-Infinity);
+export const HIGH = new Float32Array(size).fill(Infinity);
+for (const { id, heat } of ELEMENTS) {
+    if (!heat) continue;
+    START[id] = heat.start ?? AMBIENT;
+    CAP[id] = heat.c ?? 0;
+    if (heat.low) LOW[id] = heat.low[0];
+    if (heat.high) HIGH[id] = heat.high[0];
 }
 
 export const HARD = new Float32Array(size);

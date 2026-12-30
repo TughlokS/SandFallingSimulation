@@ -12,9 +12,9 @@ export function fling(w, i, x, y, cx, cy, speed) {
     if (f.full || STATE_OF[type] === STATE.STATIC || OPEN[type]) return false;
     const dx = x - cx + w.rand() - 0.5, dy = y - cy + w.rand() - 0.5, d = Math.hypot(dx, dy) || 1;
     const v = speed * (0.35 + 0.65 * w.rand());
-    const shade = w.shade[i], life = w.life[i];
+    const shade = w.shade[i], life = w.life[i], temp = w.temp[i];
     w.set(i, x, y, TYPE.EMPTY);
-    f.add(x + 0.5, y + 0.5, dx / d * v, dy / d * v - speed * 0.3, type, shade, life, NO_LIMIT);
+    f.add(x + 0.5, y + 0.5, dx / d * v, dy / d * v - speed * 0.3, type, shade, life, NO_LIMIT, temp);
     return true;
 }
 

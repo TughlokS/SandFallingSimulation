@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { TYPE, BY_ID, ELEMENTS } from '../src/elements.js';
 import { stamp, line, fill } from '../src/input/tools.js';
 import { UndoHistory } from '../src/history/undo.js';
-import { Playback } from '../src/history/playback.js';
+import { Playback, RECORD } from '../src/history/playback.js';
 import { step } from '../src/sim/step.js';
 import { make, box, run, particles, awakeCount } from './helpers.js';
 
@@ -140,7 +140,7 @@ test('an edit made while paused can be stepped over', () => {
 test('history survives wrapping around its buffer and a resize (I3)', () => {
     const w = make(100, 60);
     const play = new Playback(w);
-    play.buffer = new Int32Array(w.chunkCount * 1025 * 7);
+    play.allocate(w.chunkCount * RECORD * 7);
     const seen = [];
     box(w, 0, 0, 100, 30, LAVA);
     w.markEdits();

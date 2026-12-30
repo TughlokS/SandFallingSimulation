@@ -2,7 +2,7 @@
 // so even the fastest one can't skip through a thin wall.
 
 import { TYPE, STATE, STATE_OF, BY_ID, OPEN, MAX_FALL } from '../elements.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, SLOT, DUST, SPENT } from './flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, SPENT } from './flying.js';
 import { UNIT } from './motion.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
@@ -96,7 +96,7 @@ export function land(w, p) {
     const to = i >= 0 ? i : freeCell(w, x, Math.max(0, y), -1);
     if (to < 0) return;
     const tx = to % w.width, ty = (to / w.width) | 0;
-    w.set(to, tx, ty, type);
+    w.set(to, tx, ty, type, d[p + TEMP]);
     w.shade[to] = d[p + SHADE];
     if (d[p + LIFE] !== 0) w.life[to] = d[p + LIFE];
     const state = STATE_OF[type];

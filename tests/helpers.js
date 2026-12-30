@@ -20,3 +20,5 @@ export function meanRow(w, type) {
     w.cells.forEach((t, i) => { if (t === type) { sum += Math.floor(i / w.width); n++; } });
     return sum / n;
 }
+export const temp = (w, x, y) => w.temp[y * w.width + x];
+export const warmCount = w => w.warm.reduce((n, a) => n + a, 0);
