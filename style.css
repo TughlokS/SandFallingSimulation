@@ -141,7 +141,7 @@ button:active:not([aria-disabled="true"]) { background: var(--selected); }
 
 .material-icon { display: block; width: 24px; height: 24px; flex-shrink: 0; pointer-events: none; }
 
-/* Shortcut labels, shown while Ctrl is held */
+/* Shortcut labels, shown while Alt is held */
 kbd { font: inherit; white-space: nowrap; }
 button kbd {
     position: absolute;

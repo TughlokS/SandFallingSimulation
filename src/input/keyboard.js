@@ -3,14 +3,6 @@ const TOOL_KEYS = { b: 'brush', e: 'eraser', f: 'fill', i: 'picker' };
 export function setupKeyboard(game, clearHold, library) {
     let sizing = null; // { code, timer } while [ or ] is held
 
-    // Tapping Alt switches the jet on and off. It has to be pressed and released on
-    // its own, so Alt+Tab and other combinations do nothing.
-    let altAlone = false;
-    const tapJet = () => { altAlone = false; game.toggleJet(); };
-    // Alt+click right away: switch before the click lands.
-    window.addEventListener('pointerdown', () => { if (altAlone && !library.open) tapJet(); }, { capture: true });
-    window.addEventListener('wheel', () => { altAlone = false; }, { capture: true, passive: true });
-
     const stopSizing = () => {
         if (sizing) clearInterval(sizing.timer);
         sizing = null;
@@ -29,17 +21,28 @@ export function setupKeyboard(game, clearHold, library) {
         sizing = { code, timer: setInterval(change, 50) };
     }
 
+    // Holding Ctrl, or Cmd, is the jet. Holding Alt shows the shortcuts.
+    const holdJet = held => {
+        if (held !== game.tools.jetHeld) stopSizing(); // or it would go on with the other tool
+        game.holdJet(held);
+    };
+    const showShortcuts = shown => document.body.classList.toggle('show-shortcuts', shown);
+    // Key presses and releases can get lost in another window. Every click knows better.
+    window.addEventListener('pointerdown', e => holdJet(e.ctrlKey || e.metaKey), { capture: true });
+
     window.addEventListener('keydown', e => {
         if (library.open) return; // it has a search field
         const key = e.key.toLowerCase(); // works with Shift and Caps Lock
         if (key === 'alt') {
-            if (!e.repeat) altAlone = !e.ctrlKey && !e.metaKey && !e.shiftKey && !game.aim;
+            showShortcuts(true);
             return e.preventDefault(); // or the browser opens its menu
         }
-        altAlone = false;
-        if (key === 'control' || key === 'meta') return document.body.classList.add('show-shortcuts');
+        if (key === 'control' || key === 'meta') return holdJet(true);
+        if (key === 'shift') { if (game.aim) game.moveAim(game.aim.toX, game.aim.toY, true); return; }
 
-        if (e.ctrlKey || e.metaKey) {
+        // These also work while Ctrl holds the jet.
+        const withJet = e.ctrlKey && !e.metaKey && ['Space', 'ArrowLeft', 'ArrowRight', 'BracketLeft', 'BracketRight'].includes(e.code);
+        if ((e.ctrlKey || e.metaKey) && !withJet) {
             if (key === 'z') e.shiftKey ? game.redo() : game.undo();
             else if (key === 'y') game.redo();
             else if (key === 'g') { if (!e.repeat) game.toggleGrid(); }
@@ -56,7 +59,6 @@ export function setupKeyboard(game, clearHold, library) {
         else if (e.code === 'ArrowLeft') game.stepBack();
         else if (e.code === 'ArrowRight') game.stepForward();
         else if (TOOL_KEYS[key]) game.setTool(TOOL_KEYS[key]);
-        else if (key === 'shift') { if (game.aim) game.moveAim(game.aim.toX, game.aim.toY, true); return; }
         else if (key === 'h') { if (!e.repeat) game.toggleHeatView(); }
         else if (key === 'd') { if (!e.repeat) clearHold.start(); }
         else if (key === '[') startSizing(e.code, -1);
@@ -69,20 +71,20 @@ export function setupKeyboard(game, clearHold, library) {
         const key = e.key.toLowerCase();
         if (key === 'alt') {
             e.preventDefault();
-            if (altAlone && !library.open) tapJet();
+            showShortcuts(false);
         }
         if (key === 'shift' && game.aim) game.moveAim(game.aim.toX, game.aim.toY, false);
         if (e.code === sizing?.code) stopSizing();
         if (key === 'd') clearHold.stop();
-        if (key === 'control' || key === 'meta') document.body.classList.remove('show-shortcuts');
+        if (key === 'control' || key === 'meta') holdJet(e.ctrlKey || e.metaKey); // there are two of each
     });
 
     // Key releases never arrive after switching windows.
     window.addEventListener('blur', () => {
-        altAlone = false;
+        holdJet(false);
         stopSizing();
         clearHold.stop();
         game.endStroke();
-        document.body.classList.remove('show-shortcuts');
+        showShortcuts(false);
     });
 }

@@ -34,12 +34,15 @@ export function fullPull(width, height, fromX, fromY, ux, uy) {
 
 export class ToolState {
     hand = 'brush';   // the tool chosen last, besides the jet
-    jetOn = false;    // a switch of its own: it stays on while solid materials pass by
+    jetPicked = false; // a switch of its own: it stays on while solid materials pass by
+    jetHeld = false;   // the jet only for as long as Ctrl is down
     element = 'sand';
     last = 'water';   // the material before it, which a double tap brings back
     chosenAt = -Infinity;
     stroke = null;    // what is being drawn right now; it keeps the tool it began with
     settings = Object.fromEntries(Object.entries(SETTINGS).map(([tool, { start }]) => [tool, start]));
+
+    get jetOn() { return this.jetPicked || this.jetHeld; }
 
     // Worked out every time and never stored, so the jet can't end up holding something
     // that can't be shot. Solid materials are drawn with the brush meanwhile.
@@ -53,11 +56,9 @@ export class ToolState {
     get size() { return this.tool === 'jet' ? undefined : this.settings[this.tool]; }
 
     setTool(tool) {
-        this.jetOn = tool === 'jet';
-        if (!this.jetOn) this.hand = tool;
+        this.jetPicked = tool === 'jet';
+        if (!this.jetPicked) this.hand = tool;
     }
-
-    toggleJet() { this.jetOn = !this.jetOn; }
 
     change(tool, value) {
         const { min, max } = SETTINGS[tool];

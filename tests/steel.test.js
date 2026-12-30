@@ -29,7 +29,7 @@ test('steel is a solid that no jet shoots, and molten metal is shot', () => {
     assert.equal(canShoot(STEEL), false);
     assert.equal(canShoot(MOLTEN_METAL), true);
     const tools = new ToolState();
-    tools.toggleJet();
+    tools.setTool('jet');
     assert.deepEqual(['steel', 'molten-metal'].map(key => { tools.element = key; return tools.tool; }), ['brush', 'jet']);
 });
 
