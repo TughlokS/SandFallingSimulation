@@ -32,7 +32,7 @@ export function updatePowder(w, i, x, y, c, type) {
         const way = slideWay(w, i, x, type);
         if (way === 0 || (type === TYPE.WET_SAND && sticks(w, i, x, y, way))) break;
         const wet = !OPEN[cells[i + width + way]];
-        if (wet && w.rand() < WATER_DRAG) { w.nextAwake[c] = 1; sinksOn(w, i, type); return; }
+        if (wet && w.rand() < WATER_DRAG) { w.stayAwake(c); sinksOn(w, i, type); return; }
         w.move(i, x, y, i + width + way, x + way, y + 1);
         i += width + way; x += way; y++;
         slid = true;
@@ -46,7 +46,7 @@ export function updatePowder(w, i, x, y, c, type) {
     if (y === w.height - 1 || sift(w, i, x, y, c, type)) return;
     const below = cells[i + width];
     if (STATE_OF[below] !== STATE.LIQUID || DENSITY[below] >= DENSITY[type]) return;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (w.rand() < WATER_DRAG) return sinksOn(w, i, type);
     // Sand coats the oil it sinks through, so that won't burn for a while.
     if (below === TYPE.OIL && SMOTHER[type] > 0 && !isOily(w.life[i])) w.life[i + width] = SMOTHERED;

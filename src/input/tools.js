@@ -63,7 +63,7 @@ export function fill(w, x, y, type) {
     if (!canFill(w, x, y, type)) return;
     const { cells, width, height, visited, queue } = w;
     const target = cells[y * width + x];
-    const mark = ++w.visitMark;
+    const mark = w.nextMark();
     let head = 0, tail = 0;
     const push = n => {
         if (cells[n] !== target || visited[n] === mark) return;

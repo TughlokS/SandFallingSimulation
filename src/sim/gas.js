@@ -17,7 +17,7 @@ const SURFACES = CAP.reduce((all, cap, type) => cap !== 0 ? all | 1 << type : al
 // such as a stone roof, where droplets form and drip down.
 export function updateGas(w, i, x, y, c, type) {
     const { life, width } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     let rise = 0.7, wander = 0.3;
     // Nothing around but more of the same, so all it can do is age.
     const around = w.kindsAround(x, y, c);

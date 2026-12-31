@@ -15,7 +15,7 @@ const MATTERS = OPEN.reduce((all, open, t) => edible(t) ? all | 1 << t : all, 1 
 
 export function updateNanobot(w, i, x, y, c) {
     const { cells, life, width, height } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (life[i] < 0) { // the fuse is burning
         if (++life[i] === 0) burst(w, i, x, y);
         return;

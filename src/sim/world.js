@@ -9,14 +9,49 @@
 // hold what is gone. Every write to cells has to add to it, see addKind.
 
 import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
-import { Flying } from './flying.js';
+import { Flying, FLYING_BYTES } from './flying.js';
 
 export const CHUNK_BITS = 5;
 export const CHUNK = 1 << CHUNK_BITS;
 const EDGE = CHUNK - 1;
 
+const CRACK_CELLS = 1024; // room for the longest crack that anything but a hit makes, see shatter in glass.js
+
 export const MOST_LIT = 60000; // cells with a charge at once
-const newFront = () => ({ cells: new Int32Array(MOST_LIT), strength: new Float32Array(MOST_LIT), count: 0 });
+
+// Numbers that all cores share, by their place in World.counts.
+export const LIT_COUNT = 0, TURN = 1, FRONT = 2, FLYING = 4, MARK = 5, LATE = 6;
+const TAKEN = 8, GIVEN = 10, STEAMED = 12, COUNTS = 16;
+
+// Where the arrays of a world come from. Several cores can only work on shared memory, so
+// there all of them are cut from one piece, each from a cache line of its own.
+class Memory {
+    constructor(bytes, shared, buffer) {
+        this.buffer = buffer ?? (shared ? new SharedArrayBuffer(bytes) : null);
+        this.at = 0;
+    }
+
+    take(Type, count) {
+        if (this.buffer === null) return new Type(count);
+        const view = new Type(this.buffer, this.at, count);
+        this.at += (view.byteLength + 63) & ~63;
+        return view;
+    }
+}
+const ARRAYS = 32; // more than there are in either piece
+const BYTES_PER_CELL = 25, BYTES_PER_CHUNK = 16;
+
+// The cells that a charge runs on from.
+class Front {
+    constructor(memory, counts, counter) {
+        this.cells = memory.take(Int32Array, MOST_LIT);
+        this.strength = memory.take(Float32Array, MOST_LIT);
+        this.counts = counts;
+        this.counter = counter; // place of its length in World.counts
+    }
+    get count() { return this.counts[this.counter]; }
+    set count(n) { this.counts[this.counter] = n; }
+}
 
 // History keeps temperatures as whole eighths of a degree.
 export const packTemp = degrees => Math.round(degrees * 8);
@@ -28,27 +63,33 @@ const copyPairs = new Int32Array(CHUNK * CHUNK / 2), copyTemps = new Int16Array(
 const rowsAt = n => n + 1 + ((n + 1) >> 1); // where the bits start in a copy of n particles
 
 export class World {
-    constructor(width, height, seed = 123456789) {
+    // shared: other cores can work on it too, see crew.js. joins: the memory of a world on
+    // another core, to work on that one instead of making a new one.
+    constructor(width, height, seed = 123456789, shared = false, joins = null) {
+        this.shared = shared;
+        this.joins = joins;
+        this.crew = null;     // the other cores that help, see crew.js
         this.rng = seed | 0 || 1;
         this.steps = 0;
         this.ticks = 1;       // ticks covered by the current step
-        this.sinking = [];    // cell << 5 | type, for what is in a liquid, see sinksOn in motion.js
+        this.sinkAt = 0;      // the next free place in World.sinking
         this.reacting = true; // whether this step runs reactions
         this.heatTick = 0;    // see heatPass in thermal.js
         this.soakTick = 0;    // see seep in soak.js
         // Units that don't make up a particle yet: water and oil that soaked in, water and
         // oil that came out again, and steam.
-        this.taken = new Int32Array(2);
-        this.given = new Int32Array(2);
-        this.steamed = 0;
+        const memory = this.common = new Memory(ARRAYS * 64 + COUNTS * 4 + FLYING_BYTES + MOST_LIT * 20, shared, joins?.common);
+        this.counts = memory.take(Int32Array, COUNTS);
+        this.taken = this.counts.subarray(TAKEN, TAKEN + 2);
+        this.given = this.counts.subarray(GIVEN, GIVEN + 2);
+        this.steamed = this.counts.subarray(STEAMED, STEAMED + 1);
         this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
-        this.flying = new Flying(); // everything in the air, see flying.js
+        this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1)); // everything in the air, see flying.js
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
-        this.lit = new Int32Array(MOST_LIT); // cells that have some
-        this.litCount = 0;
-        this.front = newFront();             // those it runs on from, and how strong it is there
-        this.nextFront = newFront();
+        this.lit = memory.take(Int32Array, MOST_LIT); // cells that have some
+        this.fronts = [new Front(memory, this.counts, FRONT), new Front(memory, this.counts, FRONT + 1)];
+        this.putsOff = false; // see putOff
         this.allocate(width, height);
     }
 
@@ -56,37 +97,65 @@ export class World {
         this.width = width;
         this.height = height;
         this.size = width * height;
-        this.cells = new Uint8Array(this.size);
-        this.life = new Int16Array(this.size);
-        this.shade = new Uint8Array(this.size);
-        this.moved = new Uint8Array(this.size);
-        this.vy = new Int8Array(this.size); // falling speed, see motion.js
-        this.vx = new Int8Array(this.size); // sideways speed of liquids
-        this.fed = new Uint8Array(this.size); // how well water feeds a damp cell, see soak.js
-        this.temp = new Float32Array(this.size).fill(AMBIENT); // see the heat notes in elements.js
-        this.charge = new Uint8Array(this.size); // ticks until a cell takes the next one
+        const chunks = Math.ceil(width / CHUNK) * Math.ceil(height / CHUNK);
+        const memory = this.memory = new Memory(this.size * BYTES_PER_CELL + chunks * BYTES_PER_CHUNK + ARRAYS * 64, this.shared, this.joins?.grid);
+        this.cells = memory.take(Uint8Array, this.size);
+        this.life = memory.take(Int16Array, this.size);
+        this.shade = memory.take(Uint8Array, this.size);
+        this.moved = memory.take(Uint8Array, this.size);
+        this.vy = memory.take(Int8Array, this.size); // falling speed, see motion.js
+        this.vx = memory.take(Int8Array, this.size); // sideways speed of liquids
+        this.fed = memory.take(Uint8Array, this.size); // how well water feeds a damp cell, see soak.js
+        this.temp = memory.take(Float32Array, this.size); // see the heat notes in elements.js
+        this.charge = memory.take(Uint8Array, this.size); // ticks until a cell takes the next one
+        // cell << 5 | type, for what is in a liquid, see sinksOn in motion.js. While the cores
+        // share out the heat, it holds what putOff leaves for later.
+        this.sinking = memory.take(Int32Array, this.size);
 
         this.chunksX = Math.ceil(width / CHUNK);
         this.chunksY = Math.ceil(height / CHUNK);
-        this.chunkCount = this.chunksX * this.chunksY;
-        this.awake = new Uint8Array(this.chunkCount);     // visited in this step
-        this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
-        this.kinds = new Int32Array(this.chunkCount).fill(1 << TYPE.EMPTY); // what is in it, see above
-        this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
-        this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
-        this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
+        this.chunkCount = chunks;
+        this.awake = memory.take(Uint8Array, chunks);     // visited in this step
+        this.nextAwake = memory.take(Uint8Array, chunks); // visited in the next step
+        this.firstAwake = this.awake;                     // the two swap places in every step, this tells which is which
+        this.kinds = memory.take(Int32Array, chunks);     // what is in it, see above
+        this.warm = memory.take(Uint8Array, chunks);      // holds something that is not at room temperature
+        this.asked = memory.take(Uint8Array, chunks);     // a warm neighbor needs it to stay warm
+        this.seeping = memory.take(Uint8Array, chunks);   // something in it soaks, drips, dries or burns
         this.heatRates = heatRatesFor(this.size);
-        this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
-        this.glows = new Uint8Array(this.chunkCount);     // was drawn with something red hot in it
-        this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
-        this.copied = new Uint8Array(this.chunkCount);    // same as in the last snapshot, or marked in one of changed, warm and nextAwake
+        this.redraw = memory.take(Uint8Array, chunks);    // cleared by the renderer
+        this.glows = memory.take(Uint8Array, chunks);     // was drawn with something red hot in it
+        this.changed = memory.take(Uint8Array, chunks);   // cleared by playback
+        this.copied = memory.take(Uint8Array, chunks);    // same as in the last snapshot, or marked in one of changed, warm and nextAwake
         this.lastChunks = null;                           // what that one holds
 
         // Shared by the searches through connected cells, so they allocate nothing.
-        this.visited = new Uint32Array(this.size);
-        this.visitMark = 0;
+        this.visited = memory.take(Uint32Array, this.size);
+        if (this.joins !== null) {
+            this.queue = new Int32Array(CRACK_CELLS); // the only search on other cores is for glass
+            return;
+        }
         this.queue = new Int32Array(this.size);
+        this.temp.fill(AMBIENT);
+        this.kinds.fill(1 << TYPE.EMPTY);
+        this.redraw.fill(1);
+        this.changed.fill(1);
+        this.crew?.enter();
     }
+
+    get litCount() { return this.counts[LIT_COUNT]; }
+    set litCount(n) { this.counts[LIT_COUNT] = n; }
+
+    // Where charge runs on from, and how strong it is there. The two take turns.
+    get front() { return this.fronts[this.counts[TURN]]; }
+    get nextFront() { return this.fronts[1 - this.counts[TURN]]; }
+
+    // A new number for World.visited.
+    nextMark() { return Atomics.add(this.counts, MARK, 1) + 1; }
+
+    // Cores share out the heat by rows of chunks. What could reach into the rows of another
+    // core waits until all are done. See catchUp in thermal.js.
+    putOff(what) { this.sinking[Atomics.add(this.counts, LATE, 1)] = what; }
 
     // Fast xorshift random number, 0 <= n < 1.
     rand() {
@@ -98,17 +167,20 @@ export class World {
         return (t >>> 0) / 4294967296;
     }
 
+    // Things in chunk c go on in the next step. Writing what is already there would make other cores wait.
+    stayAwake(c) { if (this.nextAwake[c] === 0) this.nextAwake[c] = 1; }
+
     wake(x, y) {
         const next = this.nextAwake, cx = this.chunksX;
         const c = (y >> CHUNK_BITS) * cx + (x >> CHUNK_BITS);
-        next[c] = 1;
+        if (next[c] === 0) next[c] = 1;
         const ex = x & EDGE, ey = y & EDGE;
         if (ex !== 0 && ex !== EDGE && ey !== 0 && ey !== EDGE) return;
         const dx = ex === 0 ? (x > 0 ? -1 : 0) : ex === EDGE && x < this.width - 1 ? 1 : 0;
         const dy = ey === 0 ? (y > 0 ? -cx : 0) : ey === EDGE && y < this.height - 1 ? cx : 0;
-        next[c + dx] = 1;
-        next[c + dy] = 1;
-        next[c + dx + dy] = 1;
+        if (next[c + dx] === 0) next[c + dx] = 1;
+        if (next[c + dy] === 0) next[c + dy] = 1;
+        if (next[c + dx + dy] === 0) next[c + dx + dy] = 1;
     }
 
     // The kinds in this cell's chunk c. At its edge also those in the chunks beside it, so
@@ -121,7 +193,10 @@ export class World {
         return kinds[c] | kinds[c + dx] | kinds[c + dy] | kinds[c + dx + dy];
     }
 
-    addKind(x, y, type) { this.kinds[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << type; }
+    addKind(x, y, type) {
+        const c = (y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS), kind = 1 << type;
+        if ((this.kinds[c] & kind) === 0) Atomics.or(this.kinds, c, kind); // two cores may add to one chunk at once
+    }
 
     // Look again what is in a chunk, to forget what is gone.
     takeStock(c) {
@@ -137,7 +212,10 @@ export class World {
         this.markEdits();
     }
 
-    markWarm(x, y) { this.warm[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] = 1; }
+    markWarm(x, y) {
+        const c = (y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS);
+        if (this.warm[c] === 0) this.warm[c] = 1;
+    }
 
     // Edits made between steps have to reach the screen and the playback history.
     markEdits() {
@@ -165,7 +243,8 @@ export class World {
         // Most moves stay inside one chunk and away from its edge, so only that one wakes.
         const crosses = ((x ^ nx) | (y ^ ny)) >> CHUNK_BITS !== 0;
         if (!crosses && ((x + 1) & EDGE) > 1 && ((y + 1) & EDGE) > 1 && ((nx + 1) & EDGE) > 1 && ((ny + 1) & EDGE) > 1) {
-            this.nextAwake[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] = 1;
+            const c = (y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS);
+            this.stayAwake(c);
             return;
         }
         if (crosses) {

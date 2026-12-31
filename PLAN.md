@@ -12,19 +12,19 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 | --- | --- | --- | --- |
 | [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | done | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
 | [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | done | [15](https://github.com/TughlokS/SandFallingSimulation/pull/15) | moving takes 12 ms instead of 77 for packed nano bots, 27 instead of 83 for loose ones, 6 instead of 17 for packed molten metal, 15 instead of 76 for packed steam |
-| [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
 | [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | done | [14](https://github.com/TughlokS/SandFallingSimulation/pull/14) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
 | [4. Several cores](#4-several-cores) | not started | | |
 | [5a. WebAssembly: falling powders, and the setup](#5a-falling-powders-and-the-setup) | not started | | |
 | [5b. WebAssembly: water, oil and acid](#5b-water-oil-and-acid) | not started | | |
 | [5c. WebAssembly: lava and molten metal](#5c-lava-and-molten-metal) | not started | | |
 | [5d. WebAssembly: nano bots](#5d-nano-bots) | not started | | |
+| [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started, only if nano bots are still slow | | |
 | [5e. WebAssembly: gases](#5e-gases) | not started | | |
 | [5f. WebAssembly: heat](#5f-heat) | not started | | |
 | [6. Big blocks fall as one piece](#6-big-blocks-fall-as-one-piece) | not started | | |
 | [7. Heat on the graphics card](#7-heat-on-the-graphics-card) | not started, only if heat is still slow after 5f | | |
 
-Do them in this order. 5b to 5f need 5a, and their order can change if new timings say so.
+Do them in this order. 5b to 5f need 5a, and their order can change if new timings say so. 2b comes after 5d since 2026-12-31, on Tughlok's word, and only if nano bots are still slow then.
 
 ## Timings
 
@@ -208,14 +208,6 @@ The trial counts the materials of all blocks anew on every step. Keep the lists 
 - **For the other steps:** whatever writes to `cells` directly has to call `World.addKind` or `World.takeStock`, and that goes for WebAssembly and other cores too. In `World.awake`, 2 is a pool that dozes: `step` skips it until something wakes it in the same step. `perf/trials/several-cores.patch` still holds the trial's version of 2a, so take only the cores from it.
 - **Not better:** everything that falls. Falling molten metal, water and sand measured 0 to 4% slower, which is within the noise. One charge anywhere on the screen makes all bots look around again, as before.
 
-### 2b. Swarm rests as one
-
-Store the moment each bot runs out instead of counting every bot down 60 times a second. A block deep in a swarm sleeps until its first bot is due, or until food, a flame, a charge or an explosion comes near.
-
-- **Target (goal):** at most half of the `moving` time after 2a, for packed and loose nano bots.
-- **Tests:** all, above all "fire sets off a swarm of nano bots in a chain", "a nano bot with nothing to eat explodes and is gone" and the nano bots in `electric` and `jet`. Add tests that undo, rewind, resize and pause keep every bot's time left.
-- **Must not change:** bots still run out one by one after 1.5 to 3 seconds without food, never a whole block at once. Eating, chain explosions, and fire or charge setting off a swarm. Bots at the edge or near anything else still wander.
-
 ### 3. Cheap rewind and undo
 
 Save a frame for rewind with a small WebAssembly routine, and let undo copy only the blocks that changed since the last copy.
@@ -282,6 +274,16 @@ The build, loading, the fallback, the arrays in WebAssembly memory, the loop ove
 
 - **Target:** loose nano bots take 10 ms or less in total, packed 12 or less. The trial was twice as fast as 2a for loose bots, but left out explosions.
 - **Must not change:** which food they choose, how long hard things take, what kills them.
+
+#### 2b. Swarm rests as one
+
+Only if nano bots are still slow after 5d. Otherwise mark it as dropped.
+
+Store the moment each bot runs out instead of counting every bot down 60 times a second. A block deep in a swarm sleeps until its first bot is due, or until food, a flame, a charge or an explosion comes near.
+
+- **Target (goal):** at most half of the `moving` time after 5d, for packed and loose nano bots.
+- **Tests:** all, above all "fire sets off a swarm of nano bots in a chain", "a nano bot with nothing to eat explodes and is gone" and the nano bots in `electric` and `jet`. Add tests that undo, rewind, resize and pause keep every bot's time left.
+- **Must not change:** bots still run out one by one after 1.5 to 3 seconds without food, never a whole block at once. Eating, chain explosions, and fire or charge setting off a swarm. Bots at the edge or near anything else still wander.
 
 #### 5e. Gases
 
