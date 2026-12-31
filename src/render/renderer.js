@@ -27,6 +27,7 @@ for (const e of ELEMENTS) {
         PALETTE[e.id * SHADES + s] = pack(e.color[0] + d, e.color[1] + d, e.color[2] + d);
     }
 }
+export const colorOf = (type, shade) => PALETTE[type * SHADES + shade];
 // Large hot areas are common, so lava and everything that glows also read from tables,
 // with 64 steps from cold to glowing.
 const LEVELS = 64;

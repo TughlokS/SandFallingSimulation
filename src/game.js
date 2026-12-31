@@ -7,7 +7,7 @@ import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
-import { ToolState, fullPull, NO_FORCE_PX } from './tool-state.js';
+import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
 import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -17,12 +17,15 @@ const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as 
 const COARSE_BELOW_MS = 3;
 
 export class Game extends EventTarget {
-    constructor(stage, canvas) {
+    // kept: what toKeep was at the last visit, or {}
+    constructor(stage, canvas, kept) {
         super();
         this.stage = stage;
         this.canvas = canvas;
         this.tools = new ToolState();
-        this.cellSize = 4;
+        this.tools.restore(kept);
+        const { min, max, start } = CELL_SIZE;
+        this.cellSize = kept.cellSize >= min && kept.cellSize <= max ? Math.round(kept.cellSize) : start;
         this.showGrid = false;
         this.heatView = false; // color everything by its temperature
         this.paused = false;
@@ -44,6 +47,8 @@ export class Game extends EventTarget {
         this.coarse = false;
         requestAnimationFrame(t => this.frame(t));
     }
+
+    get toKeep() { return { settings: this.tools.settings, element: this.element, cellSize: this.cellSize }; }
 
     changed() { this.dispatchEvent(new Event('change')); }
 

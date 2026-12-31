@@ -75,32 +75,6 @@ body {
         linear-gradient(to top, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left bottom / var(--cell) var(--cell);
 }
 
-#size-preview {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: var(--size);
-    height: var(--size);
-    transform: translate(-50%, -50%);
-    border: 2px solid rgba(255, 255, 255, 0.85);
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.1);
-    opacity: 0;
-    pointer-events: none;
-}
-#size-preview[data-shape="square"] { border-radius: 0; }
-#size-preview[data-shape="none"] { height: 0; border: 0; background: none; } /* only the label */
-#size-preview.visible { opacity: 1; }
-#size-preview::after {
-    content: attr(data-label);
-    position: absolute;
-    left: 50%;
-    top: 100%;
-    transform: translate(-50%, 10px);
-    white-space: nowrap;
-    text-shadow: 0 1px 3px #000;
-}
-
 /* --- Shared parts --- */
 
 .icon-set { display: none; }
@@ -195,24 +169,10 @@ button kbd {
     top: 50%;
     transform: translateY(-50%);
     z-index: 2;
-    border-radius: var(--round);
-    background: var(--panel);
     display: none;
 }
 .tool.open .slider { display: block; }
 #more .slider { right: 50%; top: auto; bottom: calc(100% + 6px + var(--beside)); transform: translateX(50%); }
-.slider input {
-    display: block;
-    writing-mode: vertical-lr;
-    direction: rtl; /* larger at the top */
-    width: 44px;
-    height: 170px;
-    padding: 14px 0;
-    background: none;
-    accent-color: var(--text);
-    cursor: pointer;
-    touch-action: none;
-}
 
 #tip {
     position: fixed;
@@ -230,6 +190,39 @@ button kbd {
     pointer-events: none;
 }
 #tip kbd:not(:empty) { margin-left: 8px; color: #5c626d; font-weight: 500; }
+
+/* --- Rulers: the slider of every setting, see ruler.js --- */
+
+.ruler { position: relative; width: 78px; height: 210px; border-radius: var(--round); background: var(--panel); cursor: ns-resize; touch-action: none; }
+.ruler svg, #dock .ruler svg { display: block; width: 100%; height: 100%; stroke: var(--text-soft); stroke-width: 2; stroke-linecap: butt; }
+.ruler .marks { stroke: inherit; }
+.ruler svg { -webkit-mask: linear-gradient(transparent, #000 45% 55%, transparent); mask: linear-gradient(transparent, #000 45% 55%, transparent); }
+.ruler .line { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+.ruler .words { font-variant-numeric: tabular-nums; pointer-events: none; }
+.ruler .words span { display: none; }
+.ruler .words b { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); font-size: 16px; font-weight: 600; line-height: 1; }
+.ruler input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.ruler:has(input:focus-visible) { outline: 2px solid #8fb8ff; outline-offset: 2px; }
+.ruler.across { width: auto; height: 74px; padding: 10px 16px 8px; cursor: ew-resize; }
+.ruler.across svg, #dock .ruler.across svg { height: 34px; -webkit-mask: linear-gradient(to right, transparent, #000 45% 55%, transparent); mask: linear-gradient(to right, transparent, #000 45% 55%, transparent); }
+.ruler.across .words { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 14px; line-height: 18px; }
+.ruler.across .words span { display: inline; }
+.ruler.across .words b { position: static; transform: none; font-size: inherit; line-height: inherit; }
+
+/* A piece of the world with sand in it, at the size it will have */
+.bubble {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: #070708;
+    box-shadow: 0 0 0 1.5px #4a4f59;
+    pointer-events: none;
+}
+.bubble canvas { flex-shrink: 0; image-rendering: crisp-edges; image-rendering: pixelated; }
+.bubble small { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--panel); font-size: 12px; }
+.bubble small:empty { display: none; }
 
 /* --- The library: every material --- */
 
@@ -343,16 +336,9 @@ button kbd {
     left: 0;
     top: 0;
     z-index: 12; /* over the other panels */
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 8px;
-    width: 220px;
-    padding: 12px 14px;
-    border-radius: 14px;
-    background: var(--panel);
+    width: 230px;
 }
-#tool-menu .value { color: var(--text-soft); font-variant-numeric: tabular-nums; }
-#tool-menu input { grid-column: 1 / 3; width: 100%; height: 28px; accent-color: var(--text); border-radius: 8px; cursor: pointer; }
+#tool-menu .ruler:has(input:focus-visible) { outline: 0; } /* the arrow keys always go there */
 #tool-menu:not([hidden]) ~ #cursor-label { opacity: 0; }
 
 /* --- Cursor --- */
@@ -646,7 +632,7 @@ button kbd {
     #dock { top: 0; bottom: 0; right: 0; transform: none; padding-right: var(--edge); background: var(--panel); }
     #dock-bar { height: 100%; justify-content: space-evenly; gap: 0; border-radius: 0; }
     #more { right: 100%; border-radius: var(--round) 0 0 0; }
-    #dock-bar .tool { position: static; } /* or the sliders of the first and last tool stick out */
+    #dock-bar .tool { position: static; } /* or the rulers of the first and last tool stick out */
     .slider { margin-right: 6px; }
     .material { min-height: 60px; padding: 5px 0 4px; font-size: clamp(10.5px, calc(var(--tile) * 0.2), 12px); }
     #library {
@@ -694,7 +680,8 @@ button kbd {
     #more { left: 0; right: 0; bottom: 100%; justify-content: space-between; gap: 0; padding: 6px 10px 0; border-radius: 20px 20px 0 0; }
     #more button { width: min(var(--button), calc((100vw - 20px) / 8)); }
     button kbd, #more button kbd { right: auto; bottom: calc(100% + 12px); }
-    .slider { right: 50%; top: auto; bottom: calc(100% + 6px + var(--beside)); transform: translateX(50%); }
+    .tool { position: static; } /* so that a ruler is as wide as the screen */
+    .slider, #more .slider { left: 8px; right: 8px; top: auto; bottom: calc(100% + 8px); transform: none; }
 
     #library {
         left: 0;

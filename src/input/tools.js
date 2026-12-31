@@ -8,12 +8,17 @@ const DRIES_FROM = 99; // degrees; water in it holds it at 100
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
 
+// If a cell belongs to a circle of n cells wide. dx and dy count from the cell under the cursor.
+export function inDab(n, dx, dy) {
+    const offset = n % 2 === 0 ? 0.5 : 0;
+    const ox = dx - offset, oy = dy - offset;
+    return ox * ox + oy * oy <= n * n / 4 - 0.25;
+}
+
 // Paint a circle exactly `size` cells wide.
 export function stamp(w, cx, cy, size, type) {
     const n = Math.max(1, Math.round(size));
     const low = -((n - 1) >> 1), high = n >> 1;
-    const offset = n % 2 === 0 ? 0.5 : 0;
-    const r2 = n * n / 4 - 0.25;
     const state = STATE_OF[type];
     // Walls and the eraser never leave holes.
     const gaps = n > 1 && state !== STATE.STATIC && state !== STATE.AIR ? LOOSE_GAPS : 0;
@@ -26,8 +31,7 @@ export function stamp(w, cx, cy, size, type) {
         for (let dx = low; dx <= high; dx++) {
             const x = cx + dx;
             if (x < 0 || x >= w.width) continue;
-            const ox = dx - offset, oy = dy - offset;
-            if (ox * ox + oy * oy > r2 || (gaps && w.rand() < gaps)) continue;
+            if (!inDab(n, dx, dy) || (gaps && w.rand() < gaps)) continue;
             const i = y * w.width + x;
             const now = w.cells[i], tone = w.shade[i], same = now === type && LIFE_RANGE[type] === 0;
             // Leave a particle alone that is as good as new.

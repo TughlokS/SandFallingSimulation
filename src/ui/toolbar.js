@@ -1,13 +1,16 @@
-// The dock: the tool buttons with their sliders, playback, and More.
+// The dock: the tool buttons with their rulers, playback, and More.
 
-import { SETTINGS } from '../tool-state.js';
-import { fitSlider, moveSlider } from './tool-menu.js';
+import { SETTINGS, CELL_SIZE } from '../tool-state.js';
+import { createRuler } from './ruler.js';
 import { slideMenu } from './slide-menu.js';
 
 const CLEAR_HOLD_MS = 500;  // of the D key
 const CLEAR_AGAIN_MS = 3000; // time for the second tap
 // Where there is no room for the whole dock, More holds the rest. style.css has the same rule.
 const COMPACT = '(max-width: 700px) and (orientation: portrait), (max-height: 650px)';
+// Where the dock lies along the bottom, and the rulers lie above it. style.css has it too.
+const UPRIGHT = '(max-width: 700px) and (orientation: portrait)';
+const SLIDES_FROM = 10; // pixels a press on a tool has to move to turn its ruler
 const $ = id => document.getElementById(id);
 
 export function showHint(text) {
@@ -86,69 +89,96 @@ function setupPlaces(changed) {
     place();
 }
 
+// Pressing a tool and sliding turns its ruler in the same move. Letting go puts it away.
+function slideFrom(button, ruler, begin, end) {
+    let press = null, sliding = false;
+    button.addEventListener('pointerdown', e => {
+        if (e.button !== 0 || press) return;
+        press = e;
+        sliding = false;
+        button.setPointerCapture(e.pointerId);
+    });
+    button.addEventListener('pointermove', e => {
+        if (e.pointerId !== press?.pointerId) return;
+        if (!sliding) {
+            if (Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) < SLIDES_FROM) return;
+            sliding = true;
+            begin();
+            ruler.startDrag(e);
+        }
+        ruler.moveDrag(e);
+    });
+    const stop = e => {
+        if (e.pointerId !== press?.pointerId) return;
+        press = null;
+        if (!sliding) return;
+        ruler.endDrag();
+        end();
+    };
+    button.addEventListener('pointerup', stop);
+    button.addEventListener('pointercancel', stop);
+}
+
 // Not with the disabled attribute: those buttons don't hear the mouse, and couldn't show a name.
 const disable = (button, off) => button.setAttribute('aria-disabled', off);
 
 export function setupToolbar(game) {
     const tools = [...document.querySelectorAll('.tool')];
-    const preview = $('size-preview');
+    const upright = matchMedia(UPRIGHT), rulers = new Map();
+    const settingOf = name => name === 'grid' ? CELL_SIZE : SETTINGS[name];
+    const valueOf = name => name === 'grid' ? game.cellSize : game.tools.settings[name];
     // What a button chooses, and not what the jet stands in for.
     const isChosen = name => name === 'grid' ? game.showGrid : name === 'jet' ? game.jetOn
         : !game.jetOn && game.tools.hand === name;
     const isOn = name => name === 'grid' ? game.showGrid : name === 'heat' ? game.heatView
         : name === 'jet' ? game.jetOn : game.tool === name;
-    const closeSliders = except => tools.forEach(t => { if (t !== except) t.classList.remove('open'); });
-    const openSlider = tool => {
-        closeSliders(tool);
+    const closeRulers = except => tools.forEach(t => { if (t !== except) t.classList.remove('open'); });
+    const openRuler = tool => {
+        closeRulers(tool);
         tool.classList.add('open');
+        rulers.get(tool).opened();
     };
 
     for (const tool of tools) {
         const name = tool.dataset.tool;
         const button = tool.querySelector('button');
-        const slider = tool.querySelector('input');
+        const setting = settingOf(name);
+        let slid = false; // the press just now turned the ruler
 
         button.addEventListener('click', () => {
-            // Choosing what is chosen already opens its slider, and the next tap closes it. Only
+            if (slid) return slid = false;
+            // Choosing what is chosen already opens its ruler, and the next tap closes it. Only
             // the grid goes off with that. The jet stays on until another tool is chosen.
             const wasOpen = tool.classList.contains('open');
-            closeSliders();
-            if (slider && isChosen(name) && !wasOpen) return openSlider(tool);
+            closeRulers();
+            if (setting && isChosen(name) && !wasOpen) return openRuler(tool);
             if (name === 'grid') game.toggleGrid();
             else if (name === 'heat') game.toggleHeatView();
             else if (!isChosen(name)) game.setTool(name);
         });
-        if (slider) button.addEventListener('contextmenu', e => { if (e.pointerType !== 'touch') openSlider(tool); });
+        if (!setting) continue;
+        button.addEventListener('contextmenu', e => { if (e.pointerType !== 'touch') openRuler(tool); });
 
-        if (!slider) continue;
-        const setting = SETTINGS[name]; // the grid has none, it belongs to the screen
-        if (setting) fitSlider(slider, setting);
-        const showPreview = () => {
-            const value = Number(slider.value);
-            const isGrid = name === 'grid';
-            preview.dataset.shape = isGrid ? 'square' : name === 'jet' ? 'none' : 'circle';
-            preview.style.setProperty('--size', `${isGrid ? value : value * game.cellSize}px`);
-            preview.dataset.label = isGrid ? `${value / 4}x cells`
-                : name === 'jet' ? `${setting.label}: ${setting.says(value)}` : setting.says(value);
-            preview.classList.add('visible');
-        };
-        const hidePreview = () => preview.classList.remove('visible');
-        slider.addEventListener('input', () => {
-            const value = Number(slider.value);
-            if (name === 'grid') game.setCellSize(value);
-            else {
+        const ruler = createRuler({
+            host: tool.querySelector('.slider'), lies: () => upright.matches, cellSize: () => game.cellSize,
+            change(value) {
+                if (name === 'grid') return game.setCellSize(value);
                 if (!isOn(name)) game.setTool(name);
                 game.changeSetting(name, value);
             }
-            showPreview();
         });
-        slider.addEventListener('pointerdown', showPreview);
-        slider.addEventListener('pointerup', () => { hidePreview(); slider.blur(); });
-        slider.addEventListener('pointercancel', hidePreview);
-        slider.addEventListener('blur', hidePreview);
+        ruler.fit(name, setting, valueOf(name));
+        rulers.set(tool, ruler);
+        slideFrom(button, ruler, () => {
+            slid = true;
+            if (name !== 'grid' && !isChosen(name)) game.setTool(name);
+            openRuler(tool);
+        }, () => closeRulers());
+        button.addEventListener('pointerdown', () => { slid = false; });
     }
-    document.addEventListener('pointerdown', e => closeSliders(e.target.closest('.tool')));
-    window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeSliders(); more.close(); } });
+    upright.addEventListener('change', () => closeRulers());
+    document.addEventListener('pointerdown', e => closeRulers(e.target.closest('.tool')));
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeRulers(); more.close(); } });
 
     const more = slideMenu({
         button: $('more-button'), panel: $('more'), items: 'button',
@@ -157,10 +187,10 @@ export function setupToolbar(game) {
             button.click();
             if (!button.matches('.armed, .open > button')) more.close();
         },
-        closed: () => { disarm(); closeSliders(); }
+        closed: () => { disarm(); closeRulers(); }
     });
     const disarm = setupClear(game, () => more.close());
-    setupPlaces(() => { more.close(); closeSliders(); });
+    setupPlaces(() => { more.close(); closeRulers(); });
     $('dock').addEventListener('contextmenu', e => e.preventDefault()); // a long press shows a name
 
     // Clicking a button with a mouse shouldn't take keyboard focus, or Space would
@@ -179,9 +209,7 @@ export function setupToolbar(game) {
         for (const tool of tools) {
             const name = tool.dataset.tool;
             tool.querySelector('button').setAttribute('aria-pressed', isOn(name));
-            const slider = tool.querySelector('input');
-            if (name === 'grid') slider.value = game.cellSize;
-            else if (slider) moveSlider(slider, SETTINGS[name], game.tools.settings[name]);
+            rulers.get(tool)?.show(valueOf(name));
         }
         disable($('undo'), !game.undoHistory.canUndo);
         disable($('redo'), !game.undoHistory.canRedo);

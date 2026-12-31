@@ -1,0 +1,60 @@
+// The rulers: which value is where, and what the bubble beside them shows.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { TYPE } from '../src/elements.js';
+import { SETTINGS, CELL_SIZE } from '../src/tool-state.js';
+import { stamp } from '../src/input/tools.js';
+import { positionOf, valueAt, pictureOf } from '../src/ui/ruler-shapes.js';
+import { make } from './helpers.js';
+
+const ALL = { ...SETTINGS, grid: CELL_SIZE };
+const cellsOf = ({ width, height, covers }) => {
+    const out = [];
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (covers(x, y)) out.push(`${x},${y}`);
+    return out;
+};
+
+test('every value has a place on its ruler, and comes back from there', () => {
+    for (const [name, setting] of Object.entries(ALL)) {
+        for (let v = setting.min; v <= setting.max; v += setting.step) assert.equal(valueAt(setting, positionOf(setting, v)), v, `${name} ${v}`);
+        assert.equal(valueAt(setting, -1), setting.min);
+        assert.equal(valueAt(setting, 2), setting.max);
+    }
+});
+
+test('small brushes get more room than large ones', () => {
+    const { brush } = SETTINGS, room = v => positionOf(brush, v + 1) - positionOf(brush, v);
+    assert.ok(room(1) > 2 * room(45));
+});
+
+test('the cell size has a mark for every value, and long ones for whole numbers', () => {
+    const { min, max, step, marks, isLong } = CELL_SIZE;
+    assert.equal(marks, (max - min) / step);
+    for (let i = 0; i <= marks; i++) assert.equal(isLong(i), Number.isInteger(valueAt(CELL_SIZE, i / marks) / 4));
+});
+
+test('the bubble shows exactly what one press of the brush draws', () => {
+    for (let size = 1; size <= 50; size++) {
+        const w = make(60, 60), drawn = [];
+        stamp(w, 30, 30, size, TYPE.STONE);
+        const low = 30 - ((size - 1) >> 1);
+        w.cells.forEach((t, i) => { if (t) drawn.push(`${i % 60 - low},${Math.floor(i / 60) - low}`); });
+        assert.deepEqual(cellsOf(pictureOf('brush', size, 4)), drawn, `size ${size}`);
+    }
+});
+
+test('the hole of the eraser is as large as the eraser, with sand all around', () => {
+    for (const cell of [2, 4, 20]) for (let size = 1; size <= 50; size++) {
+        const picture = pictureOf('eraser', size, cell), { width, covers } = picture;
+        const row = Array.from({ length: width }, (_, x) => covers(x, width >> 1));
+        assert.equal(row.filter(sand => !sand).length, size);
+        assert.ok(row[0] && row[width - 1]);
+        assert.equal(row.indexOf(false), (width - size) / 2);
+    }
+});
+
+test('the spray gets wider with the spread, and the grid shows one grain', () => {
+    const high = setting => new Set(cellsOf(pictureOf('jet', setting, 2)).map(c => c.split(',')[1])).size;
+    assert.ok(high(0) < high(50) && high(50) < high(80) && high(80) < high(100));
+    assert.deepEqual(cellsOf(pictureOf('grid', 4, 4)), ['0,0']);
+});

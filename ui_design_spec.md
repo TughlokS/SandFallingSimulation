@@ -23,7 +23,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Phone, upright:** a bar along the bottom edge. It doesn't float, and the world ends above it, so nothing on the ground is covered. The buttons sit at least 24px above the edge, and 8px above the home bar where the phone says how high it is. Screens under 500px high have no home bar and keep 6px.
 - **Phone, on its side:** the same bar along the right edge.
 - **Names** pop up next to the mouse at once, with the key for it. A finger has to hold a button for 0.3 s, and then the name shows above it.
-- **Sliders:** a click or tap on a chosen tool opens its slider, and the next one closes it. A right click opens it on any tool.
+- **Rulers:** a click or tap on a chosen tool opens its ruler, and the next one closes it. A right click opens it on any tool. Pressing a tool and sliding turns the ruler in the same move, and letting go puts it away. See 4.5.
 - **Clear** takes two taps within 3 s. The first one turns it red. Sliding to it counts as the first tap, so a slip can't wipe the world.
 - **More** stays open while its buttons are tapped, so step back can be pressed many times. The next press anywhere else closes it, and already draws.
 
@@ -53,7 +53,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 ### 4.2 Tool settings
 
-- A right click on the canvas opens a small panel beside the pointer with the one setting of the tool in hand: brush size, eraser size or jet spread. The wheel and the arrow keys move its slider. Esc or a click anywhere closes it, and that click already draws.
+- A right click on the canvas opens a small panel beside the pointer with the ruler of the tool in hand: brush size, eraser size or jet spread. The wheel and the arrow keys turn it. Esc or a click anywhere closes it, and that click already draws.
 
 ### 4.3 The cursor
 
@@ -69,8 +69,18 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Motion:** a card fades in within 180 ms while it moves 10px straight away from what it is about: the mouse, the library, or the finger. It never grows, because scaled text shimmers. It fades out where it stands. The light on the foil glides in from the side as it comes up. From one material to the next the card stays, and only its content fades and its height glides. It follows the mouse with a glide of about 40 ms, and changes sides only where it has no room.
 - **Rarity** goes from 1 to 5: gray, green, blue, purple, gold. It colors the edge, the glow and the light on the foil, which goes along with the mouse. On a phone that light runs over the card once. Rarity is only a look.
 
+### 4.5 Rulers
+
+- Every setting has the same slider: marks that glide past a fixed white line, like the zoom of a camera. The marks go along with the pointer, and one that is let go glides the rest of the way.
+- **Beside the dock** it stands up, 78 by 210px, with only the number. **On an upright phone and in the right click panel** it lies across, 74px high, with the name and the value. On the phone it is as wide as the screen.
+- From one end to the other is 360px. Small brushes get more room than large ones. The cell size has a short mark for every 0.25x and a long one for every whole number, over 190px.
+- **The bubble** is a round piece of the world beside the ruler, at least 44px wide, with sand at the size it will have: one frozen press of the brush, the hole of the eraser with a rim of sand, the spray of the jet at half force, or one grain for the cell size. It grows with the sand. From 70% of the screen on, or where there is less room, it is drawn smaller and says by how much.
+- Two taps put a setting back to how it was at first. The wheel and, once it has the keyboard, the arrow keys move it by one step.
+- Sizes, the cell size and the material are kept for the next visit.
+
 ## 5. Approaches that were not chosen
 
 - **Five group buttons** along the edge, each with its own small panel: one press less for each material, but more on the screen all the time.
 - **A library that is always open** beside the world: nothing to open, but it takes a third of the screen.
 - **Pixel art icons:** they match the world, but look busy next to a minimal dock.
+- **Fill bar and wedge** in place of the rulers: easier to hit with a thumb, but less precise. A fixed tile for the sand would have shown large brushes too small.

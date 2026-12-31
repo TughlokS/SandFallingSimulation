@@ -1,16 +1,23 @@
 // Which tool is in hand. Nothing in here touches the page, so it can be tested alone.
 
-import { BY_KEY } from './elements.js';
+import { BY_KEY, MATERIALS } from './elements.js';
 import { canShoot } from './sim/jet.js';
 
-// The one thing each tool can be set to. The sliders beside the tools, the right click
-// panel and the keys all read this table.
-const wide = v => `${v} wide`;
+// The one thing each tool can be set to. The rulers beside the tools, the right click
+// panel and the keys all read this table. short is for where there is little room. A curve
+// above 1 gives small values more room on the ruler.
+const wide = { min: 1, max: 50, step: 1, curve: 1.5, says: v => `${v} wide`, short: v => `${v}` };
 export const SETTINGS = {
-    brush: { label: 'Brush size', min: 1, max: 50, start: 5, step: 1, says: wide },
-    eraser: { label: 'Eraser size', min: 1, max: 50, start: 10, step: 1, says: wide },
+    brush: { label: 'Brush size', start: 5, ...wide },
+    eraser: { label: 'Eraser size', start: 10, ...wide },
     jet: { label: 'Jet spread', min: 0, max: 100, start: 50, step: 5,
-        says: v => ({ 0: 'Thin line', 50: 'Normal', 100: 'Wide fan' })[v] ?? `${v}` }
+        says: v => ({ 0: 'Thin line', 50: 'Normal', 100: 'Wide fan' })[v] ?? `${v}`, short: v => `${v}` }
+};
+// In pixels, where 4 is called 1x. It belongs to the screen and not to a tool. Its ruler has a
+// mark for every pixel, and a long one for every whole number.
+export const CELL_SIZE = {
+    label: 'Cell size', min: 2, max: 20, start: 4, step: 1, marks: 18, isLong: i => i % 4 === 2, travel: 190,
+    says: v => `${v / 4}x cells`, short: v => `${v / 4}x`
 };
 
 // Materials that were only passed by, with the wheel for example, are not the last one used.
@@ -64,6 +71,12 @@ export class ToolState {
     change(tool, value) {
         const { min, max } = SETTINGS[tool];
         this.settings[tool] = clamp(value, min, max);
+    }
+
+    // What was kept from the last visit. It may come from another version of the game.
+    restore({ settings, element }) {
+        for (const tool in SETTINGS) if (Number.isFinite(settings?.[tool])) this.change(tool, settings[tool]);
+        if (MATERIALS.some(m => m.key === element)) this.element = element;
     }
 
     choose(element, now) {
