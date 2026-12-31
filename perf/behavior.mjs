@@ -2,7 +2,8 @@
 // with other random numbers each time, and compares what comes out:
 //
 //   git worktree add ../baseline 7fc2e94
-//   node perf/behavior.mjs ../baseline          everything, about a minute on four cores
+//   node perf/behavior.mjs ../baseline          everything, about a minute on four cores,
+//                                               and up to twice that when something looks changed
 //   node perf/behavior.mjs ../baseline fires    only one part: falling, rules, others, fires or swarms
 //
 // CHANGED means that the difference is more than 1% and more than chance explains, or that
@@ -283,29 +284,45 @@ const stats = list => {
 if (!isMainThread) {
     parentPort.on('message', async ([root, part, firstSeed, runs]) => parentPort.postMessage(await measure(root, part, firstSeed, runs)));
 } else {
+    const compare = name => {
+        const a = stats(was[name]), b = stats(now[name]), off = b.mean - a.mean, share = off === 0 ? 0 : off / Math.abs(a.mean);
+        // Written so that NaN, from a material that is all gone, counts as changed.
+        return { a, b, share, same: Math.abs(share) <= 0.01 || Math.abs(off) <= 4 * Math.sqrt(a.error2 + b.error2) };
+    };
+    const [now, was] = [{}, {}], partOf = {};
+    for (const part of only ? [only] : Object.keys(RUNS)) partOf[part] = [];
+    await collect(Object.keys(partOf), 0);
+    // With this many lines, one looks changed by luck now and then. More runs with new random
+    // numbers settle it: luck evens out, and a real change only gets clearer.
+    const again = Object.keys(partOf).filter(part => partOf[part].some(name => !compare(name).same));
+    if (again.length) await collect(again, 500);
+
     // Every core takes jobs until none are left. Nothing here is timed, so they can't disturb each other.
-    const got = [{}, {}], jobs = [];
-    for (const part of only ? [only] : Object.keys(RUNS)) for (let k = 0; k < RUNS[part]; k += JOB[part]) {
-        [here, other].forEach((root, copy) => jobs.push({ copy, at: jobs.length, work: [root, part, (copy ? 1001 : 1) + k, Math.min(JOB[part], RUNS[part] - k)] }));
+    async function collect(parts, seeds) {
+        const jobs = [];
+        for (const part of parts) for (let k = 0; k < RUNS[part]; k += JOB[part]) {
+            [here, other].forEach((root, copy) => jobs.push({ part, copy, at: jobs.length, work: [root, part, (copy ? 1001 : 1) + seeds + k, Math.min(JOB[part], RUNS[part] - k)] }));
+        }
+        // The fires take longest, so they go first.
+        const results = [], todo = jobs.toSorted((a, b) => (a.part === 'fires') - (b.part === 'fires'));
+        await Promise.all(Array.from({ length: Math.min(jobs.length, os.availableParallelism()) }, () => new Promise((resolve, reject) => {
+            const worker = new Worker(new URL(import.meta.url));
+            let job;
+            const next = () => { job = todo.pop(); if (job) worker.postMessage(job.work); else { worker.terminate(); resolve(); } };
+            worker.on('message', result => { results[job.at] = result; next(); });
+            worker.once('error', reject);
+            next();
+        })));
+        for (const { part, copy, at } of jobs) for (const [name, values] of Object.entries(results[at])) {
+            if (!partOf[part].includes(name)) partOf[part].push(name);
+            ((copy ? was : now)[name] ??= []).push(...values);
+        }
     }
-    // The fires take longest, so they go first.
-    const results = [], todo = jobs.toSorted((a, b) => (a.work[1] === 'fires') - (b.work[1] === 'fires'));
-    await Promise.all(Array.from({ length: Math.min(jobs.length, os.availableParallelism()) }, () => new Promise((resolve, reject) => {
-        const worker = new Worker(new URL(import.meta.url));
-        let job;
-        const next = () => { job = todo.pop(); if (job) worker.postMessage(job.work); else { worker.terminate(); resolve(); } };
-        worker.on('message', result => { results[job.at] = result; next(); });
-        worker.once('error', reject);
-        next();
-    })));
-    jobs.forEach(({ copy, at }) => { for (const [name, values] of Object.entries(results[at])) (got[copy][name] ??= []).push(...values); });
-    const [now, was] = got;
+
     let changed = 0;
     console.log('what'.padEnd(56), 'other'.padStart(8), 'this'.padStart(8), ' change');
     for (const name of Object.keys(was)) {
-        const a = stats(was[name]), b = stats(now[name]), off = b.mean - a.mean, share = off === 0 ? 0 : off / Math.abs(a.mean);
-        // Written so that NaN, from a material that is all gone, counts as changed.
-        const same = Math.abs(share) <= 0.01 || Math.abs(off) <= 4 * Math.sqrt(a.error2 + b.error2);
+        const { a, b, share, same } = compare(name);
         if (!same) changed++;
         console.log(name.padEnd(56), a.mean.toFixed(2).padStart(8), b.mean.toFixed(2).padStart(8), `${(share * 100).toFixed(1).padStart(6)}%`, same ? '' : 'CHANGED');
     }
