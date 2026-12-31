@@ -11,11 +11,12 @@
 <p>Milliseconds of work for 1/60 of a second of the game, at 0.5x cells on a 3440 px screen. Up to 16.7 is real time. Keep this tab in front and close other heavy programs. <a style="color: #9cf" href="../">Back to the game</a></p>
 <pre id="out">Running, about 20 seconds...</pre>
 <script type="module">
-// Times worlds of its own. ?only=nano runs the scenes with "nano" in their name.
+// Times worlds of its own. ?only=nano runs the scenes with "nano" in their name, and
+// ?draw=plain draws without the graphics card. Picture is only what this thread spends.
 import { SCENES, W, H } from './scenes.js';
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
-import { Renderer } from '../src/render/renderer.js';
+import { createRenderer } from '../src/render/card-renderer.js';
 import { Playback } from '../src/history/playback.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { BY_KEY } from '../src/elements.js';
@@ -26,6 +27,7 @@ const lines = ['scene'.padEnd(26) + 'moving  picture  rewind   total | undo copy
 const later = () => new Promise(done => setTimeout(done, 20));
 const fresh = fill => { const w = new World(W, H, 5); fill(w, id); return w; };
 
+let way = '';
 for (const [name, fill] of Object.entries(SCENES)) {
     if (!name.includes(only)) continue;
     // Moving: two ticks at once, as the game does when it is busy.
@@ -42,10 +44,11 @@ for (const [name, fill] of Object.entries(SCENES)) {
 
     // Picture and rewind: once for every two single ticks.
     w = fresh(fill);
-    const canvas = document.createElement('canvas'), renderer = new Renderer(canvas, w), playback = new Playback(w);
+    const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, w), playback = new Playback(w);
     for (let i = 0; i < 6; i++) step(w);
     renderer.draw();
     playback.save();
+    way = renderer.gl ? 'the graphics card' : 'this thread';
     let picture = 0, rewind = 0;
     const ROUNDS = 10;
     for (let i = 0; i < ROUNDS; i++) {
@@ -58,10 +61,11 @@ for (const [name, fill] of Object.entries(SCENES)) {
     rewind /= ROUNDS; picture /= ROUNDS;
     const cell = (v, width) => v.toFixed(1).padStart(width);
     lines.push(name.padEnd(26) + cell(moving, 6) + cell(picture, 9) + cell(rewind, 8) + cell(moving + picture + rewind, 8) + ' |' + cell(undoCopy, 10));
+    renderer.gl?.getExtension('WEBGL_lose_context').loseContext(); // browsers allow only a few at once
     out.textContent = lines.join('\n');
     await later();
 }
-lines.push('', `${navigator.hardwareConcurrency} threads, several cores ${crossOriginIsolated ? 'allowed' : 'not allowed'}, ${navigator.userAgent}`);
+lines.push('', `Picture drawn by ${way}, ${navigator.hardwareConcurrency} threads, several cores ${crossOriginIsolated ? 'allowed' : 'not allowed'}, ${navigator.userAgent}`);
 out.textContent = lines.join('\n');
 document.title = 'Falling Sand: timings done';
 </script>
