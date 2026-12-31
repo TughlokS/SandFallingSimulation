@@ -11,7 +11,7 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 | Item | Status | Pull request | Result on Tughlok's PC |
 | --- | --- | --- | --- |
 | [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
-| [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | not started | | |
+| [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | waiting for Tughlok's test | [15](https://github.com/TughlokS/SandFallingSimulation/pull/15) | moving takes 12 ms instead of 77 for packed nano bots, 27 instead of 83 for loose ones, 6 instead of 17 for packed molten metal, 15 instead of 76 for packed steam |
 | [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
 | [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | waiting for Tughlok's test | [14](https://github.com/TughlokS/SandFallingSimulation/pull/14) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
 | [4. Several cores](#4-several-cores) | not started | | |
@@ -73,6 +73,20 @@ After step 3, measured on Tughlok's PC on 2026-12-31, still the slow day. "Befor
 | Sand, one big block | 7.3 | 1.2 | 9.1 | 7.9 | 0.0 | 49 |
 
 From here on the timings fill the rewind memory once before they start, because the first use of new memory is slow. That took part of the time in the "before" column: on a cloud machine, about a tenth of today's rewind time.
+
+After step 2a, with steps 1 and 3, measured on Tughlok's PC on 2026-12-31. The PC was as fast as in the first table again. "Before" is `speed` with steps 1 and 3 (`266e521`). Both ran twice in turn in Claude's browser pane, and these are the means:
+
+| Full screen of | Moving before | Moving after | Total before | Total after |
+| --- | --- | --- | --- | --- |
+| Nano bots, packed | 77.4 | 11.9 | 80 | 14 |
+| Nano bots, loose | 82.9 | 26.7 | 85 | 29 |
+| Molten metal, packed | 17.3 | 6.1 | 20 | 7 |
+| Molten metal, falling | 62.8 | 65.0 | 65 | 68 |
+| Steam, packed | 76.1 | 15.2 | 79 | 18 |
+| Eight materials, falling | 53.9 | 52.3 | 56 | 55 |
+| Water, falling | 48.5 | 48.6 | 51 | 51 |
+| Sand, falling | 44.2 | 45.1 | 46 | 47 |
+| Sand, one big block | 23.7 | 23.9 | 25 | 25 |
 
 Estimated totals. Only the first column is measured. The rest is that column divided by the gains in the trials, which ran on a cloud machine with 4 cores:
 
@@ -165,13 +179,23 @@ Give a WebGL2 shader the raw arrays (`cells`, `shade`, `life`, `temp`) and let i
 
 ### 2a. Stop working where nothing can happen
 
-Every 32 x 32 block knows which materials are in and around it. Bots look for food, flames and charge only when some are near. Lava and molten metal deep in a pool stop keeping their block awake, and only their heat goes on. Gas looks for a free cell before it uses random numbers. Start from `perf/trials/smarter-rules.patch`.
+Every 32 x 32 block knows which materials are in and around it. Bots look for food, flames and charge only when some are near. Lava and molten metal deep in a pool stop keeping their block awake, and only their heat goes on. Gas looks for a free cell before it uses random numbers.
 
 - **Target:** `moving` is at most 19 ms for packed nano bots, 32 for loose ones, 8 for packed molten metal and 43 for packed steam.
 - **Tests:** all, above all `rest*.test.js`, `melting`, `steel` and `nitrogen`. Add tests that a sleeping pool wakes up when its wall is removed, when something lands in it, and when it cools.
 - **Must not change:** how pools flow, cool, set and spit; how bots find food; how gas rises. Pools still shimmer while they sleep.
 
 The trial counts the materials of all blocks anew on every step. Keep the lists up to date on writes instead, if that is faster.
+
+**What was built (2026-12-31).** `World.kinds` has a bit for every material in a block. Every write adds to it, so it never leaves anything out. Blocks with bots, gas, lava or molten metal are counted anew while they are awake, to forget what is gone. All four targets are met.
+
+- **Check:** in 325 random busy scenes with every material, sleeping pools and the bots' search for food gave exactly the same result as `7fc2e94`, bit by bit, with one tick and two. For that, gas and the way bots wander used the old code, because the new code takes fewer random numbers. Those two were compared by their means instead (height, spread, age, drops from a roof, acid rain, ice under nitrogen, chain explosions), and `behavior.mjs` finds nothing changed.
+- **Tests:** `tests/idle.test.js` has 16 new ones. One runs a pool that may sleep next to one that is kept awake, and compares them cell by cell. Another checks after undo, rewind and resize that `World.kinds` leaves nothing out.
+- **Chance:** `water puts out burning wood under water` now fails with the usual random numbers: 40 of 64 pieces of wood are left in one run, and it wants more than 40. Steam takes fewer random numbers, so this run got others. With 64 other seeds it fails 21 times, and 25 times in the code from before, so nothing got worse. The other test that depends on chance failed 8 times, and 14 before.
+- **Pools** at the edge of the screen sleep too, which the trial left out. A sleeping pool is not saved for rewind 60 times a second any more, only when its heat is. That is why its total fell by more than its moving.
+- **What was slow at first:** a few more instructions in `World.move` made falling water 8% slower. A move inside one block now wakes only that block, which makes up for it.
+- **For the other steps:** whatever writes to `cells` directly has to call `World.addKind` or `World.takeStock`, and that goes for WebAssembly and other cores too. In `World.awake`, 2 is a pool that dozes: `step` skips it until something wakes it in the same step. `perf/trials/several-cores.patch` still holds the trial's version of 2a, so take only the cores from it.
+- **Not better:** everything that falls. Falling molten metal, water and sand measured 0 to 4% slower, which is within the noise. One charge anywhere on the screen makes all bots look around again, as before.
 
 ### 2b. Swarm rests as one
 

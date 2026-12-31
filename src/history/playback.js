@@ -238,6 +238,7 @@ export class Playback {
                     if (warmer !== 0) temp[i] = unpackTemp(shownTemps[k] ^= warmer);
                 }
             }
+            w.takeStock(c);
             w.redraw[c] = 1;
         }
         w.nextAwake.fill(1); // everything may move again from here

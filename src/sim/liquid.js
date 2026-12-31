@@ -4,6 +4,7 @@ import { burnOil } from './burning.js';
 import { sift } from './soak.js';
 import { reactAcid } from './acid.js';
 import { DUST } from './flying.js';
+import { CHUNK } from './world.js';
 
 const PUSH = 2;        // sideways speed gained per tick toward a lower spot
 const MAX_FLOW = 72;   // top sideways speed, 4.5 cells a tick
@@ -230,16 +231,20 @@ const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const ENTERS = Array.from(DENSITY, own => OPEN.map((open, t) => open || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < own) ? 1 : 0));
 
 export function updateLava(w, i, x, y, c, type) {
-    w.nextAwake[c] = 1;
     const { cells, temp, vy, width, height } = w;
-    // Most lava is deep inside a pool, where it has nowhere to go.
-    if (vy[i] === 0 && y > 0 && y < height - 1 && x > 0 && x < width - 1 && cells[i - width] === type &&
-        cells[i + width] === type && cells[i - 1] === type && cells[i + 1] === type && vy[i + width] === 0) return;
+    // Most lava is deep inside a pool, where it has nowhere to go. A chunk with nothing else in
+    // it sleeps, and only its heat goes on.
+    if (vy[i] === 0 && (y === 0 || cells[i - width] === type) && (y === height - 1 || (cells[i + width] === type && vy[i + width] === 0)) &&
+        (x === 0 || cells[i - 1] === type) && (x === width - 1 || cells[i + 1] === type)) return;
+    w.nextAwake[c] = 1;
     if (w.reacting) spit(w, i, x, y);
-    if (fall(w, i, x, y, c, type) === FALLING) return;
+    const start = i, falling = fall(w, i, x, y, c, type) === FALLING;
     i = w.landed;
+    if (!falling) vy[i] = speedBelow(w, i);
+    // It gains speed before it moves. The rest of the pool above follows, also when that chunk sleeps.
+    if (vy[start] !== 0 && y > 0 && y % CHUNK === 0 && cells[start - width] === type) w.nextAwake[c - w.chunksX] = 1;
+    if (falling) return;
     y = (i / width) | 0;
-    vy[i] = speedBelow(w, i);
     const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF)), enters = ENTERS[type];
     if (sift(w, i, x, y, c, type)) return;
     if (y < height - 1 && enters[cells[i + width]]) {
