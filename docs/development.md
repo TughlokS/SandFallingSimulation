@@ -19,10 +19,12 @@ How to run and test the game is in the [README](../README.md).
 | `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
 | `src/sim/electric.js` | Lightning, sparks, and charge that runs through what conducts |
 | `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
-| `src/render/renderer.js` | Draws the chunks that changed |
+| `src/render/card-renderer.js` | Draws the chunks that changed with the graphics card |
+| `src/render/renderer.js` | The same without one, for browsers that have none |
+| `src/render/colors.js` | The color of every cell, as tables that both ways of drawing read |
 | `src/render/streaks.js` | Draws what is in the air as streaks, flames and beams |
 | `src/input/` | Pointer, keyboard and drawing tools |
-| `src/history/` | Undo and redo, and frame-by-frame playback |
+| `src/history/` | Undo and redo, and frame-by-frame playback. After a change to `save.c`, run `sh src/history/build.sh` (needs clang and wasm-ld). |
 | `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
 | `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
 | `src/ui/material-card.js`, `card-facts.js` | The cards about a material, and what they say |
@@ -34,6 +36,7 @@ How to run and test the game is in the [README](../README.md).
 
 ## Rules worth knowing
 
+- How a cell gets its color is written twice: in `colors.js` and `paint` for drawing without a graphics card, and in the shader in `card-renderer.js`. Change both, then open `/perf/same-picture.html` with the server running. It compares them cell by cell. `?draw=plain` in the address of the game picks the way without the card.
 - A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table.
 - Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
@@ -49,4 +52,5 @@ How to run and test the game is in the [README](../README.md).
 - For everything else `World.life` is the time left for fire, gas, nano bots and burning wood or oil, and the strength from 1 to 8 for acid. Below 0, oil was just put out and a nano bot's fuse is lit. An oily grain that burns has its oil above 256.
 - A jet or an explosion that heats something adds joules, and never makes it hotter than itself. A cell that turns into something else may lose heat, but never gains any.
 - Reactions run on chance, so tests repeat them with several random seeds. `SEED=1 npm test` tries others.
-- Undo stores the scene from just before each action, so it also takes back whatever moved since then.
+- Undo stores the scene from just before each action, so it also takes back whatever moved since then. Its copies share the chunks that didn't change in between, so whatever changes a cell has to mark its chunk in `World.nextAwake`, `changed` or `warm`. Where one of those marks is cleared without a copy, set `World.copied` to 0.
+- Rewind saves with WebAssembly and has the same rule in JavaScript, `Playback.saveSlowly`. Change both together with `World.packCell`.

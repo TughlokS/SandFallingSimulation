@@ -2,7 +2,7 @@
 
 import { World } from './sim/world.js';
 import { step } from './sim/step.js';
-import { Renderer } from './render/renderer.js';
+import { createRenderer } from './render/card-renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
@@ -36,7 +36,7 @@ export class Game extends EventTarget {
 
         const { columns, rows } = this.visibleCells();
         this.world = new World(columns, rows, (Math.random() * 0x7fffffff) | 0);
-        this.renderer = new Renderer(canvas, this.world);
+        this.renderer = createRenderer(canvas, this.world);
         this.undoHistory = new UndoHistory(this.world);
         this.playback = new Playback(this.world);
         this.placeCanvas();

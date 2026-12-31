@@ -6,6 +6,7 @@ import { step } from '../src/sim/step.js';
 import { thermometer } from '../src/input/tools.js';
 import { X, Y, VX, VY, KIND, POWER, SLOT, SPENT } from '../src/sim/flying.js';
 import { drawStreaks } from '../src/render/streaks.js';
+import { PixelLight } from '../src/render/renderer.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
 import { make, box, hotBox, run, each, burning, hottest, secondsUntil, between } from './helpers.js';
@@ -486,7 +487,7 @@ test('grains that are hot from friction glow while they fly', () => {
     const pixel = degrees => {
         const w = make(40, 40), pixels = new Uint32Array(w.size), touched = new Uint8Array(w.chunkCount);
         w.flying.add(20.5, 20.5, 0.5, 0, GRAVEL, 10, 0, 100, degrees);
-        drawStreaks(w, pixels, touched);
+        drawStreaks(w, new PixelLight(pixels, 40, 40), touched);
         const p = pixels[20 * 40 + 20];
         return [p & 255, p >> 8 & 255, p >> 16 & 255];
     };
