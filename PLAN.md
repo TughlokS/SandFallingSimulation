@@ -10,10 +10,10 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 
 | Item | Status | Pull request | Result on Tughlok's PC |
 | --- | --- | --- | --- |
-| [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
-| [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | waiting for Tughlok's test | [15](https://github.com/TughlokS/SandFallingSimulation/pull/15) | moving takes 12 ms instead of 77 for packed nano bots, 27 instead of 83 for loose ones, 6 instead of 17 for packed molten metal, 15 instead of 76 for packed steam |
+| [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | done | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
+| [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | done | [15](https://github.com/TughlokS/SandFallingSimulation/pull/15) | moving takes 12 ms instead of 77 for packed nano bots, 27 instead of 83 for loose ones, 6 instead of 17 for packed molten metal, 15 instead of 76 for packed steam |
 | [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
-| [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | waiting for Tughlok's test | [14](https://github.com/TughlokS/SandFallingSimulation/pull/14) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
+| [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | done | [14](https://github.com/TughlokS/SandFallingSimulation/pull/14) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
 | [4. Several cores](#4-several-cores) | not started | | |
 | [5a. WebAssembly: falling powders, and the setup](#5a-falling-powders-and-the-setup) | not started | | |
 | [5b. WebAssembly: water, oil and acid](#5b-water-oil-and-acid) | not started | | |
