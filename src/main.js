@@ -6,6 +6,7 @@ import { setupLibrary } from './ui/library.js';
 import { setupWheelStrip } from './ui/wheel-strip.js';
 import { setupTips } from './ui/tips.js';
 import { setupCursor } from './ui/cursor.js';
+import { setupMaterialCard } from './ui/material-card.js';
 import { setupAim } from './ui/aim.js';
 import { setupToolMenu } from './ui/tool-menu.js';
 
@@ -17,6 +18,7 @@ setupToolbar(game);
 const library = setupLibrary(game);
 setupTips(document.getElementById('dock'));
 setupCursor(game, stage);
+setupMaterialCard(game, stage, library);
 setupAim(game);
 setupPointer(game, stage, setupWheelStrip(game));
 setupToolMenu(game, stage, showHint);

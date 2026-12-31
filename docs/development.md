@@ -24,14 +24,15 @@ How to run and test the game is in the [README](../README.md).
 | `src/history/` | Undo and redo, and frame-by-frame playback |
 | `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
 | `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
+| `src/ui/material-card.js`, `card-facts.js` | The cards about a material, and what they say |
 | `src/ui/slide-menu.js` | Hold, slide and let go, or tap: how the library and More open |
-| `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band |
+| `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band with its pill |
 | `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
 
 ## Rules worth knowing
 
-- A new material needs its entry in `src/elements.js` and a picture in `icons/`. The library, its search and its filters read the rest from the table.
+- A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table.
 - Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
 - A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.

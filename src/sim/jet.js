@@ -81,12 +81,16 @@ export const punchAt = (shot, rate) => shot.punch * rate * rate;
 export const heatAt = (shot, rate) => shot.heat ? shot.heat[0] + shot.heat[1] * rate ** 3 : 0;
 export const BREAK_FROM = 0.008; // weaker hits than this never leave a mark
 
+// A jet coats what it hits with its own material. A layer this thin is looked through.
+const OWN_LAYER = 6; // cells
+
 // The first thing in the way of the middle of a jet, as { x, y }, or null. It flies like
 // one particle, see fly1.
 export function firstHit(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot } = BY_ID[type], speed = speedFor(shot, force), { cells, width, height } = w;
     const stops = (tx, ty) => !OPEN[cells[ty * width + tx]] && !isFalling(w, ty * width + tx, ty);
-    let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y);
+    let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y), coat = null, depth = 0;
+    const coated = () => coat && hottestNear(w, coat.x, coat.y);
     const most = shot.reach ? reachOf(shot, force, focusOf(force, setting)) / speed : shot.fuse ? shot.fuse[1] : NO_LIMIT;
     for (let ticks = most; ticks > 0; ticks--) {
         const keep = 1 - dragAt(shot, Math.hypot(vx, vy));
@@ -98,16 +102,19 @@ export function firstHit(w, x, y, dx, dy, force, type, setting = 0.5) {
             y += vy / steps;
             const tx = Math.floor(x), ty = Math.floor(y);
             if (tx === cx && ty === cy) continue;
-            if (tx < 0 || tx >= width || ty >= height) return null;
+            if (tx < 0 || tx >= width || ty >= height) return coated();
             if (ty >= 0) {
-                if (stops(tx, ty)) return hottestNear(w, tx, ty);
+                if (cells[ty * width + tx] === type && stops(tx, ty)) {
+                    coat ??= { x: tx, y: ty };
+                    if (++depth > OWN_LAYER) return coated();
+                } else if (stops(tx, ty)) return hottestNear(w, tx, ty);
                 if (tx !== cx && ty !== cy && cy >= 0 && stops(tx, cy) && stops(cx, ty)) return hottestNear(w, tx, cy);
             }
             cx = tx;
             cy = ty;
         }
     }
-    return null;
+    return coated();
 }
 
 // A jet is wider than one cell, and never hits the same one for long.

@@ -28,6 +28,11 @@
         <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.500"/></symbol>
         <symbol id="icon-more" viewBox="0 0 24 24"><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="2.800"/></symbol>
         <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/></symbol>
+        <symbol id="icon-static" viewBox="0 0 24 24"><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M4 7.500l8 4.500 8-4.500M12 12v9"/></symbol>
+        <symbol id="icon-liquid" viewBox="0 0 24 24"><path d="M12 3.500c3.200 4 6 7 6 10.500a6 6 0 0 1-12 0c0-3.500 2.800-6.500 6-10.500z"/></symbol>
+        <symbol id="icon-powder" viewBox="0 0 24 24"><circle cx="12" cy="7" r="2"/><circle cx="7" cy="16" r="2"/><circle cx="17" cy="16" r="2"/></symbol>
+        <symbol id="icon-gas" viewBox="0 0 24 24"><path d="M3 9h10a3 3 0 1 0-3-3M3 14h14a3 3 0 1 1-3 3"/></symbol>
+        <symbol id="icon-special" viewBox="0 0 24 24"><path d="M12 3l2.500 6.500L21 12l-6.500 2.500L12 21l-2.500-6.500L3 12l6.500-2.500z"/></symbol>
         <symbol id="icon-filter" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></symbol>
     </svg>
 
@@ -109,10 +114,12 @@
     <div id="aim-band" aria-hidden="true" hidden></div>
     <div id="aim-end" aria-hidden="true" hidden></div>
     <div id="aim-nozzle" aria-hidden="true" hidden></div>
-    <div id="aim-info" aria-hidden="true" hidden>
-        <span id="aim-force"></span>
-        <span class="lines"><span id="aim-heat"></span><span id="aim-speed"></span><span id="aim-effect"></span><span id="aim-hits"></span></span>
+    <div id="aim-info" class="foil" aria-hidden="true" hidden>
+        <svg viewBox="0 0 140 32"><path d="M70 1.500H124A14.500 14.500 0 0 1 124 30.500H16A14.500 14.500 0 0 1 16 1.500Z"/><path id="aim-charge" d="M70 1.500H124A14.500 14.500 0 0 1 124 30.500H16A14.500 14.500 0 0 1 16 1.500Z" pathLength="100"/></svg>
+        <img class="material-icon" alt=""><b id="aim-force"></b><span id="aim-heat"></span>
     </div>
+    <div id="aim-line" aria-hidden="true" hidden></div>
+    <div id="aim-hit" aria-hidden="true" hidden><img class="material-icon" alt=""><span></span></div>
     <div id="tip" aria-hidden="true" hidden><span></span><kbd></kbd></div>
     <div id="hint" role="status"></div>
 

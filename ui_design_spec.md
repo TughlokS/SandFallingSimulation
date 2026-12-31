@@ -4,7 +4,7 @@
 
 Minimal and dark. The world is the only thing with color, besides the pictures of the materials.
 
-- **Surfaces:** solid `#1d1f23`, no border, no shadow, no blur. Blurring a moving canvas costs time in every frame.
+- **Surfaces:** solid `#1d1f23`, no border, no shadow, no blur. Blurring a moving canvas costs time in every frame. Only the cards about a material and the jet's pill have a border and a glow, see 4.4.
 - **States:** hover `#2a2d33`, chosen `#363a42`, under a sliding finger `#525966`, danger `#e5484d`.
 - **Text:** `#f2f3f5`, and `#a4a9b3` for what matters less. Figtree, stored in `fonts/`.
 - **Icons:** tools are 1.7px lines in `index.html`. Materials are vector pictures in `icons/`. Everything is on the page itself, so the game works offline.
@@ -42,13 +42,14 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 ### 4.1 Aiming the jet
 
-- Holding Ctrl is the jet, and letting go brings back the tool from before, also in the middle of a shot. The Shoot button keeps the jet on until another tool is chosen. The button is lit while the jet is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
+- Holding Ctrl is the jet, and letting go brings back the tool from before. In the middle of a shot, that waits until the shot ends. The Shoot button keeps the jet on until another tool is chosen. The button is lit while the jet is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
 - A press pins the nozzle: an 18px ring filled with the material's color.
 - The jet fires away from the pull, like a slingshot, for as long as the press lasts.
 - A band stretches from the nozzle toward the pointer. It goes from 6px and faint to 2px and bright as the force rises, and stops where the force is full, also when the pointer goes on. It ends in a hollow 16px ring, and a dot in the material's color fills the ring at full force.
 - Full force is a seventh of the window's shorter side, between 72px and 180px. Toward an edge that is closer than that, the room that is left is enough, but never less than 40px. The first 8px do nothing.
 - Two dashed lines show how far the jet spreads.
-- A panel shows the force in large digits, then the temperature of the jet, its speed, what it can do, and what it is about to hit and how hot that is. Electricity shows its voltage and about how far it reaches instead of temperature and speed, and also its temperature once it is a beam. The full beam goes on until it hits something, so it shows no reach. The panel sits beside the pointer on the side away from the jet. On touch screens it sits at the top, or at the bottom while the hand is up there. It never leaves the screen.
+- A pill of 140 by 32px shows the picture of the material, the force from 0 to 100 and the temperature of what is fired. Its border is 2px thick and fills up with the force, in the material's color, starting at the middle of the top. Dark colors such as oil's are lightened. The pill sits beside the pointer on the side away from the jet. On touch screens it sits at the top, or at the bottom while the hand is up there. It never leaves the screen or goes under the dock.
+- With a mouse, a line leads from what the jet hits to a tag with its picture, how hot it is and whether it melts or burns. It looks through up to six cells of the jet's own material, which coats what it hits. Phones don't get the tag.
 
 ### 4.2 Tool settings
 
@@ -58,6 +59,15 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 - A ring shows the size of the brush or eraser, red for the eraser. The other tools show their icon.
 - The label beside it shows the tool, the picture of the material, the size, and what is under the cursor and how hot it is.
+
+### 4.4 Cards about a material
+
+- **Small card,** 244px wide: picture, name, kind, rarity, and the temperatures where something happens to it, from hot to cold. The filled dot is where it is now, or where it usually is.
+- **Large card,** 224px wide: the same with a large picture on a light in the material's color, what it can do (the filters of the library), and the name of its rarity.
+- **Holding Shift** with a mouse shows the small card about the material under it, or about the one in hand over empty space. Over a material in the library it is the large card, left of the library, or the small one where there is no room. It takes 150 ms to show, and any other key or a press of the mouse puts it away until Shift is pressed again, so it is never in the way of straight lines. It changes to another material only after 240 ms, so nothing flickers.
+- **A finger** that holds a material in the library for 0.4 s gets the small card above it. From then on the finger reads: the card glides along to every material it moves over and shows that one at once. The list doesn't scroll meanwhile, except when the finger comes near its ends. Letting go picks nothing. A finger that slid in from the material button and rests gets the cards too, and letting go picks as always.
+- **Motion:** a card fades in within 180 ms while it moves 10px straight away from what it is about: the mouse, the library, or the finger. It never grows, because scaled text shimmers. It fades out where it stands. The light on the foil glides in from the side as it comes up. From one material to the next the card stays, and only its content fades and its height glides. It follows the mouse with a glide of about 40 ms, and changes sides only where it has no room.
+- **Rarity** goes from 1 to 5: gray, green, blue, purple, gold. It colors the edge, the glow and the light on the foil, which goes along with the mouse. On a phone that light runs over the card once. Rarity is only a look.
 
 ## 5. Approaches that were not chosen
 

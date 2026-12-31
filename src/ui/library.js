@@ -7,7 +7,7 @@ import { slideMenu } from './slide-menu.js';
 
 export const iconOf = material => `icons/${material.key}.svg`;
 
-function make(tag, className, text) {
+export function make(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
     if (text) node.textContent = text;
@@ -97,6 +97,7 @@ export function setupLibrary(game) {
         over: tile => {
             panel.classList.toggle('sliding', !!tile);
             if (tile) under.replaceChildren(picture(BY_KEY[tile.dataset.element]), tile.textContent);
+            panel.dispatchEvent(new CustomEvent('slide', { detail: { tile, touch: menu.touch } })); // for its card
         },
         opened: () => {
             // Where it stands on the bottom edge, fewer results must not make it sink.
