@@ -387,6 +387,7 @@ button kbd {
 }
 
 #cursor-label {
+    transition: opacity 0.12s;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -520,42 +521,67 @@ button kbd {
     background-image: linear-gradient(115deg, transparent 22%, rgba(255, 120, 150, 0.16) 34%, rgba(255, 214, 120, 0.2) 42%, rgba(150, 255, 200, 0.16) 50%, rgba(130, 180, 255, 0.2) 58%, rgba(220, 140, 255, 0.14) 66%, transparent 78%);
 }
 
-#material-card {
+/* The card stands where material-card.js puts it, and only its shell moves when it comes up:
+   straight away from what it is about, never bigger or smaller, so the text stays sharp. */
+.material-card {
     position: fixed;
     left: 0;
     top: 0;
     z-index: 12; /* over the library */
     width: 244px;
+    pointer-events: none;
+    will-change: transform;
+}
+.material-card .shell {
+    position: relative;
+    opacity: 0;
+    transform: translate(var(--from, 0, 0));
+    transition: opacity 0.13s ease-in, transform 0.13s ease-in, height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.material-card.on .shell {
+    opacity: 1;
+    transform: none;
+    transition: opacity 0.18s ease-out, transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), height 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* What the card shows. The next material fades in over the last one. */
+.material-card .skin {
+    position: absolute;
+    left: 0;
+    top: 0;
+    display: grid;
+    width: 100%;
     padding: 1.5px;
     border-radius: 16px;
     background: var(--edge-of-card);
     box-shadow: var(--glow, 0 0), 0 6px 20px rgba(0, 0, 0, 0.5);
-    pointer-events: none;
-    animation: card-in 0.12s ease-out;
+    transition: box-shadow 0.18s;
 }
-@keyframes card-in { from { opacity: 0; scale: 0.96; } }
-#material-card .face { position: relative; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 14.5px; background: var(--panel); overflow: hidden; }
+/* The words of the last one go first, or two texts would lie on each other. */
+.material-card .skin:not(:last-child) { box-shadow: 0 0 20px transparent, 0 6px 20px transparent; }
+.material-card .face > * { transition: opacity 0.08s; }
+.material-card .skin:not(:last-child) .face > * { opacity: 0; }
+.material-card .face { position: relative; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 14.5px; background: var(--panel); overflow: hidden; }
 /* On a phone no mouse moves the light, so it runs over the card once. */
-#material-card .sweep::after { animation: sweep 0.9s ease-out; }
+.material-card .sweep::after { animation: sweep 0.9s ease-out; }
 @keyframes sweep { from { background-position: 100% 0; } }
-#material-card img { display: block; width: 32px; height: 32px; }
-#material-card .head { display: flex; align-items: center; gap: 10px; }
-#material-card .head > div { flex: 1; }
-#material-card .name { display: block; font-size: 15px; font-weight: 700; line-height: 1.2; }
-#material-card .kind { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--text-soft); font-size: 12px; }
-#material-card .glyph svg { display: block; width: 14px; height: 14px; stroke-width: 2; }
-#material-card .pips { display: flex; gap: 4px; }
-#material-card .pips i { width: 7px; height: 7px; border-radius: 1.5px; background: #3a3e46; transform: rotate(45deg); }
-#material-card .pips .on { background: var(--rare); }
-#material-card .rows div { display: flex; align-items: center; gap: 8px; min-height: 20px; color: var(--text-soft); white-space: nowrap; }
-#material-card .rows i { flex-shrink: 0; width: 8px; height: 8px; border: 2px solid #6b717c; border-radius: 50%; }
-#material-card .rows b { flex-shrink: 0; width: 66px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
-#material-card .rows .now { color: var(--text); font-weight: 600; }
-#material-card .rows .now i { border-color: var(--text); background: var(--text); }
-#material-card .rows .now b { font-weight: 700; }
+.material-card img { display: block; width: 32px; height: 32px; }
+.material-card .head { display: flex; align-items: center; gap: 10px; }
+.material-card .head > div { flex: 1; }
+.material-card .name { display: block; font-size: 15px; font-weight: 700; line-height: 1.2; }
+.material-card .kind { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--text-soft); font-size: 12px; }
+.material-card .glyph svg { display: block; width: 14px; height: 14px; stroke-width: 2; }
+.material-card .pips { display: flex; gap: 4px; }
+.material-card .pips i { width: 7px; height: 7px; border-radius: 1.5px; background: #3a3e46; transform: rotate(45deg); }
+.material-card .pips .on { background: var(--rare); }
+.material-card .rows div { display: flex; align-items: center; gap: 8px; min-height: 20px; color: var(--text-soft); white-space: nowrap; }
+.material-card .rows i { flex-shrink: 0; width: 8px; height: 8px; border: 2px solid #6b717c; border-radius: 50%; }
+.material-card .rows b { flex-shrink: 0; width: 66px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.material-card .rows .now { color: var(--text); font-weight: 600; }
+.material-card .rows .now i { border-color: var(--text); background: var(--text); }
+.material-card .rows .now b { font-weight: 700; }
 
-#material-card.large { width: 224px; }
-#material-card.large .face {
+.material-card.large { width: 224px; }
+.material-card.large .face {
     min-height: 269px;
     gap: 8px;
     padding: 23px 14px 12px;
@@ -564,14 +590,14 @@ button kbd {
         radial-gradient(circle at 50% 57px, rgba(var(--tint), 0.6), rgba(var(--tint), 0.16) 124px, rgba(var(--tint), 0.04) 194px),
         var(--panel);
 }
-#material-card.large img { width: 68px; height: 68px; margin: 0 auto 11px; }
-#material-card.large .head { justify-content: space-between; }
-#material-card.large .name { font-size: 18px; }
-#material-card.large .kind { margin: 0; }
-#material-card .chips { display: flex; flex-wrap: wrap; gap: 5px; }
-#material-card .chips:empty { display: none; }
-#material-card .chips span { padding: 0 8px; border-radius: 10px; background: #2f333a; color: #d5d8de; font-size: 12px; font-weight: 600; line-height: 20px; }
-#material-card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; color: var(--rare); font-size: 12px; font-weight: 600; }
+.material-card.large img { width: 68px; height: 68px; margin: 0 auto 11px; }
+.material-card.large .head { justify-content: space-between; }
+.material-card.large .name { font-size: 18px; }
+.material-card.large .kind { margin: 0; }
+.material-card .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.material-card .chips:empty { display: none; }
+.material-card .chips span { padding: 0 8px; border-radius: 10px; background: #2f333a; color: #d5d8de; font-size: 12px; font-weight: 600; line-height: 20px; }
+.material-card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; color: var(--rare); font-size: 12px; font-weight: 600; }
 .card-shown #cursor-label { opacity: 0; }
 
 .aiming #cursor-label { opacity: 0; }

@@ -11,8 +11,15 @@ const HOLD_MS = 400;    // of a finger
 const SLIP_PX = 10;     // a finger that moves further is scrolling
 const STEADY_MS = 240;  // under the mouse, before the card changes to another material
 const EMPTY_MS = 500;   // the same for nothing at all, or it would flicker in a stream of drops
+const BETWEEN_MS = 200; // the mouse may cross a gap between two materials without losing the card
+const STEP = 10;        // pixels it comes up by
+const SWAP_MS = 180, LEAVE_MS = 140;     // LEAVE_MS: a bit longer than the transition in style.css
+const GLIDE_MS = 40;    // it follows the mouse this closely
+const LIGHT_MS = 150, LIGHT_FROM = 120;  // of the light on the foil, which starts beside the card
 const LARGE = 224;      // pixels, the width of the large card, as in style.css
 const GAP = 12, BESIDE = 26, ABOVE_FINGER = 18, MARGIN = 8; // pixels
+
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const glyph = group => {
     const box = make('span', 'glyph');
@@ -20,27 +27,24 @@ const glyph = group => {
     return box;
 };
 
-export function setupMaterialCard(game, stage, menu) {
-    const card = document.getElementById('material-card'), face = card.querySelector('.face');
-    const panel = document.getElementById('library'), scroller = document.getElementById('library-groups');
-    let written = '', numbers = [], width = 0, height = 0;
+const inside = (v, size, screen) => Math.max(MARGIN, Math.min(screen - size - MARGIN, v));
 
-    function write(material, large, reading) {
-        const rows = ladder(material, reading);
-        // The temperature changes all the time, so only its text does.
-        const says = `${material.key} ${large} ${rows.map(r => r.text)}`;
-        if (says === written) return rows.forEach(({ celsius }, i) => {
-            const text = degrees(celsius);
-            if (numbers[i].textContent !== text) numbers[i].textContent = text;
-        });
-        written = says;
-        card.className = large ? 'large' : 'small';
-        card.dataset.rarity = material.rarity;
-        card.style.setProperty('--tint', material.color.join(', '));
+// One card, large or small. It fades in and out where it stands, glides when it has to
+// move, and fades from one material to the next.
+function makeCard(large) {
+    const card = make('div', `material-card ${large ? 'large' : 'small'}`), shell = make('div', 'shell');
+    card.hidden = true;
+    card.setAttribute('aria-hidden', 'true');
+    card.append(shell);
+    document.body.append(card);
+    let written = '', numbers = [], width = 0, height = 0, on = false, leaving = 0;
+    let x = 0, y = 0, shine = 0, movedAt = 0, placed = false;
 
+    function draw(material, rows, sweep) {
         const img = make('img');
         img.src = iconOf(material);
         img.alt = '';
+        img.decoding = 'sync';
         const name = make('b', 'name', material.label), kind = make('span', 'kind', KINDS[material.group]);
         kind.prepend(glyph(material.group));
         const pips = make('span', 'pips');
@@ -52,48 +56,118 @@ export function setupMaterialCard(game, stage, menu) {
             return row;
         }));
         numbers = [...list.querySelectorAll('b')];
+
+        const face = make('div', sweep ? 'face foil sweep' : 'face foil'), skin = make('div', 'skin');
         if (large) {
             const chips = make('div', 'chips'), foot = make('div', 'foot'), head = make('div', 'head');
             chips.append(...traits(material).map(name => make('span', '', name)));
             head.append(name, kind);
             foot.append(make('span', '', RARITIES[material.rarity - 1]), pips);
-            face.replaceChildren(img, head, list, chips, foot);
+            face.append(img, head, list, chips, foot);
         } else {
             const head = make('div', 'head'), names = make('div');
             names.append(name, kind);
             head.append(img, names, pips);
-            face.replaceChildren(head, list);
+            face.append(head, list);
         }
+        skin.dataset.rarity = material.rarity;
+        skin.style.setProperty('--tint', material.color.join(', '));
+        skin.append(face);
+        return skin;
     }
 
-    function show(material, large, reading, sweep) {
-        const appears = card.hidden;
-        card.hidden = false;
-        const before = written;
-        write(material, large, reading);
-        if (appears) document.body.classList.add('card-shown');
-        if (appears || sweep) face.classList.toggle('sweep', !!sweep);
-        if (appears || written !== before) { width = card.offsetWidth; height = card.offsetHeight; }
+    function write(material, reading, sweep) {
+        const rows = ladder(material, reading);
+        // The temperature changes all the time, so only its text does.
+        const says = `${material.key} ${rows.map(r => r.text)}`;
+        if (says === written) return rows.forEach(({ celsius }, i) => {
+            const text = degrees(celsius);
+            if (numbers[i].textContent !== text) numbers[i].textContent = text;
+        });
+        written = says;
+        const skin = draw(material, rows, sweep);
+        if (!on) shell.replaceChildren(skin);
+        else {
+            shell.append(skin);
+            skin.animate({ opacity: [0, 1] }, { duration: SWAP_MS, easing: 'ease-out' })
+                .onfinish = () => { while (skin.previousSibling) skin.previousSibling.remove(); };
+        }
+        height = skin.offsetHeight;
+        shell.style.height = `${height}px`;
+        skin.style.height = '100%'; // it grows and shrinks along with the card
+    }
+
+    return {
+        // where(width, height) says where it stands: x and y, and from, the way to what it is
+        // about. light is where the light on the foil is, 0 to 100, or nothing for a sweep.
+        show(material, reading, where, light) {
+            if (!on) {
+                clearTimeout(leaving);
+                if (card.hidden) { written = ''; placed = false; }
+                card.hidden = false;
+                width = card.offsetWidth;
+            }
+            write(material, reading, light === undefined);
+            const to = where(width, height), now = performance.now();
+            const toX = inside(to.x, width, innerWidth), toY = inside(to.y, height, innerHeight);
+            const glide = tau => placed && !still.matches ? 1 - Math.exp((movedAt - now) / tau) : 1;
+            const near = (from, to, part) => Math.abs(to - from) < 0.3 ? to : from + (to - from) * part;
+            x = near(x, Math.round(toX), glide(GLIDE_MS));
+            y = near(y, Math.round(toY), glide(GLIDE_MS));
+            card.style.transform = `translate(${x}px, ${y}px)`;
+            if (light !== undefined) {
+                // It catches the light when it comes up.
+                if (!placed && !still.matches) shine = LIGHT_FROM;
+                shine = near(shine, light, placed || still.matches ? glide(LIGHT_MS) : 0);
+                card.style.setProperty('--shine', `${shine.toFixed(1)}%`);
+            }
+            movedAt = now;
+            if (!placed) { // start there at once, and not on the way to it
+                shell.style.transition = 'none';
+                card.style.setProperty('--from', to.from);
+                shell.offsetWidth;
+                shell.style.transition = '';
+            }
+            placed = on = true;
+            card.classList.add('on');
+        },
+        hide() {
+            if (!on) return;
+            on = false;
+            card.classList.remove('on');
+            leaving = setTimeout(() => { card.hidden = true; shell.replaceChildren(); shell.style.height = ''; }, LEAVE_MS);
+        }
+    };
+}
+
+export function setupMaterialCard(game, stage, menu) {
+    const small = makeCard(false), large = makeCard(true);
+    const panel = document.getElementById('library'), scroller = document.getElementById('library-groups');
+    let shown = null;
+
+    // One card leaves while the other comes up.
+    function show(card, ...what) {
+        if (shown !== card) shown?.hide();
+        shown = card;
+        card.show(...what);
+        document.body.classList.add('card-shown');
     }
     function hide() {
-        if (card.hidden) return;
-        card.hidden = true;
+        if (!shown) return;
+        shown.hide();
+        shown = null;
         document.body.classList.remove('card-shown');
     }
-    const inside = (v, size, screen) => Math.round(Math.max(MARGIN, Math.min(screen - size - MARGIN, v)));
-    const place = (x, y) => {
-        card.style.transform = `translate(${inside(x, width, innerWidth)}px, ${inside(y, height, innerHeight)}px)`;
-    };
     // Above a tile, or under it where there is no room.
-    function placeAt(tile) {
-        const box = tile.getBoundingClientRect(), above = box.top - ABOVE_FINGER - height;
-        place(box.left + (box.width - width) / 2, above < MARGIN ? box.bottom + ABOVE_FINGER : above);
-    }
+    const atTile = tile => (width, height) => {
+        const box = tile.getBoundingClientRect(), above = box.top - ABOVE_FINGER - height, x = box.left + (box.width - width) / 2;
+        return above < MARGIN ? { x, y: box.bottom + ABOVE_FINGER, from: `0, ${-STEP}px` } : { x, y: above, from: `0, ${STEP}px` };
+    };
 
     // --- Shift and the mouse ---
 
     let at = null, shiftAt = Infinity; // Infinity: Shift is up, or something else was pressed since
-    let over = null, next = null, nextAt = 0, reading = null, readAt = 0;
+    let over = null, next = null, nextAt = 0, reading = null, readAt = 0, side = 'right', tileAt = 0;
     const letGo = () => { shiftAt = Infinity; over = null; hide(); };
 
     window.addEventListener('pointermove', e => {
@@ -121,25 +195,32 @@ export function setupMaterialCard(game, stage, menu) {
         reading = type === TYPE.EMPTY ? null : cell;
     }
 
+    // It changes sides only when it has to.
+    function besideMouse(width, height) {
+        const fits = { right: at.x + BESIDE + width + MARGIN < innerWidth, left: at.x - BESIDE - width >= MARGIN };
+        if (!shown) side = 'right';
+        const other = side === 'right' ? 'left' : 'right';
+        if (!fits[side] && fits[other]) side = other;
+        const y = at.y - height / 2;
+        return side === 'right' ? { x: at.x + BESIDE, y, from: `${-STEP}px, 0` } : { x: at.x - BESIDE - width, y, from: `${STEP}px, 0` };
+    }
+
     game.addEventListener('frame', () => {
         const now = performance.now();
         if (now - shiftAt < SHIFT_MS || shiftAt === Infinity) return;
-        const tile = menu.open && at?.target.closest?.('.material');
+        const light = at && 100 - 100 * at.x / innerWidth; // the light on the foil goes along with the mouse
+        const inLibrary = menu.open && at && panel.contains(at.target);
+        const tile = inLibrary && at.target.closest?.('.material');
         if (tile && !tile.hidden) {
+            tileAt = now;
             over = null;
             const box = panel.getBoundingClientRect(), material = BY_KEY[tile.dataset.element];
-            const large = box.left - GAP - LARGE >= MARGIN;
-            show(material, large, null);
-            if (large) place(box.left - GAP - width, box.top);
-            else placeAt(tile);
+            if (box.left - GAP - LARGE < MARGIN) show(small, material, null, atTile(tile), light);
+            else show(large, material, null, width => ({ x: box.left - GAP - width, y: box.top, from: `${STEP}px, 0` }), light);
         } else if (at && stage.contains(at.target)) {
             look(now);
-            show(reading ? BY_ID[over.type] : BY_KEY[game.element], false, reading);
-            const right = at.x + BESIDE + width + MARGIN < innerWidth;
-            place(right ? at.x + BESIDE : at.x - BESIDE - width, at.y - height / 2);
-        } else return hide();
-        // The light on the foil goes along with the mouse.
-        card.style.setProperty('--shine', `${100 - 100 * at.x / innerWidth}%`);
+            show(small, reading ? BY_ID[over.type] : BY_KEY[game.element], reading, besideMouse, light);
+        } else if (!inLibrary || now - tileAt > BETWEEN_MS) hide();
     });
 
     // --- A finger ---
@@ -152,8 +233,7 @@ export function setupMaterialCard(game, stage, menu) {
         if (!tile) return;
         timer = setTimeout(() => {
             held = true;
-            show(BY_KEY[tile.dataset.element], false, null, true);
-            placeAt(tile);
+            show(small, BY_KEY[tile.dataset.element], null, atTile(tile));
         }, HOLD_MS);
     }
     const lift = () => { finger = null; clearTimeout(timer); hide(); };
