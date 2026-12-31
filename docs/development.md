@@ -24,7 +24,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/render/colors.js` | The color of every cell, as tables that both ways of drawing read |
 | `src/render/streaks.js` | Draws what is in the air as streaks, flames and beams |
 | `src/input/` | Pointer, keyboard and drawing tools |
-| `src/history/` | Undo and redo, and frame-by-frame playback |
+| `src/history/` | Undo and redo, and frame-by-frame playback. After a change to `save.c`, run `sh src/history/build.sh` (needs clang and wasm-ld). |
 | `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
 | `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
 | `src/ui/material-card.js`, `card-facts.js` | The cards about a material, and what they say |
@@ -41,7 +41,9 @@ How to run and test the game is in the [README](../README.md).
 - Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
 - A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.
-- Change cells through `World.set`, `World.move` or `World.paint`, which wake the right chunks.
+- A chunk with only lava, or only molten metal, sleeps too when none of it can flow. Its heat goes on, and `step` still sets `redraw` for it so that it shimmers. `redraw` without `changed` means that no particle moved.
+- `World.kinds` has a bit for every material that is in a chunk. Nano bots and gas read it with `World.kindsAround`, so they only look around when there is something to find. It may name what is gone, but it must never leave out what is there. Whatever writes to `cells` directly has to add to it, or call `World.takeStock` for the chunk. `tests/idle.test.js` checks that.
+- Change cells through `World.set`, `World.move` or `World.paint`, which wake the right chunks and keep `World.kinds` up to date.
 - Shot and thrown particles are not in the grid. They live in `World.flying`, check every cell on their way, and go back into the grid when they land. That is what allows speeds of 50 cells per tick.
 - How a material behaves when shot is all in its `shot` entry in `src/elements.js`, and `hard` says how well it stands up to being hit. Impact and heat grow with the square of the speed. A jet gets hot from friction (`rub`), with much more heat than in real life. What has no `shot` entry is solid, and the brush draws it while the jet is on.
 - `World.temp` holds the temperature of every cell in °C. The room is 20 °C, air always is, and heat runs 120 times faster than in real life. Nothing changes the moment it is hot enough: it stays at its melting or boiling point until it has taken up the heat for the change. The stored temperature runs past that point to keep count, and `World.seen` gives the real one.
@@ -52,4 +54,5 @@ How to run and test the game is in the [README](../README.md).
 - For everything else `World.life` is the time left for fire, gas, nano bots and burning wood or oil, and the strength from 1 to 8 for acid. Below 0, oil was just put out and a nano bot's fuse is lit. An oily grain that burns has its oil above 256.
 - A jet or an explosion that heats something adds joules, and never makes it hotter than itself. A cell that turns into something else may lose heat, but never gains any.
 - Reactions run on chance, so tests repeat them with several random seeds. `SEED=1 npm test` tries others.
-- Undo stores the scene from just before each action, so it also takes back whatever moved since then.
+- Undo stores the scene from just before each action, so it also takes back whatever moved since then. Its copies share the chunks that didn't change in between, so whatever changes a cell has to mark its chunk in `World.nextAwake`, `changed` or `warm`. Where one of those marks is cleared without a copy, set `World.copied` to 0.
+- Rewind saves with WebAssembly and has the same rule in JavaScript, `Playback.saveSlowly`. Change both together with `World.packCell`.

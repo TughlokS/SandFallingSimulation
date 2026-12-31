@@ -3,6 +3,10 @@
 // The grid is split into 32x32 chunks. Any change wakes the chunk it is in, and
 // the neighbor chunk when it is on the edge. A step only visits awake chunks, so
 // a pile that has come to rest costs nothing.
+//
+// World.kinds says which materials are in a chunk, so nothing has to look for what isn't
+// there. It has a bit for each: 1 << type. It never leaves anything out, but may still
+// hold what is gone. Every write to cells has to add to it, see addKind.
 
 import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
 import { Flying } from './flying.js';
@@ -17,6 +21,11 @@ const newFront = () => ({ cells: new Int32Array(MOST_LIT), strength: new Float32
 // History keeps temperatures as whole eighths of a degree.
 export const packTemp = degrees => Math.round(degrees * 8);
 export const unpackTemp = eighths => eighths / 8;
+
+// Room for copying one chunk, see World.copyChunk.
+const copy = new Int32Array(1 + CHUNK * CHUNK * 3 / 2 + CHUNK), copyRows = new Int32Array(CHUNK);
+const copyPairs = new Int32Array(CHUNK * CHUNK / 2), copyTemps = new Int16Array(copyPairs.buffer);
+const rowsAt = n => n + 1 + ((n + 1) >> 1); // where the bits start in a copy of n particles
 
 export class World {
     constructor(width, height, seed = 123456789) {
@@ -61,6 +70,7 @@ export class World {
         this.chunkCount = this.chunksX * this.chunksY;
         this.awake = new Uint8Array(this.chunkCount);     // visited in this step
         this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
+        this.kinds = new Int32Array(this.chunkCount).fill(1 << TYPE.EMPTY); // what is in it, see above
         this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
         this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
         this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
@@ -68,6 +78,8 @@ export class World {
         this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
         this.glows = new Uint8Array(this.chunkCount);     // was drawn with something red hot in it
         this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
+        this.copied = new Uint8Array(this.chunkCount);    // same as in the last snapshot, or marked in one of changed, warm and nextAwake
+        this.lastChunks = null;                           // what that one holds
 
         // Shared by the searches through connected cells, so they allocate nothing.
         this.visited = new Uint32Array(this.size);
@@ -96,6 +108,27 @@ export class World {
         next[c + dx] = 1;
         next[c + dy] = 1;
         next[c + dx + dy] = 1;
+    }
+
+    // The kinds in this cell's chunk c. At its edge also those in the chunks beside it, so
+    // everything that touches the cell is in there.
+    kindsAround(x, y, c) {
+        const { kinds, chunksX: cx } = this, ex = x & EDGE, ey = y & EDGE;
+        if (ex !== 0 && ex !== EDGE && ey !== 0 && ey !== EDGE) return kinds[c];
+        const dx = ex === 0 ? (x > 0 ? -1 : 0) : ex === EDGE && x < this.width - 1 ? 1 : 0;
+        const dy = ey === 0 ? (y > 0 ? -cx : 0) : ey === EDGE && y < this.height - 1 ? cx : 0;
+        return kinds[c] | kinds[c + dx] | kinds[c + dy] | kinds[c + dx + dy];
+    }
+
+    addKind(x, y, type) { this.kinds[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << type; }
+
+    // Look again what is in a chunk, to forget what is gone.
+    takeStock(c) {
+        const { cells, width } = this, x0 = (c % this.chunksX) * CHUNK, y0 = ((c / this.chunksX) | 0) * CHUNK;
+        const across = Math.min(CHUNK, width - x0), y1 = Math.min(this.height, y0 + CHUNK);
+        let found = 0;
+        for (let y = y0; y < y1; y++) for (let i = y * width + x0, end = i + across; i < end; i++) found |= 1 << cells[i];
+        this.kinds[c] = found;
     }
 
     wakeAll() {
@@ -128,6 +161,16 @@ export class World {
             this.markWarm(nx, ny);
         }
         moved[i] = 1; moved[j] = 1;
+        // Most moves stay inside one chunk and away from its edge, so only that one wakes.
+        const crosses = ((x ^ nx) | (y ^ ny)) >> CHUNK_BITS !== 0;
+        if (!crosses && ((x + 1) & EDGE) > 1 && ((y + 1) & EDGE) > 1 && ((nx + 1) & EDGE) > 1 && ((ny + 1) & EDGE) > 1) {
+            this.nextAwake[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] = 1;
+            return;
+        }
+        if (crosses) {
+            this.addKind(x, y, cells[i]);
+            this.addKind(nx, ny, type);
+        }
         this.wake(x, y);
         this.wake(nx, ny);
     }
@@ -152,6 +195,7 @@ export class World {
     set(i, x, y, type, degrees = this.tempAs(i, type)) {
         if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
         this.cells[i] = type;
+        this.addKind(x, y, type);
         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
         this.vx[i] = this.vy[i] = 0;
         if (CAP[type] === 0) degrees = START[type]; // air, gas and flames never differ
@@ -174,6 +218,7 @@ export class World {
 
     clear() {
         this.cells.fill(TYPE.EMPTY);
+        this.kinds.fill(1 << TYPE.EMPTY);
         this.life.fill(0);
         this.vx.fill(0);
         this.vy.fill(0);
@@ -206,26 +251,50 @@ export class World {
         this.life[i] = value >> 17;
     }
 
-    // Only particles are stored, as runs: [start, length, start, length, ...].
+    // The whole scene, chunk by chunk. A chunk that is still the same as in the last snapshot
+    // is not copied again: both hold the same array, so nothing may ever write to one.
     snapshot() {
-        const runs = [], { cells, size } = this;
-        let total = 0;
-        for (let i = 0; i < size; i++) {
-            if (cells[i] === TYPE.EMPTY) continue;
-            const start = i;
-            while (i < size && cells[i] !== TYPE.EMPTY) i++;
-            runs.push(start, i - start);
-            total += i - start;
+        const { chunkCount, lastChunks, changed, copied, warm, nextAwake } = this, chunks = new Array(chunkCount);
+        for (let c = 0; c < chunkCount; c++) {
+            const before = lastChunks?.[c];
+            chunks[c] = lastChunks && copied[c] && !changed[c] && !warm[c] && !nextAwake[c] ? before : this.copyChunk(c, before);
         }
-        const data = new Int32Array(total), temps = new Int16Array(total);
-        let k = 0;
-        for (let r = 0; r < runs.length; r += 2) {
-            for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {
-                data[k] = this.packCell(i);
-                temps[k] = packTemp(this.temp[i]);
+        copied.fill(1);
+        this.lastChunks = chunks;
+        return { width: this.width, height: this.height, chunks, flying: this.flying.save() };
+    }
+
+    // null when the chunk is empty. Otherwise the number of particles, the packed particles row
+    // by row, their temperatures two to a number, and, unless the chunk is full, 32 numbers with
+    // a bit for each cell that has a particle.
+    copyChunk(c, before) {
+        const { cells, shade, vy, life, temp, width } = this;
+        const x0 = (c % this.chunksX) * CHUNK, y0 = ((c / this.chunksX) | 0) * CHUNK;
+        const across = Math.min(CHUNK, width - x0), down = Math.min(CHUNK, this.height - y0);
+        let n = 0;
+        for (let y = 0; y < CHUNK; y++) {
+            let filled = 0;
+            for (let x = 0, i = (y0 + y) * width + x0; y < down && x < across; x++, i++) {
+                const type = cells[i];
+                if (type === TYPE.EMPTY) continue;
+                filled |= 1 << x;
+                copyTemps[n] = packTemp(temp[i]);
+                copy[++n] = type | (shade[i] << 5) | (vy[i] << 10) | (life[i] << 17);
             }
+            copyRows[y] = filled;
         }
-        return { width: this.width, height: this.height, runs: Int32Array.from(runs), data, temps, flying: this.flying.save() };
+        if (n === 0) return null;
+        copy[0] = n;
+        if (n & 1) copyTemps[n] = 0;
+        copy.set(copyPairs.subarray(0, (n + 1) >> 1), n + 1);
+        let length = rowsAt(n);
+        if (n < across * down) { copy.set(copyRows, length); length += CHUNK; }
+        if (before?.length === length) {
+            let k = 0;
+            while (k < length && copy[k] === before[k]) k++;
+            if (k === length) return before;
+        }
+        return copy.slice(0, length);
     }
 
     // A snapshot of another size is lined up with the floor and the left edge.
@@ -233,19 +302,28 @@ export class World {
         this.cells.fill(TYPE.EMPTY);
         this.life.fill(0);
         this.temp.fill(AMBIENT);
-        const { runs, data, temps } = snap;
+        const { width, temp } = this, { chunks } = snap, chunksX = Math.ceil(snap.width / CHUNK);
         const drop = this.height - snap.height;
         this.flying.load(snap.flying, drop);
         this.uncharge();
-        let k = 0;
-        for (let r = 0; r < runs.length; r += 2) {
-            for (let i = runs[r], end = i + runs[r + 1]; i < end; i++, k++) {
-                const x = i % snap.width, y = ((i / snap.width) | 0) + drop;
-                if (x >= this.width || y < 0) continue;
-                this.unpackCell(y * this.width + x, data[k]);
-                this.temp[y * this.width + x] = unpackTemp(temps[k]);
+        for (let c = 0; c < chunks.length; c++) {
+            const chunk = chunks[c];
+            if (chunk === null) continue;
+            const x0 = (c % chunksX) * CHUNK, y0 = ((c / chunksX) | 0) * CHUNK;
+            const across = Math.min(CHUNK, snap.width - x0), down = Math.min(CHUNK, snap.height - y0);
+            const n = chunk[0], temps = new Int16Array(chunk.buffer, (n + 1) * 4, n), rows = rowsAt(n);
+            for (let y = 0, k = 0; y < down; y++) {
+                const filled = rows < chunk.length ? chunk[rows + y] : -1, end = y0 + y + drop < 0 ? 0 : width - x0;
+                for (let x = 0, i = (y0 + y + drop) * width + x0; x < across; x++, i++) {
+                    if ((filled >>> x & 1) === 0) continue;
+                    k++;
+                    if (x >= end) continue;
+                    this.unpackCell(i, chunk[k]);
+                    temp[i] = unpackTemp(temps[k - 1]);
+                }
             }
         }
+        for (let c = 0; c < this.chunkCount; c++) this.takeStock(c);
         this.warm.fill(1); // which chunks are warm is not saved, so look at all of them
         this.wakeAll();
     }
