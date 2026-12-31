@@ -56,13 +56,16 @@ export function updateNanobot(w, i, x, y, c) {
 
     // One of the nine cells in and around it. Away from another bot, if there is one.
     const roll = (w.rand() * 9) | 0;
-    if (roll === 4) return;
-    let nx = x + roll % 3 - 1, ny = y + ((roll / 3) | 0) - 1;
-    if (typeAt(w, nx, ny) === TYPE.NANOBOT) { nx = 2 * x - nx; ny = 2 * y - ny; }
-    if (typeAt(w, nx, ny) === TYPE.EMPTY) w.move(i, x, y, ny * width + nx, nx, ny);
+    if (roll === 8) return;
+    let nx = x + DX[roll], ny = y + DY[roll];
+    if (nx < 0 || nx >= width || ny < 0 || ny >= height) return;
+    let to = ny * width + nx;
+    if (cells[to] === TYPE.NANOBOT) {
+        nx = 2 * x - nx; ny = 2 * y - ny; to = 2 * i - to;
+        if (nx < 0 || nx >= width || ny < 0 || ny >= height) return;
+    }
+    if (cells[to] === TYPE.EMPTY) w.move(i, x, y, to, nx, ny);
 }
-
-const typeAt = (w, x, y) => x < 0 || x >= w.width || y < 0 || y >= w.height ? -1 : w.cells[y * w.width + x];
 
 function burst(w, i, x, y) {
     w.set(i, x, y, TYPE.EMPTY);
