@@ -98,7 +98,7 @@ If a target can't be checked on Tughlok's PC in the session, write the cloud num
 ## Conditions for every item
 
 1. **Tests.** `npm test` passes, all 272 and any new ones. Two tests in `tests/reactions.test.js` depend on chance, also in today's code: with 32 other seeds, "water puts out burning wood under water" failed 13 times and "sand smothers burning oil, burning wood and flames" 5 times. If a change makes one of them fail, run both versions with the same 32 seeds (`SEED=100` and up). It passes if the new version fails no more often than chance explains. Don't loosen or skip a test.
-2. **Behavior.** `node perf/behavior.mjs ../baseline` reports nothing as CHANGED. It checks the falling speed and top speed of every powder and liquid that falls, with one tick and two ticks a step. It also checks how long wood and oil burn, how fast a fire spreads, and how fast a swarm eats wood, all with one tick and two. Its worlds are small, so it doesn't cover several cores or the slower heat passes of worlds over 600,000 cells.
+2. **Behavior.** `node perf/behavior.mjs ../baseline` reports nothing as CHANGED. It checks the falling speed and top speed of every powder and liquid that falls, with one tick and two ticks a step. It also checks how long wood and oil burn, how fast a fire spreads, and how fast a swarm eats wood, all with one tick and two. Its `rules` part has one small scene for each other rule that moves something or passes heat on. Its worlds are small, so it doesn't cover several cores or the slower heat passes of worlds over 600,000 cells.
 3. **Nothing gets slower.** No scene in `perf/` takes more than 5% longer than before the item, beyond noise.
 4. **Same speed of play.** Things fall equally far per second at every refresh rate, and with one tick or two per step.
 5. **Still works everywhere.** Phones, and browsers without the new feature, fall back to what the game does today.
@@ -118,6 +118,10 @@ Later that day its fires and swarms were replaced, because they scattered too mu
 | Bots run out 5% sooner | not tried | caught, 7% fewer bots |
 
 Identical code still passes, with three sets of random numbers. When the last ember of a wood fire dies still scatters: that line only catches changes of about 9%.
+
+The part `rules` came last that day, because changes to the rules that steps 2a, 4 and 5 rewrite still slipped through. With 18 changes of 10 to 20%, one at a time, the check caught 3 before and 16 after: how water, lava, sludge, smoke, nitrogen and steam move, what sinks how fast, acid, spitting lava, and heat inside and between materials. The two it misses hardly change anything: a 10% lower top speed for water flowing sideways, and 10% less pressure in water, which moves a dam break by 1%. It does catch 25% less pressure. Not covered: jets, explosions, charge and glass, which only the tests check.
+
+It also shows what the game did before all this: with two ticks a step, which the game uses as soon as a tick takes 5 ms (slow devices, and full screens on any PC), some things sink more slowly. In 0.5 seconds sand gets 15 cells deep in water instead of 26, and water 20 deep in oil instead of 25. So a faster game stays at one tick for longer, and things in full screens then sink as fast as in small ones. Whether to fix it is Tughlok's choice.
 
 The differences Tughlok has accepted (2026-12-31), and the only ones allowed:
 
