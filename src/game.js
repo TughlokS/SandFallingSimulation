@@ -139,12 +139,11 @@ export class Game extends EventTarget {
 
     setTool(tool) { this.endStroke(); this.tools.setTool(tool); this.changed(); }
 
-    // The jet while a key is down, and the tool from before after it. A brush stroke that
-    // is being drawn goes on, and letting go in the middle of a shot ends the shot.
+    // The jet while a key is down, and the tool from before after it. What is being drawn or
+    // shot goes on until the mouse is let go.
     holdJet(held) {
         if (held === this.tools.jetHeld) return;
         this.tools.jetHeld = held;
-        if (!this.jetOn) this.endAim();
         this.changed();
     }
 
@@ -279,6 +278,7 @@ export class Game extends EventTarget {
     beginAim(clientX, clientY, lock, touch) {
         this.undoHistory.record();
         this.aim = { fromX: clientX, fromY: clientY, toX: clientX, toY: clientY, full: 0, force: 0, locked: false, touch };
+        this.tools.shooting = true;
         this.moveAim(clientX, clientY, lock);
         this.changed();
     }
@@ -300,6 +300,7 @@ export class Game extends EventTarget {
     endAim() {
         if (!this.aim) return;
         this.aim = null;
+        this.tools.shooting = false;
         this.changed();
     }
 

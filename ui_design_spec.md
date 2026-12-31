@@ -42,7 +42,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 ### 4.1 Aiming the jet
 
-- Holding Ctrl is the jet, and letting go brings back the tool from before, also in the middle of a shot. The Shoot button keeps the jet on until another tool is chosen. The button is lit while the jet is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
+- Holding Ctrl is the jet, and letting go brings back the tool from before. In the middle of a shot, that waits until the shot ends. The Shoot button keeps the jet on until another tool is chosen. The button is lit while the jet is on, also while a solid material is chosen. Solids can't be shot, so the brush draws them until the next loose material.
 - A press pins the nozzle: an 18px ring filled with the material's color.
 - The jet fires away from the pull, like a slingshot, for as long as the press lasts.
 - A band stretches from the nozzle toward the pointer. It goes from 6px and faint to 2px and bright as the force rises, and stops where the force is full, also when the pointer goes on. It ends in a hollow 16px ring, and a dot in the material's color fills the ring at full force.

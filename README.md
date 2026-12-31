@@ -49,7 +49,7 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | `[` and `]`, or Alt + wheel | The same setting without the panel |
 | Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
 | Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
-| Hold Ctrl | The jet, until you let go. Then the tool from before is back. The Shoot button keeps the jet on until you choose another tool. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The values show how hot and fast it is and what it hits. |
+| Hold Ctrl | The jet, until you let go. Then the tool from before is back. A shot goes on without Ctrl until you let go of the mouse. The Shoot button keeps the jet on until you choose another tool. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The values show how hot and fast it is and what it hits. |
 | Hold Alt | Show the shortcuts on the buttons |
 | Shift while aiming | Keep the force and only turn |
 | Hold D | Clear the canvas. The button in More takes two taps. |

@@ -36,6 +36,17 @@ test('holding the jet and letting go brings back the tool from before, whatever 
     }
 });
 
+test('a shot keeps the jet after it is let go, until the shot ends', () => {
+    const tools = new ToolState();
+    tools.setTool('eraser');
+    tools.jetHeld = true;
+    tools.shooting = true;
+    tools.jetHeld = false;
+    assert.equal(tools.tool, 'jet');
+    tools.shooting = false;
+    assert.equal(tools.tool, 'eraser');
+});
+
 test('a stroke keeps the tool it began with', () => {
     const tools = new ToolState();
     tools.setTool('jet');
