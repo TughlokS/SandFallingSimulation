@@ -15,23 +15,17 @@ const LASER_FROM = 0.42; // above this, fire is a clean beam without bright spot
 
 const REDDENS = 300, YELLOWS = 1200; // degrees between which grains hot from friction change color
 
+export const HALO = 0.22; // share of its light that a glowing cell gives to those beside it
+
 const light = new Float32Array(3);
 
-// Mix a color into a pixel. Returns the new pixel.
-function mix(pixel, r, g, b, a) {
-    const pr = pixel & 255, pg = (pixel >> 8) & 255, pb = (pixel >> 16) & 255;
-    return 255 << 24 | (pb + (b - pb) * a) << 16 | (pg + (g - pg) * a) << 8 | (pr + (r - pr) * a);
-}
-function add(pixel, r, g, b) {
-    const pr = (pixel & 255) + r, pg = ((pixel >> 8) & 255) + g, pb = ((pixel >> 16) & 255) + b;
-    return 255 << 24 | (pb > 255 ? 255 : pb) << 16 | (pg > 255 ? 255 : pg) << 8 | (pr > 255 ? 255 : pr);
-}
-
-export function drawStreaks(w, pixels, touched) {
+// out takes the light, one cell at a time: mix, add and glow, see PixelLight in renderer.js
+// and CardLight in card-renderer.js. touched marks the chunks it falls on.
+export function drawStreaks(w, out, touched) {
     const { data: d, n } = w.flying, { width, height, chunksX } = w;
     for (let p = 0; p < n * SLOT; p += SLOT) {
         const kind = d[p + KIND];
-        if (kind === BOLT) { drawBolt(w, pixels, touched, d, p); continue; }
+        if (kind === BOLT) { drawBolt(w, out, touched, d, p); continue; }
         const type = kind & 31, dust = (kind & DUST) !== 0;
         const { shot, color } = BY_ID[type] ?? BY_ID[TYPE.STONE];
         const speed = Math.hypot(d[p + VX], d[p + VY]);
@@ -69,12 +63,11 @@ export function drawStreaks(w, pixels, touched) {
             const t = s / steps;
             const x = Math.floor(x0 + (x1 - x0) * t), y = Math.floor(y0 + (y1 - y0) * t);
             if (x < 0 || x >= width || y < 0 || y >= height) continue;
-            const i = y * width + x;
             touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
             if (glow === 0) {
                 // A grain with a short tail.
                 const a = steps === 1 ? 1 : 0.12 + 0.88 * t * t;
-                pixels[i] = mix(pixels[i], r, g, b, STATE_OF[type] === STATE.GAS ? a * 0.5 : dust ? a * 0.8 : a);
+                out.mix(x, y, r, g, b, STATE_OF[type] === STATE.GAS ? a * 0.5 : dust ? a * 0.8 : a);
                 continue;
             }
             let k = glow;
@@ -83,13 +76,7 @@ export function drawStreaks(w, pixels, touched) {
                 k *= 0.45 + 0.9 * wave ** 8;
             }
             light[0] = r * k * 0.55; light[1] = g * k * 0.55; light[2] = b * k * 0.55;
-            pixels[i] = add(pixels[i], light[0], light[1], light[2]);
-            // A soft halo around it.
-            const h = 0.22;
-            if (x > 0) pixels[i - 1] = add(pixels[i - 1], light[0] * h, light[1] * h, light[2] * h);
-            if (x < width - 1) pixels[i + 1] = add(pixels[i + 1], light[0] * h, light[1] * h, light[2] * h);
-            if (y > 0) pixels[i - width] = add(pixels[i - width], light[0] * h, light[1] * h, light[2] * h);
-            if (y < height - 1) pixels[i + width] = add(pixels[i + width], light[0] * h, light[1] * h, light[2] * h);
+            out.glow(x, y, light[0], light[1], light[2]);
             // The halo may reach into the next chunk.
             const ex = x & 31, ey = y & 31, c = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS);
             if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
@@ -116,7 +103,7 @@ function brightness(when, left) {
     return since < 0 ? GROWING : 1 - 0.8 * since / FADES;
 }
 
-function drawBolt(w, pixels, touched, d, p) {
+function drawBolt(w, out, touched, d, p) {
     const { width, height, chunksX } = w, look = d[p + SHADE], profile = look === ARC ? ARC_LIGHT : BEAM_LIGHT;
     const x0 = d[p + PX], y0 = d[p + PY], x1 = d[p + X], y1 = d[p + Y], dx = x1 - x0, dy = y1 - y0;
     const lengthwise = Math.abs(dx) >= Math.abs(dy), steps = Math.max(1, Math.ceil(lengthwise ? Math.abs(dx) : Math.abs(dy)));
@@ -126,8 +113,7 @@ function drawBolt(w, pixels, touched, d, p) {
     while (wide > 0 && profile[wide][2] * power * power < FAINT) wide--;
     const shine = (x, y, light, k) => {
         if (x < 0 || x >= width || y < 0 || y >= height) return;
-        const i = y * width + x;
-        pixels[i] = add(pixels[i], light[0] * k, light[1] * k, light[2] * k);
+        out.add(x, y, light[0] * k, light[1] * k, light[2] * k);
         touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
     };
     for (let s = 0; s < steps; s++) {
@@ -161,7 +147,7 @@ const VEINS = Float32Array.from({ length: TILE * TILE }, (_, i) => {
 });
 
 // Cells with a charge light up and fade.
-export function drawCharge(w, pixels, touched) {
+export function drawCharge(w, out, touched) {
     const { cells, charge, lit, litCount, width, chunksX } = w;
     for (let k = 0; k < litCount; k++) {
         const i = lit[k], t = (charge[i] - RESTS) / LIT, x = i % width, y = (i / width) | 0;
@@ -170,6 +156,6 @@ export function drawCharge(w, pixels, touched) {
         if (LOSES[cells[i]] === 0) continue; // it has moved on
         // The veins last longer than the glow, and lie somewhere else in the next charge.
         const next = ((w.steps + charge[i]) >> 6) * 37, vein = VEINS[((y + next) % TILE) * TILE + (x + next * 3) % TILE], glow = t * t;
-        pixels[i] = add(pixels[i], 35 * glow + 190 * vein * t, 65 * glow + 200 * vein * t, 70 * t + 90 * glow + 150 * vein * t);
+        out.add(x, y, 35 * glow + 190 * vein * t, 65 * glow + 200 * vein * t, 70 * t + 90 * glow + 150 * vein * t);
     }
 }

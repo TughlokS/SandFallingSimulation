@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falling Sand: same picture?</title>
+<style>
+    body { margin: 24px; background: #070708; color: #ddd; font: 15px/1.5 system-ui, sans-serif; }
+    pre { overflow-x: auto; }
+    canvas { width: 45%; image-rendering: pixelated; }
+</style>
+<h1>Same picture?</h1>
+<p>Draws scenes with the graphics card and without it, and compares every cell. The shimmer is random in the game, so here both get the same numbers for it.</p>
+<pre id="out">Running...</pre>
+<script type="module">
+// A color may differ by 3 of 255 from rounding. Where a value falls right between two steps
+// of a table, a cell can get the next step, so a few may differ by more. In the heat view that is
+// the room temperature itself.
+import { World } from '../src/sim/world.js';
+import { step } from '../src/sim/step.js';
+import { shoot } from '../src/sim/jet.js';
+import { stamp } from '../src/input/tools.js';
+import { Renderer } from '../src/render/renderer.js';
+import { CardRenderer } from '../src/render/card-renderer.js';
+import { TYPE as T, ELEMENTS, SHADES, POROUS, HOLDS, OILY, IN_OIL } from '../src/elements.js';
+
+const CLOSE = 3, FEW = 0.002; // share of cells
+const out = document.getElementById('out'), lines = [];
+let failed = 0;
+
+class Pair {
+    constructor(name, width, height) {
+        this.name = name;
+        this.world = new World(width, height, 5);
+        const canvases = [0, 1].map(() => document.body.appendChild(document.createElement('canvas')));
+        this.canvases = canvases;
+        this.plain = new Renderer(canvases[0], this.world);
+        this.plain.flicker = i => i % width & 31;
+        this.card = new CardRenderer(canvases[1], this.world, { flicker: 'uint flicker(uvec2 at) { return at.x & 31u; }' });
+        this.pixels = new Uint8Array(width * height * 4);
+    }
+
+    heat(on) { this.plain.showHeat(on); this.card.showHeat(on); }
+
+    draw() {
+        const { redraw } = this.world, marked = redraw.slice();
+        this.plain.draw();
+        redraw.set(marked);
+        this.card.draw();
+    }
+
+    compare(what = '') {
+        this.draw();
+        const { gl } = this.card, { width, height, size, cells } = this.world, { pixels } = this;
+        this.card.shown = false; // draw again, so that there is something to read
+        this.card.draw();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        const right = new Uint8Array(this.plain.pixels.buffer);
+        let far = 0, most = 0, where = '';
+        for (let i = 0; i < size; i++) {
+            const at = ((height - 1 - (i / width | 0)) * width + i % width) * 4;
+            let off = 0;
+            for (let k = 0; k < 3; k++) off = Math.max(off, Math.abs(pixels[at + k] - right[i * 4 + k]));
+            if (off > CLOSE) far++;
+            if (off > most) { most = off; where = `material ${cells[i]}: ${pixels.slice(at, at + 3)} instead of ${right.slice(i * 4, i * 4 + 3)}`; }
+        }
+        const bad = far > size * FEW;
+        failed += bad;
+        lines.push(`${bad ? 'DIFFERENT' : 'same     '}  ${(this.name + what).padEnd(44)} ${(far / size * 100).toFixed(3)}% of cells differ by more than ${CLOSE}, most ${most}${far ? `, ${where}` : ''}`);
+        out.textContent = lines.join('\n');
+    }
+
+    done() {
+        this.card.gl.getExtension('WEBGL_lose_context').loseContext();
+        for (const canvas of this.canvases) canvas.remove();
+    }
+}
+const later = () => new Promise(done => setTimeout(done));
+const box = (w, x0, y0, x1, y1, type) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) w.paint(y * w.width + x, x, y, type); };
+
+// Every material with every shade, life and temperature, at random.
+{
+    const pair = new Pair('all materials at random', 1024, 1000), w = pair.world, pick = n => w.rand() * n | 0;
+    for (let i = 0; i < w.size; i++) {
+        const type = w.cells[i] = [T.EMPTY, ...ELEMENTS.map(e => e.id)][pick(ELEMENTS.length + 1)];
+        w.shade[i] = pick(SHADES);
+        w.temp[i] = [20, w.rand() * 500 - 200, 400 + w.rand() * 1400][pick(3)];
+        const soaked = POROUS[type] ? [-pick(HOLDS[type] + 1), -OILY - pick(HOLDS[type | IN_OIL] + 1)][pick(2)] : -pick(20);
+        w.life[i] = [0, soaked, pick(400), pick(12)][pick(4)];
+    }
+    w.warm.fill(1);
+    pair.compare();
+    pair.heat(true);
+    pair.compare(', heat view');
+    pair.done();
+    await later();
+}
+
+// Things that move, drawn on every other tick as the game does, with what flies on top.
+const jet = (type, force, spread = 0.2) => w => { if (w.steps < 90) shoot(w, 20, 100, 1, 0.1, force, type, spread); };
+const SCENES = {
+    ...Object.fromEntries(ELEMENTS.filter(e => e.shot).map(e => [`${e.label} from the jet`, [w => {
+        box(w, 0, 200, 400, 240, T.SAND); box(w, 300, 60, 330, 200, T.STEEL);
+    }, w => jet(e.id, 0.2 + 0.6 * (w.steps % 64 > 32))(w)]])),
+    'flames at full force': [w => box(w, 0, 180, 400, 240, T.WOOD), jet(T.FIRE, 1)],
+    'lightning on steel': [w => box(w, 0, 120, 400, 240, T.STEEL), w => shoot(w, 200, 20, 0, 1, 0.65, T.ELECTRIC)],
+    'lightning brush on water': [w => box(w, 0, 120, 400, 240, T.WATER), w => stamp(w, 200, 100, 9, T.ELECTRIC)],
+    'swarm in flames': [w => { box(w, 100, 100, 300, 240, T.NANOBOT); box(w, 90, 90, 110, 100, T.FIRE); }, () => {}],
+    'steel that cools down': [w => box(w, 180, 0, 188, 240, T.STEEL), w => { if (w.steps < 12) shoot(w, 20, 120, 1, 0, 1, T.MOLTEN_METAL); }, 1400]
+};
+for (const [name, [fill, act, ticks = 150]] of Object.entries(SCENES)) {
+    const pair = new Pair(name, 400, 240), w = pair.world;
+    fill(w);
+    for (let t = 0; t < ticks; t++) {
+        act(w);
+        step(w);
+        if (t % 2) pair.draw();
+        if (t === 61) pair.compare(', early');
+    }
+    pair.compare(', late');
+    pair.heat(true);
+    for (let t = 0; t < 20; t++) { act(w); step(w); if (t % 2) pair.draw(); }
+    pair.compare(', heat view');
+    pair.heat(false);
+    w.resize(410, 230);
+    pair.plain.flicker = i => i % 410 & 31;
+    pair.pixels = new Uint8Array(w.size * 4);
+    pair.plain.resize(); pair.card.resize();
+    pair.compare(', another size');
+    pair.done();
+    await later();
+}
+lines.push('', failed ? `DIFFERENT in ${failed}` : 'All the same');
+out.textContent = lines.join('\n');
+document.title = `Falling Sand: ${failed ? 'pictures differ' : 'same picture'}`;
+</script>
+</html>
