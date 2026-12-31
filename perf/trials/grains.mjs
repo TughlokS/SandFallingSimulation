@@ -1,0 +1,3 @@
+import fs from 'node:fs'; const W=1720,H=650;
+for (const f of ['split','packed']) { const memory=new WebAssembly.Memory({initial:1024,maximum:4096,shared:true}); const {instance:{exports:e}}=await WebAssembly.instantiate(fs.readFileSync(new URL(f+'.wasm',import.meta.url)),{env:{memory}});
+ for (const [n,t,p] of [['sand .8',1,.8],['nano 1',13,1],['nano .8',13,.8]]) { let best=1e9; for(let r=0;r<3;r++){ e.init(W,H); e.fill(t,p); const b=e.count(t); for(let s=0;s<8;s++){e.begin();e.run(0,54,0,s&1);} const a=performance.now(); for(let s=0;s<16;s++){e.begin();e.run(0,54,0,s&1);} best=Math.min(best,(performance.now()-a)/16); if(e.count(t)!==b) throw 'lost'; } console.log(f,n,best.toFixed(2),'ms'); } }

@@ -1,0 +1,330 @@
+diff --git a/cores/browser.cjs b/cores/browser.cjs
+new file mode 100644
+index 0000000..734c290
+--- /dev/null
++++ b/cores/browser.cjs
+@@ -0,0 +1,7 @@
++const { chromium } = require('playwright'); (async()=>{ const b=await chromium.launch(); const p=await b.newPage(); p.on('pageerror',e=>console.log('ERR',e.message)); await p.goto('http://127.0.0.1:8011/'); console.log(await p.evaluate(async()=>{ game.paused=true; const out=['isolated '+crossOriginIsolated];
++ const gl=document.createElement('canvas').getContext('webgl2'); const t=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,t); gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8UI,64,64); try{gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,64,64,gl.RED_INTEGER,gl.UNSIGNED_BYTE,new Uint8Array(new SharedArrayBuffer(4096)));out.push('shared memory to webgl: ok, error '+gl.getError());}catch(e){out.push('shared memory to webgl: '+e.message);}
++ const {World}=await import('/src/sim/world.js'),{step}=await import('/src/sim/step.js'),{BY_KEY}=await import('/src/elements.js'),{work}=await import('/cores/crew.js'); const W=1720,H=650;
++ for(const [key,q] of [['nanobot',1],['molten-metal',1],['molten-metal',.8],['sand',.8]]) for(const n of [1,4]){ const w=new World(W,H,5),A=w.awake,ctlSab=new SharedArrayBuffer(64),ctl=new Int32Array(ctlSab),ws=[]; for(let k=1;k<n;k++){const x=new Worker('/cores/crew.js',{type:'module'});x.postMessage({sab:w.sab,ctlSab,k,W,H});ws.push(x);} while(Atomics.load(ctl,8)<n-1)await new Promise(r=>setTimeout(r,5));
++ const go=(w,ph,jobs)=>{while(Atomics.load(ctl,9)>0);ctl[3]=ph;ctl[4]=+w.reacting;ctl[5]=w.ticks;ctl[6]=+(w.awake!==A);Atomics.store(ctl,2,0);Atomics.store(ctl,1,0);Atomics.add(ctl,0,1);Atomics.notify(ctl,0);work(w,ctl);while(Atomics.load(ctl,2)<jobs);}; const st=Math.floor(w.chunksX/4); if(n>1){w.crew=w=>{go(w,0,Math.ceil(st/2));go(w,1,st>>1);};w.heatCrew=(w,t)=>{ctl[7]=t;go(w,2,w.chunksY);};}
++ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++)if(q===1||w.rand()<q)w.paint(i,x,y,BY_KEY[key].id); for(let t=0;t<8;t++)step(w); const a=performance.now(); for(let t=0;t<16;t++)step(w); out.push(`${key} ${q} on ${n} core(s): ${((performance.now()-a)/16).toFixed(1)} ms`); ws.forEach(x=>x.terminate()); }
++ return out; })); await b.close(); })();
+diff --git a/cores/crew.js b/cores/crew.js
+new file mode 100644
+index 0000000..ca3cc84
+--- /dev/null
++++ b/cores/crew.js
+@@ -0,0 +1,5 @@
++import { World } from '../src/sim/world.js'; import { sweep } from '../src/sim/step.js'; import { heatRows } from '../src/sim/thermal.js';
++const STR=4;
++export const work=(w,ctl)=>{ const CX=w.chunksX,CY=w.chunksY,stripes=Math.floor(CX/STR),edge=k=>k===stripes?CX:k*STR,ph=ctl[3]; for(;;){ const j=Atomics.add(ctl,1,1); if(ph===2){ if(j>=CY)return; heatRows(w,ctl[7],j,j+1); } else { const k=j*2+ph; if(k>=stripes)return; sweep(w,w.awake,edge(k),edge(k+1)); } Atomics.add(ctl,2,1);} };
++if (typeof WorkerGlobalScope!=='undefined') onmessage=({data:{sab,ctlSab,k,W,H}})=>{ const ctl=new Int32Array(ctlSab),w=new World(W,H,k*7919+1,sab),A=w.awake,B=w.nextAwake; let seen=0; Atomics.add(ctl,8,1);
++ for(;;){ let g=seen; for(let s=0;s<20000;s++){g=Atomics.load(ctl,0);if(g!==seen)break;} if(g===seen){Atomics.wait(ctl,0,seen);g=Atomics.load(ctl,0);} seen=g; Atomics.add(ctl,9,1); w.reacting=!!ctl[4];w.ticks=ctl[5]; w.awake=ctl[6]?B:A; w.nextAwake=ctl[6]?A:B; work(w,ctl); Atomics.add(ctl,9,-1);} };
+diff --git a/cores/isolated.py b/cores/isolated.py
+new file mode 100644
+index 0000000..c032bc9
+--- /dev/null
++++ b/cores/isolated.py
+@@ -0,0 +1,7 @@
++import http.server,functools,sys
++class H(http.server.SimpleHTTPRequestHandler):
++    protocol_version='HTTP/1.1'
++    def end_headers(s):
++        s.send_header('Cross-Origin-Opener-Policy','same-origin'); s.send_header('Cross-Origin-Embedder-Policy','require-corp'); super().end_headers()
++    def log_message(s,*a): pass
++http.server.ThreadingHTTPServer(('127.0.0.1',8011),functools.partial(H,directory='.')).serve_forever()
+diff --git a/cores/same.mjs b/cores/same.mjs
+new file mode 100644
+index 0000000..ffe4af7
+--- /dev/null
++++ b/cores/same.mjs
+@@ -0,0 +1,11 @@
++import { Worker, isMainThread, workerData } from 'node:worker_threads'; import { World } from '../src/sim/world.js'; import { step, sweep } from '../src/sim/step.js'; import { heatRows } from '../src/sim/thermal.js'; import { BY_KEY } from '../src/elements.js';
++const W=1720,H=650,STR=4,CX=Math.ceil(W/32),CY=Math.ceil(H/32),stripes=Math.floor(CX/STR),edge=k=>k===stripes?CX:k*STR;
++// ctl: 0 generation, 1 next job, 2 done, 3 phase (0,1 sweep, 2 heat), 4 reacting, 5 ticks, 6 parity, 7 heat tick, 8 ready, 9 busy
++const work=(w,ctl)=>{ const ph=ctl[3]; for(;;){ const j=Atomics.add(ctl,1,1); if(ph===2){ if(j>=CY)return; heatRows(w,ctl[7],j,j+1); } else { const k=j*2+ph; if(k>=stripes)return; sweep(w,w.awake,edge(k),edge(k+1)); } Atomics.add(ctl,2,1);} };
++if(!isMainThread){ const {sab,ctlSab,k}=workerData,ctl=new Int32Array(ctlSab),w=new World(W,H,k*7919+1,sab),A=w.awake,B=w.nextAwake; Atomics.add(ctl,8,1); let seen=0;
++ for(;;){ let g=seen; for(let s=0;s<20000;s++){g=Atomics.load(ctl,0);if(g!==seen)break;} if(g===seen){Atomics.wait(ctl,0,seen);g=Atomics.load(ctl,0);} seen=g; Atomics.add(ctl,9,1); w.reacting=!!ctl[4];w.ticks=ctl[5]; w.awake=ctl[6]?B:A; w.nextAwake=ctl[6]?A:B; work(w,ctl); Atomics.add(ctl,9,-1);} }
++else { for(const mat of ['sand','water']){ const line=[]; for(const n of [1,4]) for(const seed of [5,77,901]){ const w=new World(W,H,seed),A=w.awake; const ctlSab=new SharedArrayBuffer(64),ctl=new Int32Array(ctlSab),ws=[]; for(let k=1;k<n;k++)ws.push(new Worker(new URL(import.meta.url),{workerData:{sab:w.sab,ctlSab,k}})); while(Atomics.load(ctl,8)<n-1)await new Promise(r=>setTimeout(r,5));
++ const go=(w,ph,jobs)=>{ while(Atomics.load(ctl,9)>0); ctl[3]=ph;ctl[4]=+w.reacting;ctl[5]=w.ticks;ctl[6]=+(w.awake!==A); Atomics.store(ctl,2,0);Atomics.store(ctl,1,0);Atomics.add(ctl,0,1);Atomics.notify(ctl,0); work(w,ctl); while(Atomics.load(ctl,2)<jobs); };
++ if(n>1){ w.crew=w=>{go(w,0,Math.ceil(stripes/2));go(w,1,stripes>>1);}; w.heatCrew=(w,t)=>{ctl[7]=t;go(w,2,CY);}; }
++ const id=BY_KEY[mat].id; for(let y=0;y<H;y++)for(let x=0;x<W;x++){ const i=y*W+x; if(y>500&&x>700&&x<1000)w.paint(i,x,y,3); else if(y>60&&y<300&&x>500&&x<1200&&w.rand()<.8)w.paint(i,x,y,id); }
++ const at=[]; for(let t=1;t<=360;t++){step(w); if(t%120===0){let sy=0,sx=0,sxx=0,m=0;for(let i=0;i<w.size;i++)if(w.cells[i]===id){const x=i%W;m++;sy+=i/W|0;sx+=x;sxx+=x*x;} at.push((sy/m).toFixed(1)+'/'+Math.sqrt(sxx/m-(sx/m)**2).toFixed(1)+' n'+m);}} console.log(mat,n+' cores',at.join('  ')); await Promise.all(ws.map(x=>x.terminate())); }  } process.exit(); }
+diff --git a/cores/times.mjs b/cores/times.mjs
+new file mode 100644
+index 0000000..4effa33
+--- /dev/null
++++ b/cores/times.mjs
+@@ -0,0 +1,11 @@
++import { Worker, isMainThread, workerData } from 'node:worker_threads'; import { World } from '../src/sim/world.js'; import { step, sweep } from '../src/sim/step.js'; import { heatRows } from '../src/sim/thermal.js'; import { BY_KEY } from '../src/elements.js';
++const W=1720,H=650,STR=4,CX=Math.ceil(W/32),CY=Math.ceil(H/32),stripes=Math.floor(CX/STR),edge=k=>k===stripes?CX:k*STR;
++// ctl: 0 generation, 1 next job, 2 done, 3 phase (0,1 sweep, 2 heat), 4 reacting, 5 ticks, 6 parity, 7 heat tick, 8 ready, 9 busy
++const work=(w,ctl)=>{ const ph=ctl[3]; for(;;){ const j=Atomics.add(ctl,1,1); if(ph===2){ if(j>=CY)return; heatRows(w,ctl[7],j,j+1); } else { const k=j*2+ph; if(k>=stripes)return; sweep(w,w.awake,edge(k),edge(k+1)); } Atomics.add(ctl,2,1);} };
++if(!isMainThread){ const {sab,ctlSab,k}=workerData,ctl=new Int32Array(ctlSab),w=new World(W,H,k*7919+1,sab),A=w.awake,B=w.nextAwake; Atomics.add(ctl,8,1); let seen=0;
++ for(;;){ let g=seen; for(let s=0;s<20000;s++){g=Atomics.load(ctl,0);if(g!==seen)break;} if(g===seen){Atomics.wait(ctl,0,seen);g=Atomics.load(ctl,0);} seen=g; Atomics.add(ctl,9,1); w.reacting=!!ctl[4];w.ticks=ctl[5]; w.awake=ctl[6]?B:A; w.nextAwake=ctl[6]?A:B; work(w,ctl); Atomics.add(ctl,9,-1);} }
++else { const scenes=process.argv[2].split(','); for(const s of scenes){ const line=[]; for(const n of [1,2,4]){ const [key,p]=s.split(':'), w=new World(W,H,5),A=w.awake; const ctlSab=new SharedArrayBuffer(64),ctl=new Int32Array(ctlSab),ws=[]; for(let k=1;k<n;k++)ws.push(new Worker(new URL(import.meta.url),{workerData:{sab:w.sab,ctlSab,k}})); while(Atomics.load(ctl,8)<n-1)await new Promise(r=>setTimeout(r,5));
++ const go=(w,ph,jobs)=>{ while(Atomics.load(ctl,9)>0); ctl[3]=ph;ctl[4]=+w.reacting;ctl[5]=w.ticks;ctl[6]=+(w.awake!==A); Atomics.store(ctl,2,0);Atomics.store(ctl,1,0);Atomics.add(ctl,0,1);Atomics.notify(ctl,0); work(w,ctl); while(Atomics.load(ctl,2)<jobs); };
++ if(n>1){ w.crew=w=>{go(w,0,Math.ceil(stripes/2));go(w,1,stripes>>1);}; w.heatCrew=(w,t)=>{ctl[7]=t;go(w,2,CY);}; }
++ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++)if(+p===1||w.rand()<+p)w.paint(i,x,y,BY_KEY[key].id); const id=BY_KEY[key].id,b=w.count(id);
++ for(let t=0;t<8;t++)step(w); let best=1e9; for(let q=0;q<2;q++){const a=performance.now();for(let t=0;t<12;t++)step(w);best=Math.min(best,(performance.now()-a)/12);} line.push(`${n}: ${best.toFixed(1)}`+(b!==w.count(id)&&key==='sand'?' LOST '+(b-w.count(id)):'')); await Promise.all(ws.map(x=>x.terminate())); } console.log(s.padEnd(18),'ms by threads',line.join('  ')); } process.exit(); }
+diff --git a/src/sim/gas.js b/src/sim/gas.js
+index 37f428f..05c84f9 100644
+--- a/src/sim/gas.js
++++ b/src/sim/gas.js
+@@ -78,7 +78,7 @@ function pour(w, i, x, y, nx, ny) {
+ // Rise or wander by one cell. Returns the new position.
+ function drift(w, i, x, y, type, rise, wander) {
+     const { cells, width } = w;
+-    if (y > 0 && w.rand() < rise) {
++    if (y > 0 && cells[i - width] !== type && w.rand() < rise) {
+         const t = cells[i - width], s = STATE_OF[t];
+         if (s === STATE.AIR || s === STATE.FIRE || s === STATE.LIQUID ||
+             (s === STATE.GAS && DENSITY[t] > DENSITY[type])) {
+@@ -86,6 +86,8 @@ function drift(w, i, x, y, type, rise, wander) {
+             return i - width;
+         }
+     }
++    const a = x > 0 ? cells[i - 1] : 3, b = x < width - 1 ? cells[i + 1] : 3;
++    if (a !== 0 && a !== TYPE.FIRE && b !== 0 && b !== TYPE.FIRE) return i;
+     const dx = w.rand() < 0.5 ? 1 : -1, nx = x + dx;
+     if (nx >= 0 && nx < width && w.rand() < wander) {
+         const t = cells[i + dx];
+diff --git a/src/sim/liquid.js b/src/sim/liquid.js
+index d9056d9..4a7d405 100644
+--- a/src/sim/liquid.js
++++ b/src/sim/liquid.js
+@@ -230,11 +230,11 @@ const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+ const ENTERS = Array.from(DENSITY, own => OPEN.map((open, t) => open || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < own) ? 1 : 0));
+ 
+ export function updateLava(w, i, x, y, c, type) {
+-    w.nextAwake[c] = 1;
+     const { cells, temp, vy, width, height } = w;
+     // Most lava is deep inside a pool, where it has nowhere to go.
+     if (vy[i] === 0 && y > 0 && y < height - 1 && x > 0 && x < width - 1 && cells[i - width] === type &&
+         cells[i + width] === type && cells[i - 1] === type && cells[i + 1] === type && vy[i + width] === 0) return;
++    w.nextAwake[c] = 1;
+     if (w.reacting) spit(w, i, x, y);
+     if (fall(w, i, x, y, c, type) === FALLING) return;
+     i = w.landed;
+diff --git a/src/sim/nanobot.js b/src/sim/nanobot.js
+index 1c2ec2d..7178bcc 100644
+--- a/src/sim/nanobot.js
++++ b/src/sim/nanobot.js
+@@ -9,6 +9,8 @@ const DX = [0, 0, -1, 1, -1, 1, -1, 1];
+ const DY = [-1, 1, 0, 0, -1, -1, 1, 1];
+ const CHEWS = 225;   // hard things take longer to chew, and this hard would take forever
+ const CATCHES = 0.3; // chance per step for each flame beside a bot to light its fuse
++let FOOD = 1 << TYPE.FIRE;
++for (let t = 0; t < 23; t++) if (!OPEN[t] && t !== TYPE.NANOBOT) FOOD |= 1 << t;
+ const edible = t => !OPEN[t] && t !== TYPE.NANOBOT;
+ 
+ export function updateNanobot(w, i, x, y, c) {
+@@ -20,7 +22,7 @@ export function updateNanobot(w, i, x, y, c) {
+     }
+ 
+     let best = -1, bx = 0, by = 0, fewest = 99, ties = 0;
+-    for (let k = 0; k < 8; k++) {
++    if ((w.near[c] & FOOD) !== 0 || w.litCount !== 0) for (let k = 0; k < 8; k++) {
+         const nx = x + DX[k], ny = y + DY[k];
+         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+         const n = ny * width + nx, t = cells[n];
+@@ -50,14 +52,16 @@ export function updateNanobot(w, i, x, y, c) {
+ 
+     if (--life[i] <= 0) return burst(w, i, x, y);
+ 
+-    let dx = Math.floor(w.rand() * 3) - 1, dy = Math.floor(w.rand() * 3) - 1;
+-    if (dx === 0 && dy === 0) return;
+-    const at = () => {
+-        const nx = x + dx, ny = y + dy;
+-        return nx < 0 || nx >= width || ny < 0 || ny >= height ? -1 : cells[ny * width + nx];
+-    };
+-    if (at() === TYPE.NANOBOT) { dx = -dx; dy = -dy; }
+-    if (at() === TYPE.EMPTY) w.move(i, x, y, i + dy * width + dx, x + dx, y + dy);
++    const roll = (w.rand() * 9) | 0;
++    let dx = roll % 3 - 1, dy = ((roll / 3) | 0) - 1;
++    if (roll === 4 || (w.near[c] & 1) === 0) return; // stands still, or no gap anywhere near
++    let nx = x + dx, ny = y + dy;
++    let there = nx < 0 || nx >= width || ny < 0 || ny >= height ? -1 : cells[ny * width + nx];
++    if (there === TYPE.NANOBOT) {
++        nx = x - dx; ny = y - dy;
++        there = nx < 0 || nx >= width || ny < 0 || ny >= height ? -1 : cells[ny * width + nx];
++    }
++    if (there === TYPE.EMPTY) w.move(i, x, y, ny * width + nx, nx, ny);
+ }
+ 
+ function burst(w, i, x, y) {
+diff --git a/src/sim/step.js b/src/sim/step.js
+index 85212e6..cd752ff 100644
+--- a/src/sim/step.js
++++ b/src/sim/step.js
+@@ -27,13 +27,19 @@ export function step(w, ticks = 1) {
+     w.nextAwake.fill(0);
+     w.moved.fill(0);
+ 
++    takeStock(w, awake);
++    if (w.crew) w.crew(w); else sweep(w, awake, 0, w.chunksX);
++    finish(w, ticks, awake);
++}
++
++export function sweep(w, awake, c0, c1) {
+     const { cells, life, moved, width, height, chunksX } = w;
+     for (let y = height - 1; y >= 0; y--) {
+         const rowChunk = (y >> CHUNK_BITS) * chunksX;
+         const row = y * width;
+         const forward = w.rand() < 0.5;
+-        for (let k = 0; k < chunksX; k++) {
+-            const cx = forward ? k : chunksX - 1 - k;
++        for (let k = c0; k < c1; k++) {
++            const cx = forward ? k : c0 + c1 - 1 - k;
+             const c = rowChunk + cx;
+             if (!awake[c]) continue;
+             const x0 = cx * CHUNK, x1 = Math.min(width, x0 + CHUNK);
+@@ -60,6 +66,9 @@ export function step(w, ticks = 1) {
+             }
+         }
+     }
++}
++
++function finish(w, ticks, awake) {
+     if (++w.steps % 16 === 0 && w.liquidFlowed) {
+         w.liquidFlowed = false;
+         wakePoolEdges(w);
+@@ -71,3 +80,18 @@ export function step(w, ticks = 1) {
+         if (awake[c] && !w.reacting) w.nextAwake[c] = 1;
+     }
+ }
++
++function takeStock(w, awake) {
++    const { cells, kinds, near, chunksX, chunksY, width, height } = w;
++    for (let cy = 0, c = 0; cy < chunksY; cy++) for (let cx = 0; cx < chunksX; cx++, c++) {
++        let m = 0;
++        const x0 = cx * CHUNK, x1 = Math.min(width, x0 + CHUNK), y1 = Math.min(height, cy * CHUNK + CHUNK);
++        for (let y = cy * CHUNK; y < y1; y++) for (let i = y * width + x0, e = y * width + x1; i < e; i++) m |= 1 << cells[i];
++        kinds[c] = m;
++    }
++    for (let cy = 0, c = 0; cy < chunksY; cy++) for (let cx = 0; cx < chunksX; cx++, c++) {
++        let m = 0;
++        for (let dy = cy > 0 ? -1 : 0; dy <= (cy < chunksY - 1 ? 1 : 0); dy++) for (let dx = cx > 0 ? -1 : 0; dx <= (cx < chunksX - 1 ? 1 : 0); dx++) m |= kinds[c + dy * chunksX + dx];
++        near[c] = m;
++    }
++}
+diff --git a/src/sim/thermal.js b/src/sim/thermal.js
+index 2bc676c..f93eab5 100644
+--- a/src/sim/thermal.js
++++ b/src/sim/thermal.js
+@@ -49,8 +49,13 @@ export function heatPass(w) {
+     const tick = w.heatTick++ / every;
+     if (tick % 1 !== 0) return;
+     if (torch !== null) markTorched(w, torch);
+-    const group = tick & 3, pass = tick >> 2;
+-    for (let c = 0; c < chunkCount; c++) {
++    if (w.heatCrew) return w.heatCrew(w, tick);
++    heatRows(w, tick, 0, w.chunksY);
++}
++
++export function heatRows(w, tick, from, to) {
++    const { warm, chunksX } = w, group = tick & 3, pass = tick >> 2;
++    for (let c = from * chunksX; c < to * chunksX; c++) {
+         if (warm[c] === 0) continue;
+         const cx = c % chunksX, cy = (c / chunksX) | 0;
+         if (((cx & 1) | (cy & 1) << 1) !== group) continue;
+diff --git a/src/sim/world.js b/src/sim/world.js
+index 918f38b..ab6b3fb 100644
+--- a/src/sim/world.js
++++ b/src/sim/world.js
+@@ -19,7 +19,8 @@ export const packTemp = degrees => Math.round(degrees * 8);
+ export const unpackTemp = eighths => eighths / 8;
+ 
+ export class World {
+-    constructor(width, height, seed = 123456789) {
++    constructor(width, height, seed = 123456789, sab) {
++        this.sab = sab; this.follows = sab !== undefined;
+         this.rng = seed | 0 || 1;
+         this.steps = 0;
+         this.ticks = 1;       // ticks covered by the current step
+@@ -42,37 +43,47 @@ export class World {
+         this.allocate(width, height);
+     }
+ 
++    share(T, n) {
++        const bytes = (n * T.BYTES_PER_ELEMENT + 63) & ~63;
++        const view = new T(this.sab, this.sabAt, n); this.sabAt += bytes; return view;
++    }
++
+     allocate(width, height) {
++        this.sabAt = 0;
++        this.sab ??= new SharedArrayBuffer(width * height * 40 + 1000000);
++
+         this.width = width;
+         this.height = height;
+         this.size = width * height;
+-        this.cells = new Uint8Array(this.size);
+-        this.life = new Int16Array(this.size);
+-        this.shade = new Uint8Array(this.size);
+-        this.moved = new Uint8Array(this.size);
+-        this.vy = new Int8Array(this.size); // falling speed, see motion.js
+-        this.vx = new Int8Array(this.size); // sideways speed of liquids
+-        this.fed = new Uint8Array(this.size); // how well water feeds a damp cell, see soak.js
+-        this.temp = new Float32Array(this.size).fill(AMBIENT); // see the heat notes in elements.js
+-        this.charge = new Uint8Array(this.size); // ticks until a cell takes the next one
++        this.cells = this.share(Uint8Array, this.size);
++        this.life = this.share(Int16Array, this.size);
++        this.shade = this.share(Uint8Array, this.size);
++        this.moved = this.share(Uint8Array, this.size);
++        this.vy = this.share(Int8Array, this.size); // falling speed, see motion.js
++        this.vx = this.share(Int8Array, this.size); // sideways speed of liquids
++        this.fed = this.share(Uint8Array, this.size); // how well water feeds a damp cell, see soak.js
++        this.temp = this.share(Float32Array, this.size); if (!this.follows) this.temp.fill(AMBIENT); // see the heat notes in elements.js
++        this.charge = this.share(Uint8Array, this.size); // ticks until a cell takes the next one
+ 
+         this.chunksX = Math.ceil(width / CHUNK);
+         this.chunksY = Math.ceil(height / CHUNK);
+         this.chunkCount = this.chunksX * this.chunksY;
+-        this.awake = new Uint8Array(this.chunkCount);     // visited in this step
+-        this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
+-        this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
+-        this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
+-        this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
++        this.awake = this.share(Uint8Array, this.chunkCount);     // visited in this step
++        this.nextAwake = this.share(Uint8Array, this.chunkCount); // visited in the next step
++        this.kinds = this.share(Int32Array, this.chunkCount);
++        this.near = this.share(Int32Array, this.chunkCount);
++        this.warm = this.share(Uint8Array, this.chunkCount);      // holds something that is not at room temperature
++        this.asked = this.share(Uint8Array, this.chunkCount);     // a warm neighbor needs it to stay warm
++        this.seeping = this.share(Uint8Array, this.chunkCount);   // something in it soaks, drips, dries or burns
+         this.heatRates = heatRatesFor(this.size);
+-        this.redraw = new Uint8Array(this.chunkCount).fill(1);  // cleared by the renderer
+-        this.glows = new Uint8Array(this.chunkCount);     // was drawn with something red hot in it
+-        this.changed = new Uint8Array(this.chunkCount).fill(1); // cleared by playback
++        this.redraw = this.share(Uint8Array, this.chunkCount); // cleared
++        this.glows = this.share(Uint8Array, this.chunkCount);     // was drawn with something red hot in it
++        this.changed = this.share(Uint8Array, this.chunkCount); // cleared
+ 
+         // Shared by the searches through connected cells, so they allocate nothing.
+-        this.visited = new Uint32Array(this.size);
++        this.visited = this.share(Uint32Array, this.size);
+         this.visitMark = 0;
+-        this.queue = new Int32Array(this.size);
++        this.queue = this.share(Int32Array, this.size);
+     }
+ 
+     // Fast xorshift random number, 0 <= n < 1.
+@@ -128,6 +139,8 @@ export class World {
+             this.markWarm(nx, ny);
+         }
+         moved[i] = 1; moved[j] = 1;
++        this.near[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << cells[i];
++        this.near[(ny >> CHUNK_BITS) * this.chunksX + (nx >> CHUNK_BITS)] |= 1 << type;
+         this.wake(x, y);
+         this.wake(nx, ny);
+     }
+@@ -152,6 +165,7 @@ export class World {
+     set(i, x, y, type, degrees = this.tempAs(i, type)) {
+         if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
+         this.cells[i] = type;
++        this.near[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << type;
+         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
+         this.vx[i] = this.vy[i] = 0;
+         if (CAP[type] === 0) degrees = START[type]; // air, gas and flames never differ

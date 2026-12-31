@@ -1,0 +1,11 @@
+import fs from 'node:fs'; import { Worker, isMainThread, workerData } from 'node:worker_threads'; const W=1720,H=650,CX=54;
+const mod=new WebAssembly.Module(fs.readFileSync(new URL('packed.wasm',import.meta.url))); const mk=(memory,k)=>{const e=new WebAssembly.Instance(mod,{env:{memory}}).exports; e.__stack_pointer.value=200*1048576+(k+1)*65536; return e;};
+const STR=4, stripes=Math.floor(CX/STR), edge=k=>k===stripes?CX:k*STR;
+// ctl: 0 generation, 1 next job, 2 done jobs, 3 phase, 4 reacting
+const work=(e,ctl)=>{ const phase=ctl[3], r=ctl[4]; for(;;){ const j=Atomics.add(ctl,1,1), k=j*2+phase; if(k>=stripes)return; e.run(edge(k),edge(k+1),k,r); Atomics.add(ctl,2,1);} };
+if(!isMainThread){ const {memory,sab,k}=workerData, ctl=new Int32Array(sab), e=mk(memory,k); Atomics.add(ctl,8,1); let seen=0;
+ for(;;){ let g=seen; for(let s=0;s<20000;s++){ g=Atomics.load(ctl,0); if(g!==seen)break; } if(g===seen){Atomics.wait(ctl,0,seen);g=Atomics.load(ctl,0);} seen=g; if(g<0)break; Atomics.add(ctl,9,1); work(e,ctl); Atomics.add(ctl,9,-1);} }
+else { for (const n of [1,2,3,4]) { const memory=new WebAssembly.Memory({initial:4096,maximum:4096,shared:true}), sab=new SharedArrayBuffer(64), ctl=new Int32Array(sab), e=mk(memory,0); const ws=[]; for(let k=1;k<n;k++) ws.push(new Worker(new URL(import.meta.url),{workerData:{memory,sab,k}})); while(Atomics.load(ctl,8)<n-1) await new Promise(r=>setTimeout(r,5));
+ const step=r=>{ e.begin(); for(const ph of [0,1]){ const jobs=Math.ceil((stripes-ph)/2); while(Atomics.load(ctl,9)>0); ctl[3]=ph; ctl[4]=r; Atomics.store(ctl,2,0); Atomics.store(ctl,1,0); Atomics.add(ctl,0,1); if(n>1)Atomics.notify(ctl,0); work(e,ctl); while(Atomics.load(ctl,2)<jobs); } };
+ const line=[]; for(const [nm,t,p] of [['sand',1,.8],['nano',13,1],['nano loose',13,.8]]){ let best=1e9; for(let q=0;q<4;q++){ e.init(W,H);e.fill(t,p);const b=e.count(t);for(let s=0;s<8;s++)step(s&1);const a=performance.now();for(let s=0;s<16;s++)step(s&1);best=Math.min(best,(performance.now()-a)/16);if(e.count(t)!==b)throw 'lost '+(b-e.count(t));} line.push(nm+' '+best.toFixed(2)); }
+ console.log(n+' threads: '+line.join(', ')); ctl[0]=-1; Atomics.notify(ctl,0); await Promise.all(ws.map(w=>w.terminate())); } }
