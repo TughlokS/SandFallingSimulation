@@ -13,7 +13,7 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 | [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
 | [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | not started | | |
 | [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
-| [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | waiting for Tughlok's test | [PRNUM](https://github.com/TughlokS/SandFallingSimulation/pull/PRNUM) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
+| [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | waiting for Tughlok's test | [14](https://github.com/TughlokS/SandFallingSimulation/pull/14) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
 | [4. Several cores](#4-several-cores) | not started | | |
 | [5a. WebAssembly: falling powders, and the setup](#5a-falling-powders-and-the-setup) | not started | | |
 | [5b. WebAssembly: water, oil and acid](#5b-water-oil-and-acid) | not started | | |
