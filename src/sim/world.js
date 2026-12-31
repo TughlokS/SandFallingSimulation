@@ -154,7 +154,13 @@ export class World {
             this.markWarm(nx, ny);
         }
         moved[i] = 1; moved[j] = 1;
-        if (((x ^ nx) | (y ^ ny)) >> CHUNK_BITS !== 0) { // into another chunk
+        // Most moves stay inside one chunk and away from its edge, so only that one wakes.
+        const crosses = ((x ^ nx) | (y ^ ny)) >> CHUNK_BITS !== 0;
+        if (!crosses && ((x + 1) & EDGE) > 1 && ((y + 1) & EDGE) > 1 && ((nx + 1) & EDGE) > 1 && ((ny + 1) & EDGE) > 1) {
+            this.nextAwake[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] = 1;
+            return;
+        }
+        if (crosses) {
             this.addKind(x, y, cells[i]);
             this.addKind(nx, ny, type);
         }
