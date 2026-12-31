@@ -39,6 +39,7 @@ export function setupTips(dock) {
         timer = setTimeout(() => { held = button; show(button, e.clientX, e.clientY, true); }, HOLD_MS);
     });
     dock.addEventListener('pointermove', e => {
+        if (e.buttons && e.target.closest('.tool.open')) return hide(); // a ruler is being turned
         const button = buttonAt(e), touch = e.pointerType === 'touch';
         const sliding = e.target.closest('[aria-expanded="true"]');
         if (touch && !(sliding ? button?.closest('#more') : button && button === held)) {

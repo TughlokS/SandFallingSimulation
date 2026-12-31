@@ -9,6 +9,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/elements.js` | One table with every element: color, density, state, lifetime, heat, and what soaks into it |
 | `src/game.js` | The main loop and everything a tool or button can do |
 | `src/tool-state.js` | Which tool is in hand, its settings, and how far to pull for full force |
+| `src/remember.js` | Keeps sizes, the cell size and the material in the browser for the next visit |
 | `src/sim/world.js` | The grid, the 32x32 chunks, snapshots and resizing |
 | `src/sim/step.js` | One physics step. The other files in `sim/` hold the rules for each kind of element. |
 | `src/sim/motion.js` | Gravity, falling speed and landing |
@@ -25,6 +26,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
 | `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
 | `src/ui/material-card.js`, `card-facts.js` | The cards about a material, and what they say |
+| `src/ui/ruler.js`, `ruler-shapes.js` | The slider of every setting and the bubble with sand beside it, and what they show |
 | `src/ui/slide-menu.js` | Hold, slide and let go, or tap: how the library and More open |
 | `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band with its pill |
 | `icons/` | One picture per material, named after its key |

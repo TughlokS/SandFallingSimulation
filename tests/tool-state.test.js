@@ -122,3 +122,16 @@ test('materials the wheel only passes by are not the last one used', () => {
     tools.choose('oil', 9100);
     assert.equal(tools.last, 'stone');
 });
+
+test('what was kept from the last visit comes back, and nonsense is left out', () => {
+    const tools = new ToolState();
+    tools.restore({ settings: { brush: 12, eraser: 9999, jet: 'wide', hammer: 3 }, element: 'lava' });
+    assert.deepEqual(tools.settings, { brush: 12, eraser: SETTINGS.eraser.max, jet: SETTINGS.jet.start });
+    assert.equal(tools.element, 'lava');
+    for (const kept of [{}, { settings: null, element: 'unobtainium' }, { settings: 5, element: 7 }]) {
+        const fresh = new ToolState();
+        fresh.restore(kept);
+        assert.deepEqual(fresh.settings, new ToolState().settings);
+        assert.equal(fresh.element, 'sand');
+    }
+});

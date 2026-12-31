@@ -1,4 +1,5 @@
 import { Game } from './game.js';
+import { recall, rememberChanges } from './remember.js';
 import { setupPointer } from './input/pointer.js';
 import { setupKeyboard } from './input/keyboard.js';
 import { setupToolbar, createClearHold, showHint } from './ui/toolbar.js';
@@ -12,7 +13,8 @@ import { setupToolMenu } from './ui/tool-menu.js';
 
 const stage = document.getElementById('stage');
 const canvas = document.getElementById('sim');
-const game = new Game(stage, canvas);
+const game = new Game(stage, canvas, recall());
+rememberChanges(game);
 
 setupToolbar(game);
 const library = setupLibrary(game);
