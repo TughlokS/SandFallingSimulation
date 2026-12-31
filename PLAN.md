@@ -13,7 +13,7 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 | [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
 | [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | not started | | |
 | [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
-| [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | not started | | |
+| [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | waiting for Tughlok's test | [PRNUM](https://github.com/TughlokS/SandFallingSimulation/pull/PRNUM) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
 | [4. Several cores](#4-several-cores) | not started | | |
 | [5a. WebAssembly: falling powders, and the setup](#5a-falling-powders-and-the-setup) | not started | | |
 | [5b. WebAssembly: water, oil and acid](#5b-water-oil-and-acid) | not started | | |
@@ -58,6 +58,22 @@ After step 1, measured on Tughlok's PC on 2026-12-31. The PC was slower than in 
 | Sand, falling | 15.8 | 0.7 | 93 |
 | Sand, one big block | 8.6 | 0.3 | 46 |
 
+After step 3, measured on Tughlok's PC on 2026-12-31, still the slow day. "Before" is `speed` with step 1, minutes earlier in the same browser pane. "Again" is a stroke on a scene that hardly changed since the last one:
+
+| Full screen of | Rewind before | Rewind after | Undo copy before | First undo copy after | Again | Total after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nano bots, packed | 17.6 | 2.1 | 21.7 | 19.1 | 0.2 | 120 |
+| Nano bots, loose | 18.7 | 2.2 | 22.0 | 18.4 | 0.0 | 131 |
+| Molten metal, packed | 16.9 | 2.2 | 44.7 | 14.1 | 0.1 | 34 |
+| Molten metal, falling | 24.4 | 2.3 | 29.3 | 20.1 | 0.2 | 104 |
+| Steam, packed | 17.4 | 2.1 | 14.7 | 16.3 | 0.1 | 136 |
+| Eight materials, falling | 15.6 | 1.9 | 18.6 | 15.6 | 0.1 | 95 |
+| Water, falling | 19.0 | 2.1 | 17.0 | 7.9 | 0.0 | 87 |
+| Sand, falling | 17.6 | 1.9 | 16.9 | 8.6 | 0.0 | 67 |
+| Sand, one big block | 7.3 | 1.2 | 9.1 | 7.9 | 0.0 | 49 |
+
+From here on the timings fill the rewind memory once before they start, because the first use of new memory is slow. That took part of the time in the "before" column: on a cloud machine, about a tenth of today's rewind time.
+
 Estimated totals. Only the first column is measured. The rest is that column divided by the gains in the trials, which ran on a cloud machine with 4 cores:
 
 | Full screen of | Today | After 1 | After 2a | After 3 | After 4 | After all of 5 |
@@ -84,6 +100,7 @@ Add a table with the date and commit here after every item. Don't overwrite old 
 ```
 git worktree add ../baseline 7fc2e94
 node perf/rules.mjs . ../baseline              moving only, all scenes; add a word to filter
+node perf/history.mjs . ../baseline            rewind and undo, all scenes; add a word to filter
 node perf/profile.mjs "nano bots, packed"      which functions take the time
 node perf/behavior.mjs ../baseline             does it still behave the same (about a minute)
 npm test
@@ -166,12 +183,22 @@ Store the moment each bot runs out instead of counting every bot down 60 times a
 
 ### 3. Cheap rewind and undo
 
-Save a frame for rewind with a small WebAssembly routine (`perf/trials/rewind.c`), and let undo copy only the blocks that changed since the last copy.
+Save a frame for rewind with a small WebAssembly routine, and let undo copy only the blocks that changed since the last copy.
 
 - **Target:** `rewind` is 4 ms or less in every scene. Goal for the undo copy: 4 ms or less when a stroke starts on a scene that hardly changed since the last one.
 - **Tests:** all, above all `tools.test.js`, and undo and rewind in `heat`, `soak`, `nitrogen` and `jet`.
 - **Must not change:** undo, redo and stepping bring back exactly the same scene. The history is never shorter than today.
-- **Open question for Tughlok:** with a full moving screen, rewind holds only about 10 frames (0.2 seconds) in its 72 MB. Faster saving does not change that. One second would take about 420 MB as it is stored now. Ask before using more memory.
+- **Memory:** Tughlok decided on 2026-12-31 to keep rewind at its 72 MB. With a full moving screen that is about 10 frames (0.2 seconds), as before. One second would take about 420 MB.
+
+**What was built (2026-12-31).** `src/history/save.c` compares a chunk with what was shown last, eight cells at a time. Its compiled form is inside `save-wasm.js`, so it needs no loading, and `sh src/history/build.sh` makes it. Browsers without it use the JavaScript version. Undo entries share the chunks that didn't change between them.
+
+- **Target:** met in every scene, for rewind and for the undo copy on a scene at rest.
+- **Same scene:** with the same random numbers, all nine scenes run cell for cell like commit `7fc2e94`, with undo, redo and stepping in between, and keep as many frames. `tests/history.test.js` checks that shared undo copies equal whole ones, and that both ways to save a frame give the same data.
+- **Length of undo:** never shorter. On scenes that don't change much it is longer, up to the limit of 100 entries. The 64 MB count only the particles, so the notes on where they are can add 2 to 3% when the memory is full.
+- **Not faster:** the first undo copy after everything moved. It is still a hitch of 8 to 20 ms when a stroke starts in a full moving screen. In JavaScript as it is; a compiled version would help if it bothers anyone.
+- **Slightly slower:** pressing undo and resizing the window, by up to 4 ms per press on a cloud machine with a full screen.
+- **For the other steps:** undo only copies chunks marked in `changed`, `warm` or `nextAwake`, or with `copied` at 0. A rule that changes cells in a sleeping chunk has to set one of them, or undo brings back an old state. `tests/history.test.js` is there to catch a missing mark. Rewind copies the world's arrays into its own memory, about a quarter of its time. After 5a it could read them directly.
+- **Not tested:** a real phone, Safari and Firefox.
 
 ### 4. Several cores
 
@@ -295,13 +322,13 @@ Good to know:
 | --- | --- |
 | `perf/index.html` | Timings in the browser, the ones that count |
 | `perf/rules.mjs` | Times the moving in Node, for several versions side by side |
+| `perf/history.mjs` | Times rewind and undo in Node, for several versions side by side |
 | `perf/profile.mjs` | Which functions take the time |
 | `perf/behavior.mjs` | Compares how two versions behave |
 | `perf/scenes.js` | The full screens they all use |
 | `perf/trials/smarter-rules.patch` | 2a. `git apply` it on `7fc2e94` |
 | `perf/trials/several-cores.patch` | 2a and 4, on `7fc2e94`. Adds `cores/`: `times.mjs nanobot:1,sand:.8` for timings, `same.mjs` to compare one core with four, and `browser.cjs` for a real browser, with `isolated.py` as its server |
 | `perf/same-picture.html` | Compares the picture with and without the graphics card |
-| `perf/trials/rewind.c`, `rewind.mjs` | Step 3 |
 | `perf/trials/grains.c`, `grains.mjs`, `grains-cores.mjs` | Steps 5a and 5d: falling sand and wandering bots, on one core and several |
 | `perf/trials/build.sh` | Compiles the C files, with clang and wasm-ld |
 

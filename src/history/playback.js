@@ -220,7 +220,7 @@ export class Playback {
     }
 
     apply(frame, flying) {
-        const { world: w, shown, shownTemps, buffer, halves } = this;
+        const { world: w, shown, shownTemps, buffer, halves } = this, { temp } = w;
         w.flying.load(flying);
         w.uncharge();
         this.flying = flying;
@@ -233,14 +233,9 @@ export class Playback {
                 let k = c * CHUNK_CELLS + (y - y0) * CHUNK;
                 let from = at + 1 + (y - y0) * CHUNK, fromTemp = tempsOf(at) + (y - y0) * CHUNK;
                 for (let i = y * w.width + x0, end = y * w.width + x1; i < end; i++, k++, from++, fromTemp++) {
-                    if (buffer[from] !== 0) {
-                        shown[k] ^= buffer[from];
-                        w.unpackCell(i, shown[k]);
-                    }
-                    if (halves[fromTemp] !== 0) {
-                        shownTemps[k] ^= halves[fromTemp];
-                        w.temp[i] = unpackTemp(shownTemps[k]);
-                    }
+                    const delta = buffer[from], warmer = halves[fromTemp];
+                    if (delta !== 0) w.unpackCell(i, shown[k] ^= delta);
+                    if (warmer !== 0) temp[i] = unpackTemp(shownTemps[k] ^= warmer);
                 }
             }
             w.redraw[c] = 1;

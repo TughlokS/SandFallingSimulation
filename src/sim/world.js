@@ -264,7 +264,7 @@ export class World {
         this.cells.fill(TYPE.EMPTY);
         this.life.fill(0);
         this.temp.fill(AMBIENT);
-        const { chunks } = snap, chunksX = Math.ceil(snap.width / CHUNK);
+        const { width, temp } = this, { chunks } = snap, chunksX = Math.ceil(snap.width / CHUNK);
         const drop = this.height - snap.height;
         this.flying.load(snap.flying, drop);
         this.uncharge();
@@ -275,13 +275,13 @@ export class World {
             const across = Math.min(CHUNK, snap.width - x0), down = Math.min(CHUNK, snap.height - y0);
             const n = chunk[0], temps = new Int16Array(chunk.buffer, (n + 1) * 4, n), rows = rowsAt(n);
             for (let y = 0, k = 0; y < down; y++) {
-                const filled = rows < chunk.length ? chunk[rows + y] : -1;
-                for (let x = 0; x < across; x++) {
+                const filled = rows < chunk.length ? chunk[rows + y] : -1, end = y0 + y + drop < 0 ? 0 : width - x0;
+                for (let x = 0, i = (y0 + y + drop) * width + x0; x < across; x++, i++) {
                     if ((filled >>> x & 1) === 0) continue;
-                    const value = chunk[++k], nx = x0 + x, ny = y0 + y + drop;
-                    if (nx >= this.width || ny < 0) continue;
-                    this.unpackCell(ny * this.width + nx, value);
-                    this.temp[ny * this.width + nx] = unpackTemp(temps[k - 1]);
+                    k++;
+                    if (x >= end) continue;
+                    this.unpackCell(i, chunk[k]);
+                    temp[i] = unpackTemp(temps[k - 1]);
                 }
             }
         }
