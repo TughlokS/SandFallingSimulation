@@ -65,9 +65,9 @@ export function setupAim(game) {
         }
         const shoots = game.tool === 'jet', percent = !shoots || aim.force === 0 ? 0 : Math.max(1, Math.round(aim.force * 100));
         put(force, shoots ? `${percent}` : '');
-        charge.style.strokeDasharray = `${percent} 200`;
+        charge.style.strokeDasharray = percent === 100 ? 'none' : `${percent} 200`; // none: full, without a seam
         // Loose bolts have no temperature of their own, so theirs is that of a spark.
-        put(heat, !shoots ? 'Solid, can\u2019t be shot' : percent === 0 ? 'Pull back'
+        put(heat, !shoots ? 'Can\u2019t be shot' : percent === 0 ? 'Pull back'
             : degrees(describe(material.id, aim.force, game.spread).celsius ?? material.heat?.start ?? AMBIENT));
     }
 
