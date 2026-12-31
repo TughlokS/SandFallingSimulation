@@ -38,7 +38,7 @@ How to run and test the game is in the [README](../README.md).
 
 - How a cell gets its color is written twice: in `colors.js` and `paint` for drawing without a graphics card, and in the shader in `card-renderer.js`. Change both, then open `/perf/same-picture.html` with the server running. It compares them cell by cell. `?draw=plain` in the address of the game picks the way without the card.
 - A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table.
-- Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
+- Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. What sinks in a liquid then gets its second try after everything had its first (`sinksOn` in `motion.js`). Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
 - A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.
 - A chunk with only lava, or only molten metal, sleeps too when none of it can flow. Its heat goes on, and `step` still sets `redraw` for it so that it shimmers. `redraw` without `changed` means that no particle moved.
