@@ -1,10 +1,12 @@
 // The cards about a material. With a mouse they show while Shift is held: a small one over
-// the world, and a large one beside the library. A finger holds a material in the library.
+// the world, and a large one beside the library. A finger holds a material in the library, and
+// can then move over the others.
 
 import { TYPE, BY_KEY, BY_ID } from '../elements.js';
 import { RARITIES, KINDS, ladder, traits } from './card-facts.js';
 import { READ_MS, degrees } from './cursor.js';
 import { make, iconOf } from './library.js';
+import { edgeScroll } from './slide-menu.js';
 
 const SHIFT_MS = 150;   // a quick Shift + click never shows it
 const HOLD_MS = 400;    // of a finger
@@ -225,37 +227,79 @@ export function setupMaterialCard(game, stage, menu) {
 
     // --- A finger ---
 
-    let finger = null, timer = 0, held = false;
+    // Holding a material brings up its card. From then on the finger reads: every material it
+    // moves over shows its card at once, until it lets go.
+    let finger = null, timer = 0, held = false, reads = false, under = null, underAt = 0;
+    function read(tile) {
+        if (tile === under) return;
+        if (finger) {
+            under?.classList.remove('over');
+            tile?.classList.add('over');
+        }
+        if (!tile) underAt = performance.now();
+        under = tile;
+    }
+    const readWhere = (x, y) => {
+        const tile = document.elementFromPoint(x, y)?.closest('.material');
+        read(tile && panel.contains(tile) ? tile : null);
+    };
+    const edge = edgeScroll(scroller, readWhere);
     function rest(tile) {
         clearTimeout(timer);
-        hide();
-        held = false;
         if (!tile) return;
         timer = setTimeout(() => {
-            held = true;
-            show(small, BY_KEY[tile.dataset.element], null, atTile(tile));
+            reads = true;
+            held = !!finger;
+            read(tile);
         }, HOLD_MS);
     }
-    const lift = () => { finger = null; clearTimeout(timer); hide(); };
+    function lift() {
+        clearTimeout(timer);
+        edge.stop();
+        if (finger) under?.classList.remove('over');
+        finger = under = null;
+        reads = false;
+        hide();
+    }
+    game.addEventListener('frame', () => {
+        if (!reads) return;
+        if (under) show(small, BY_KEY[under.dataset.element], null, atTile(under));
+        else if (performance.now() - underAt > BETWEEN_MS) hide();
+    });
 
     panel.addEventListener('pointerdown', e => {
+        if (e.pointerType !== 'touch') { held = false; return; }
+        if (finger) return; // a second one
         held = false;
-        if (e.pointerType !== 'touch') return;
         const tile = e.target.closest('.material');
+        if (!tile) return;
+        finger = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        edge.start();
         rest(tile);
-        finger = tile && { id: e.pointerId, x: e.clientX, y: e.clientY };
     });
     panel.addEventListener('pointermove', e => {
-        if (e.pointerId === finger?.id && !held && Math.hypot(e.clientX - finger.x, e.clientY - finger.y) > SLIP_PX) lift();
+        if (e.pointerId !== finger?.id) return;
+        if (reads) {
+            readWhere(e.clientX, e.clientY);
+            edge.move(e.clientX, e.clientY);
+        } else if (Math.hypot(e.clientX - finger.x, e.clientY - finger.y) > SLIP_PX) lift();
     });
+    // A finger that reads doesn't scroll.
+    panel.addEventListener('touchmove', e => { if (reads && e.cancelable) e.preventDefault(); }, { passive: false });
     // On window, because the finger can leave the panel, or have come in from the dock.
-    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, e => { if (e.pointerType === 'touch') lift(); });
-    scroller.addEventListener('scroll', () => { if (!held) clearTimeout(timer); });
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, e => {
+        if (e.pointerType === 'touch' && (!finger || e.pointerId === finger.id)) lift();
+    });
+    scroller.addEventListener('scroll', () => { if (!reads) clearTimeout(timer); });
     // Letting go after reading picks nothing.
     panel.addEventListener('click', e => {
         if (held && e.target.closest('.material')) { e.stopPropagation(); e.preventDefault(); }
         held = false;
     }, { capture: true });
-    // Sliding in from the material button.
-    panel.addEventListener('slide', e => rest(e.detail.touch ? e.detail.tile : null));
+    // Sliding in from the material button. Here letting go picks, and slide-menu.js marks the tile.
+    panel.addEventListener('slide', ({ detail: { tile, touch } }) => {
+        if (!touch) return;
+        if (reads) read(tile);
+        else rest(tile);
+    });
 }

@@ -4,6 +4,37 @@
 const DOUBLE_TAP_MS = 350;
 const SCROLL_EDGE = 36, SCROLL_SPEED = 0.6; // pixels, and pixels per millisecond
 
+// Near the ends of a long list, a finger that slides over it scrolls it. Not on the way in,
+// though: from a dock at the bottom, every slide comes in over that end. scrolled gets where
+// the finger is, because another item is under it then.
+export function edgeScroll(scroller, scrolled) {
+    let at = null, scrolledAt = 0, wentIn = false, raf = 0;
+    function scroll(now) {
+        raf = 0;
+        const box = scroller.getBoundingClientRect(), end = scroller.scrollHeight - scroller.clientHeight;
+        const inside = at.x >= box.left && at.x <= box.right && at.y >= box.top - SCROLL_EDGE && at.y <= box.bottom + SCROLL_EDGE;
+        if (inside && at.y >= box.top + SCROLL_EDGE && at.y <= box.bottom - SCROLL_EDGE) wentIn = true;
+        const way = !inside || !wentIn ? 0 : at.y < box.top + SCROLL_EDGE ? -1 : at.y > box.bottom - SCROLL_EDGE ? 1 : 0;
+        if (!way || (way < 0 ? scroller.scrollTop <= 0 : scroller.scrollTop >= end - 1)) return;
+        // A frame can start before the move that asked for it.
+        scroller.scrollTop += way * SCROLL_SPEED * Math.max(0, Math.min(50, now - scrolledAt));
+        scrolledAt = now;
+        scrolled(at.x, at.y);
+        raf = requestAnimationFrame(scroll);
+    }
+    return {
+        start() { wentIn = false; },
+        move(x, y) {
+            if (scroller.scrollHeight <= scroller.clientHeight) return;
+            at = { x, y };
+            if (raf) return;
+            scrolledAt = performance.now();
+            raf = requestAnimationFrame(scroll);
+        },
+        stop() { cancelAnimationFrame(raf); raf = 0; }
+    };
+}
+
 // items: selector of what can be chosen
 // choose: gets the chosen item
 // over: gets the item under a sliding finger, or null
@@ -12,7 +43,7 @@ const SCROLL_EDGE = 36, SCROLL_SPEED = 0.6; // pixels, and pixels per millisecon
 // scroller: the part of the panel that scrolls
 // blocks: a click beside the panel only closes it, and doesn't draw
 export function slideMenu({ button, panel, items, choose, over, opened, closed, stays, doubleTap, scroller, blocks = false }) {
-    let pointer = null, wasOpen = false, double = false, tappedAt = -Infinity, target = null, raf = 0;
+    let pointer = null, wasOpen = false, double = false, tappedAt = -Infinity, target = null;
     // byKey: a key opened it, and no pointer. touch: a finger did.
     const menu = { open: false, byKey: false, touch: false, close, show };
 
@@ -26,7 +57,7 @@ export function slideMenu({ button, panel, items, choose, over, opened, closed, 
     function close() {
         if (!menu.open) return;
         slideOver(null);
-        stopScrolling();
+        edge?.stop();
         menu.open = false;
         pointer = null;
         panel.hidden = true;
@@ -46,28 +77,12 @@ export function slideMenu({ button, panel, items, choose, over, opened, closed, 
         return item && panel.contains(item) ? item : null;
     };
 
-    // Near the ends of a long list, sliding scrolls it. Not on the way in, though: from a dock
-    // at the bottom, every slide comes in over that end.
-    let at = null, scrolledAt = 0, wentIn = false;
-    const stopScrolling = () => { cancelAnimationFrame(raf); raf = 0; };
-    function scroll(now) {
-        raf = 0;
-        const box = scroller.getBoundingClientRect(), end = scroller.scrollHeight - scroller.clientHeight;
-        const inside = at.x >= box.left && at.x <= box.right && at.y >= box.top - SCROLL_EDGE && at.y <= box.bottom + SCROLL_EDGE;
-        if (inside && at.y >= box.top + SCROLL_EDGE && at.y <= box.bottom - SCROLL_EDGE) wentIn = true;
-        const way = !inside || !wentIn ? 0 : at.y < box.top + SCROLL_EDGE ? -1 : at.y > box.bottom - SCROLL_EDGE ? 1 : 0;
-        if (!way || (way < 0 ? scroller.scrollTop <= 0 : scroller.scrollTop >= end - 1)) return;
-        // A frame can start before the move that asked for it.
-        scroller.scrollTop += way * SCROLL_SPEED * Math.max(0, Math.min(50, now - scrolledAt));
-        scrolledAt = now;
-        slideOver(itemAt(at.x, at.y));
-        raf = requestAnimationFrame(scroll);
-    }
+    const edge = scroller && edgeScroll(scroller, (x, y) => slideOver(itemAt(x, y)));
 
     button.addEventListener('pointerdown', e => {
         if (e.button !== 0 || pointer !== null) return;
         pointer = e.pointerId;
-        wentIn = false;
+        edge?.start();
         button.setPointerCapture(pointer);
         const now = performance.now();
         double = !!doubleTap && now - tappedAt < DOUBLE_TAP_MS;
@@ -80,16 +95,12 @@ export function slideMenu({ button, panel, items, choose, over, opened, closed, 
     button.addEventListener('pointermove', e => {
         if (e.pointerId !== pointer) return;
         slideOver(itemAt(e.clientX, e.clientY));
-        if (!scroller || scroller.scrollHeight <= scroller.clientHeight) return;
-        at = { x: e.clientX, y: e.clientY };
-        if (raf) return;
-        scrolledAt = performance.now();
-        raf = requestAnimationFrame(scroll);
+        edge?.move(e.clientX, e.clientY);
     });
     button.addEventListener('pointerup', e => {
         if (e.pointerId !== pointer) return;
         pointer = null;
-        stopScrolling();
+        edge?.stop();
         slideOver(null);
         const item = itemAt(e.clientX, e.clientY);
         if (item) return choose(item);

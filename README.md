@@ -59,7 +59,7 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Shift + click, Shift + drag | Line from the last point, straight stroke |
 | Ctrl + G | Grid |
 
-On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it.
+On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs.
 
 ## What reacts with what
 
