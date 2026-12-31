@@ -1,5 +1,5 @@
 import { TYPE, STATE, STATE_OF, DENSITY, OPEN } from '../elements.js';
-import { fall, slideWay, speedBelow, cellsFor, FALLING, UNIT } from './motion.js';
+import { fall, slideWay, speedBelow, cellsFor, sinksOn, FALLING, UNIT } from './motion.js';
 import { burnOil } from './burning.js';
 import { sift } from './soak.js';
 import { reactAcid } from './acid.js';
@@ -30,7 +30,7 @@ export function updateLiquid(w, i, x, y, c, type) {
     flow(w, i, x, y, c, type);
 }
 
-function flow(w, i, x, y, c, type) {
+export function flow(w, i, x, y, c, type) {
     const { cells, vx, vy, width } = w;
     // Most liquid rests deep inside a pool and has nowhere to go.
     if (vx[i] === 0 && vy[i] === 0 && y > 0 && y < w.height - 1 && x > 0 && x < width - 1 &&
@@ -57,19 +57,21 @@ function flow(w, i, x, y, c, type) {
     const under = cells[i + width];
     if (STATE_OF[under] !== STATE.STATIC && DENSITY[under] < DENSITY[type]) {
         w.nextAwake[c] = 1;
-        if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
+        sinkThrough(w, i, x, y, type);
         return;
     }
 
     if (isTop(w, i, y) && squeeze(w, i, x, y, type, PRESSURE)) return;
     const way = slideWay(w, i, x, type);
     if (way !== 0) {
-        if (!OPEN[cells[i + width + way]] && w.rand() < MIX_DRAG / w.ticks) { w.nextAwake[c] = 1; return; }
+        const wet = !OPEN[cells[i + width + way]];
+        if (wet && w.rand() < MIX_DRAG) { w.nextAwake[c] = 1; sinksOn(w, i, type); return; }
         w.move(i, x, y, i + width + way, x + way, y + 1);
         const to = i + width + way;
         vx[to] = clampFlow(vx[to] + way * PUSH * w.ticks);
         vy[to] = Math.min(impact, UNIT);
         w.liquidFlowed = true;
+        if (wet) sinksOn(w, to, type);
         return;
     }
 
@@ -79,6 +81,12 @@ function flow(w, i, x, y, c, type) {
     if (dl === 0 && dr === 0) return glide(w, i, x, c, 0);
     glide(w, i, x, c, dl === dr ? Math.sign(vx[i]) || (w.rand() < 0.5 ? -1 : 1)
         : dr === 0 || (dl !== 0 && dl < dr) ? -1 : 1);
+}
+
+function sinkThrough(w, i, x, y, type) {
+    if (w.rand() < MIX_DRAG) return sinksOn(w, i, type);
+    w.move(i, x, y, i + w.width, x, y + 1);
+    sinksOn(w, i + w.width, type);
 }
 
 // Nothing rests on this cell. A stream may still be falling onto it.
@@ -248,7 +256,7 @@ export function updateLava(w, i, x, y, c, type) {
     const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF)), enters = ENTERS[type];
     if (sift(w, i, x, y, c, type)) return;
     if (y < height - 1 && enters[cells[i + width]]) {
-        if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
+        sinkThrough(w, i, x, y, type);
         return;
     }
     if (isTop(w, i, y) && squeeze(w, i, x, y, type, LAVA_PRESSURE * heat)) return;
@@ -262,7 +270,9 @@ export function updateLava(w, i, x, y, c, type) {
             if (nx < 0 || nx >= width) continue;
             if (k < 2) {
                 if (y === height - 1 || !enters[cells[i + width + dx]]) continue;
+                const wet = !OPEN[cells[i + width + dx]];
                 w.move(i, x, y, i + width + dx, nx, y + 1);
+                if (wet && t === 0) sinksOn(w, i + width + dx, type);
             } else {
                 if (!OPEN[cells[i + dx]]) continue;
                 w.move(i, x, y, i + dx, nx, y);

@@ -32,6 +32,7 @@ export class World {
         this.rng = seed | 0 || 1;
         this.steps = 0;
         this.ticks = 1;       // ticks covered by the current step
+        this.sinking = [];    // cell << 5 | type, for what is in a liquid, see sinksOn in motion.js
         this.reacting = true; // whether this step runs reactions
         this.heatTick = 0;    // see heatPass in thermal.js
         this.soakTick = 0;    // see seep in soak.js

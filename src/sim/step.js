@@ -1,7 +1,7 @@
 import { TYPE, STATE, STATE_OF } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from './world.js';
 import { updatePowder } from './powder.js';
-import { updateLiquid, updateLava, wakePoolEdges } from './liquid.js';
+import { updateLiquid, updateLava, flow, wakePoolEdges } from './liquid.js';
 import { updateGas } from './gas.js';
 import { updateFire, updateBurningWood } from './burning.js';
 import { updateNanobot } from './nanobot.js';
@@ -74,6 +74,7 @@ export function step(w, ticks = 1) {
             }
         }
     }
+    if (w.sinking.length > 0) sinkOn(w);
     if (++w.steps % 16 === 0 && w.liquidFlowed) {
         w.liquidFlowed = false;
         wakePoolEdges(w);
@@ -85,4 +86,23 @@ export function step(w, ticks = 1) {
         if (awake[c] === 1 && !w.reacting) w.nextAwake[c] = 1;
         if (awake[c] === DOZES) w.redraw[c] = 1; // it still shimmers
     }
+}
+
+// The second tick for everything that is sinking, from the bottom up again. See sinksOn in motion.js.
+function sinkOn(w) {
+    const { cells, sinking, width, reacting } = w;
+    w.ticks = 1;
+    w.reacting = false;
+    for (let k = 0; k < sinking.length; k++) {
+        const i = sinking[k] >> 5, type = sinking[k] & 31;
+        if (cells[i] !== type) continue; // something else pushed it away
+        const x = i % width, y = (i / width) | 0, c = (y >> CHUNK_BITS) * w.chunksX + (x >> CHUNK_BITS);
+        if (STATE_OF[type] === STATE.POWDER) updatePowder(w, i, x, y, c, type);
+        else if (type === TYPE.LAVA || type === TYPE.MOLTEN_METAL) updateLava(w, i, x, y, c, type);
+        else if (type === TYPE.SLUDGE) updateSludge(w, i, x, y, c);
+        else flow(w, i, x, y, c, type);
+    }
+    sinking.length = 0;
+    w.ticks = 2;
+    w.reacting = reacting;
 }
