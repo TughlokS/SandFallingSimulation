@@ -10,7 +10,7 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 
 | Item | Status | Pull request | Result on Tughlok's PC |
 | --- | --- | --- | --- |
-| [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | #PR | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
+| [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
 | [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | not started | | |
 | [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
 | [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | not started | | |
