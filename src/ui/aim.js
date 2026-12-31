@@ -1,21 +1,34 @@
-// The rubber band, the edges of the spread and the values while aiming the jet.
+// The rubber band, the edges of the spread, the pill with the force and the temperature,
+// and the tag where the jet hits.
 
-import { BY_KEY, cssColor } from '../elements.js';
+import { BY_KEY, BY_ID, AMBIENT, cssColor } from '../elements.js';
 import { describe, spreadFor } from '../sim/jet.js';
-import { degrees, describeCell, READ_MS } from './cursor.js';
+import { degrees, READ_MS } from './cursor.js';
+import { iconOf } from './library.js';
 
-const short = v => v < 10 ? v.toFixed(1) : `${Math.round(v)}`;
-const voltage = v => v < 1e6 ? `${short(v / 1e3)} kV` : `${short(v / 1e6)} MV`;
+const GAP = 26, MARGIN = 8;   // pixels between the pill and the cursor, and to the edge of the screen
+const LEAD = 70;              // pixels from what is hit to its tag
+const FOLLOW_MS = 60;         // the tag glides after what is hit, which jumps from cell to cell
+const MISSED_MS = 300;        // it stays this long after the last hit, or it would flicker
+const BRIGHT = 170;           // the border of the pill is at least this bright, also for oil
 
-const GAP = 26, MARGIN = 8; // pixels between the values and the cursor, and to the edge of the screen
+// The color of a material, light enough to show on a dark pill.
+function brightColor({ color }) {
+    const most = Math.max(...color);
+    return most >= BRIGHT ? cssColor({ color }) : cssColor({ color: color.map(c => c + BRIGHT - most) });
+}
 
 export function setupAim(game) {
     const $ = id => document.getElementById(id);
     const edges = [...document.querySelectorAll('.aim-edge')];
-    const band = $('aim-band'), nozzle = $('aim-nozzle'), end = $('aim-end'), info = $('aim-info');
-    const force = $('aim-force'), heat = $('aim-heat'), speed = $('aim-speed'), effect = $('aim-effect'), hits = $('aim-hits');
-    let shown = false, readAt = 0;
+    const band = $('aim-band'), nozzle = $('aim-nozzle'), end = $('aim-end');
+    const info = $('aim-info'), charge = $('aim-charge'), force = $('aim-force'), heat = $('aim-heat');
+    const tag = $('aim-hit'), line = $('aim-line'), dock = $('dock');
+    const pictureOf = box => box.querySelector('img');
+    let shown = false, holds = null, readAt = 0, hit = null, seen = null, hitAt = 0, movedAt = 0;
 
+    // The dock stands on the right, or it is the bottom of a phone.
+    const rightEdge = () => dock.offsetWidth < innerWidth / 2 ? dock.offsetLeft : innerWidth;
     const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
     function drawBand(aim, material) {
@@ -44,26 +57,55 @@ export function setupAim(game) {
     }
 
     function write(aim, material) {
-        put(force, aim.force > 0 ? `${Math.max(1, Math.round(aim.force * 100))}` : '0');
-        if (game.tool !== 'jet' || aim.force === 0) {
-            put(heat, material.label);
-            put(speed, game.tool === 'jet' ? 'Pull back to aim' : 'Solid, let go to draw it');
-            put(effect, '');
-            put(hits, '');
-            readAt = 0;
-            return;
+        if (holds !== material) {
+            holds = material;
+            pictureOf(info).src = iconOf(material);
+            info.dataset.rarity = material.rarity;
+            info.style.setProperty('--color', brightColor(material));
         }
-        const jet = describe(material.id, aim.force, game.spread), bolt = jet.volts !== undefined;
-        put(heat, bolt ? voltage(jet.volts) : degrees(jet.celsius));
-        const reach = bolt && jet.reach < Infinity && `about ${short(jet.reach)} m`; // the full beam has no end
-        const carries = bolt && (jet.celsius === null ? `Reaches ${reach}` : `${degrees(jet.celsius)}${reach ? `, reaches ${reach}` : ''}`);
-        put(speed, `${bolt ? carries : `${short(jet.metersPerSecond)} m/s`}${aim.locked ? ' \u00b7 locked' : ''}`);
-        put(effect, jet.effect);
+        const shoots = game.tool === 'jet', percent = !shoots || aim.force === 0 ? 0 : Math.max(1, Math.round(aim.force * 100));
+        put(force, shoots ? `${percent}` : '');
+        charge.style.strokeDasharray = `${percent} 200`;
+        // Loose bolts have no temperature of their own, so theirs is that of a spark.
+        put(heat, !shoots ? 'Solid, can\u2019t be shot' : percent === 0 ? 'Pull back'
+            : degrees(describe(material.id, aim.force, game.spread).celsius ?? material.heat?.start ?? AMBIENT));
+    }
+
+    // What the jet hits, on a line that leads away from the jet. Only with a mouse: on a
+    // phone there is no room for it.
+    function drawHit(aim) {
         const now = performance.now();
-        if (now - readAt < READ_MS) return;
-        readAt = now;
-        const at = game.aimedAt();
-        put(hits, at ? describeCell(at) : 'Hits nothing');
+        if (aim.touch || game.tool !== 'jet' || aim.force === 0) hit = null;
+        else if (now - readAt >= READ_MS) {
+            readAt = now;
+            const at = game.aimedAt();
+            if (at) {
+                hitAt = now;
+                if (!hit) seen = null;
+                hit = at;
+                pictureOf(tag).src = iconOf(BY_ID[at.type]);
+                put(tag.querySelector('span'), `${degrees(at.celsius)}${at.state && `, ${at.state}`}`);
+            } else if (now - hitAt > MISSED_MS) hit = null;
+        }
+        tag.hidden = line.hidden = !hit;
+        if (!hit) return;
+        const glide = seen ? 1 - Math.exp((movedAt - now) / FOLLOW_MS) : 1;
+        seen ??= { x: hit.clientX, y: hit.clientY };
+        seen.x += (hit.clientX - seen.x) * glide;
+        seen.y += (hit.clientY - seen.y) * glide;
+        movedAt = now;
+
+        const w = tag.offsetWidth, h = tag.offsetHeight, right = rightEdge();
+        const fits = side => side > 0 ? seen.x + LEAD + w + MARGIN <= right : seen.x - LEAD - w >= MARGIN;
+        const onward = aim.toX <= aim.fromX ? 1 : -1, side = fits(onward) || !fits(-onward) ? onward : -onward;
+        // On the side the jet comes from, it has to stand clear of it.
+        const x = Math.max(MARGIN, Math.min(right - MARGIN - w, side > 0 ? seen.x + LEAD : seen.x - LEAD - w));
+        const lift = side === onward ? 0 : LEAD * (seen.y > innerHeight / 2 ? -1 : 1);
+        const y = Math.max(MARGIN + h / 2, Math.min(innerHeight - MARGIN - h / 2, seen.y + lift));
+        tag.style.transform = `translate(${x}px, ${y - h / 2}px)`;
+        const dx = (side > 0 ? x : x + w) - seen.x, dy = y - seen.y;
+        line.style.width = `${Math.hypot(dx, dy)}px`;
+        line.style.transform = `translate(${seen.x}px, ${seen.y}px) rotate(${Math.atan2(dy, dx)}rad)`;
     }
 
     // On the side the cursor was pulled to, because the jet leaves on the other one.
@@ -93,14 +135,17 @@ export function setupAim(game) {
             shown = !!aim;
             for (const node of [band, nozzle, end, info, ...edges]) node.hidden = !shown;
             document.body.classList.toggle('aiming', shown);
+            hit = null;
+            tag.hidden = line.hidden = true;
         }
         if (!aim) return;
         const material = BY_KEY[game.element];
         drawBand(aim, material);
         write(aim, material);
+        drawHit(aim);
         const w = info.offsetWidth, h = info.offsetHeight;
         const [x, y] = (aim.touch ? awayFromFinger : besideCursor)(aim, w, h);
         const inside = (v, size, screen) => Math.round(Math.max(MARGIN, Math.min(screen - size - MARGIN, v)));
-        info.style.transform = `translate(${inside(x, w, innerWidth)}px, ${inside(y, h, innerHeight)}px)`;
+        info.style.transform = `translate(${inside(x, w, rightEdge())}px, ${inside(y, h, innerHeight)}px)`;
     });
 }

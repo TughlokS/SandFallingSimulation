@@ -276,6 +276,23 @@ test('a jet hits where the readout looks, also when it falls in a curve', () => 
     }
 });
 
+test('the readout looks through what the jet left on a wall, but not into a pool of it', () => {
+    const w = make(200, 100);
+    box(w, 70, 0, 10, 100, STONE);
+    box(w, 65, 0, 5, 100, LAVA);
+    const wall = firstHit(w, 20, 50, 1, 0, 1, LAVA);
+    assert.equal(w.cells[wall.y * 200 + wall.x], STONE);
+    const other = firstHit(w, 20, 50, 1, 0, 1, WATER);
+    assert.equal(w.cells[other.y * 200 + other.x], LAVA, 'another material is what it hits');
+    box(w, 40, 0, 30, 100, LAVA);
+    const pool = firstHit(w, 20, 50, 1, 0, 1, LAVA);
+    assert.equal(w.cells[pool.y * 200 + pool.x], LAVA);
+    box(w, 40, 0, 200, 100, 0);
+    box(w, 60, 0, 3, 100, LAVA);
+    const thin = firstHit(w, 20, 50, 1, 0, 1, LAVA);
+    assert.equal(w.cells[thin.y * 200 + thin.x], LAVA, 'with nothing behind it');
+});
+
 test('drops that fall across the jet are not in its way', () => {
     const w = make(200, 100);
     box(w, 100, 0, 10, 100, STONE);

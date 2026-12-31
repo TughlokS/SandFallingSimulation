@@ -13,7 +13,8 @@ const SCROLL_EDGE = 36, SCROLL_SPEED = 0.6; // pixels, and pixels per millisecon
 // blocks: a click beside the panel only closes it, and doesn't draw
 export function slideMenu({ button, panel, items, choose, over, opened, closed, stays, doubleTap, scroller, blocks = false }) {
     let pointer = null, wasOpen = false, double = false, tappedAt = -Infinity, target = null, raf = 0;
-    const menu = { open: false, byKey: false, close, show }; // byKey: a key opened it, and no pointer
+    // byKey: a key opened it, and no pointer. touch: a finger did.
+    const menu = { open: false, byKey: false, touch: false, close, show };
 
     function show() {
         if (menu.open) return;
@@ -73,6 +74,7 @@ export function slideMenu({ button, panel, items, choose, over, opened, closed, 
         tappedAt = double ? -Infinity : now;
         wasOpen = menu.open;
         menu.byKey = false;
+        menu.touch = e.pointerType === 'touch';
         show();
     });
     button.addEventListener('pointermove', e => {

@@ -323,11 +323,17 @@ export class Game extends EventTarget {
         };
     }
 
-    // What the jet is hitting, like temperatureAt.
+    // What the jet is hitting, like temperatureAt, and where that is on the screen.
     aimedAt() {
         const { x, y, dx, dy } = this.aimLine();
         const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType, this.spread);
-        return at && thermometer(this.world, at.x, at.y);
+        if (!at) return null;
+        const box = this.stage.getBoundingClientRect();
+        return {
+            ...thermometer(this.world, at.x, at.y),
+            clientX: box.left + (at.x + 0.5) * this.cellSize,
+            clientY: box.bottom - (this.world.height - at.y - 0.5) * this.cellSize
+        };
     }
 
     // --- Picking and measuring ---

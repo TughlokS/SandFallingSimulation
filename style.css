@@ -302,6 +302,7 @@ button kbd {
     color: var(--text);
     font-size: 13px;
     line-height: 1.1;
+    -webkit-touch-callout: none; /* a held finger gets the card */
 }
 .material img { width: 38px; height: 38px; }
 .material.over { background: var(--over) !important; }
@@ -406,7 +407,7 @@ button kbd {
 
 /* --- Aiming the jet --- */
 
-.aim-edge, #aim-band, #aim-nozzle, #aim-end, #aim-info {
+.aim-edge, #aim-band, #aim-nozzle, #aim-end, #aim-info, #aim-line, #aim-hit {
     position: fixed;
     left: 0;
     top: 0;
@@ -455,23 +456,124 @@ button kbd {
     transition: transform 0.12s ease-out;
 }
 #aim-end.full::after { transform: none; }
+/* The force runs around the border of the pill. */
 #aim-info {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 7px 14px 7px 12px;
-    border-radius: 14px;
+    justify-content: center;
+    gap: 9px;
+    width: 184px;
+    height: 44px;
+    border-radius: 22px;
     background: var(--panel);
-    white-space: nowrap;
+    box-shadow: var(--glow, 0 0), 0 6px 18px rgba(0, 0, 0, 0.5);
+    overflow: hidden;
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
-#aim-force { min-width: 1.75em; font-size: 26px; font-weight: 600; line-height: 1; text-align: center; }
-/* Wide enough for most of what it can say, or it would move with every new number. */
-#aim-info .lines { display: flex; flex-direction: column; min-width: 150px; font-size: 12px; line-height: 1.35; }
-#aim-heat { font-size: 15px; font-weight: 600; }
-#aim-speed, #aim-effect { color: var(--text-soft); }
-#aim-hits { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
-#aim-info span:empty { display: none; }
+#aim-info svg { position: absolute; inset: 0; width: 184px; height: 44px; stroke: #3a3e46; stroke-width: 3; stroke-linecap: butt; }
+#aim-charge { stroke: var(--color); stroke-width: 3.5; }
+#aim-info > :is(img, b, span) { position: relative; }
+#aim-info img { width: 22px; height: 22px; }
+#aim-force { min-width: 24px; font-size: 20px; font-weight: 700; line-height: 1; text-align: center; }
+#aim-heat { font-size: 14px; font-weight: 600; }
+#aim-force:not(:empty) + #aim-heat { padding-left: 9px; border-left: 1px solid #4a4f59; line-height: 16px; }
+#aim-force:empty { display: none; }
+/* What the jet hits */
+#aim-hit {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px 0 8px;
+    border: 1.5px solid #3a3e46;
+    border-radius: 15px;
+    background: var(--panel);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+#aim-hit img { width: 18px; height: 18px; }
+#aim-line { height: 2px; margin-top: -1px; transform-origin: 0 50%; background: var(--text-soft); }
+
+/* --- Cards about a material --- */
+
+/* Rarity colors an edge, a glow and the light that lies on the foil. */
+[data-rarity="1"] { --rare: #8b919c; }
+[data-rarity="2"] { --rare: #5fbf8a; --deep: #2f6b4c; --light: rgba(95, 191, 138, 0.09); --white: rgba(255, 255, 255, 0.11); }
+[data-rarity="3"] { --rare: #5aa2f0; --deep: #2a5688; --light: rgba(90, 162, 240, 0.15); --white: rgba(255, 255, 255, 0.14); --glow: 0 0 20px rgba(90, 162, 240, 0.12); }
+[data-rarity="4"] { --rare: #b485f5; --deep: #5f3f92; --light: rgba(180, 133, 245, 0.19); --white: rgba(255, 255, 255, 0.17); --glow: 0 0 20px rgba(180, 133, 245, 0.2); }
+[data-rarity="5"] { --rare: #f3b84a; --glow: 0 0 20px rgba(243, 184, 74, 0.25); }
+[data-rarity] { --edge-of-card: linear-gradient(135deg, var(--rare), var(--deep) 40%, var(--rare) 60%, var(--deep)); }
+[data-rarity="1"] { --edge-of-card: #3a3e46; }
+[data-rarity="5"] { --edge-of-card: linear-gradient(135deg, #fff1c4, #f3b84a 22%, #8a5a14 45%, #ffd98a 62%, #b8791f 80%, #fff1c4); }
+.foil::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(115deg, transparent 30%, var(--light) 42%, var(--white) 50%, var(--light) 57%, transparent 70%) var(--shine, 50%) 0 / 260% 100%;
+    pointer-events: none;
+}
+[data-rarity="1"] .foil::after, .foil[data-rarity="1"]::after { display: none; }
+[data-rarity="5"] .foil::after, .foil[data-rarity="5"]::after {
+    background-image: linear-gradient(115deg, transparent 22%, rgba(255, 120, 150, 0.16) 34%, rgba(255, 214, 120, 0.2) 42%, rgba(150, 255, 200, 0.16) 50%, rgba(130, 180, 255, 0.2) 58%, rgba(220, 140, 255, 0.14) 66%, transparent 78%);
+}
+
+#material-card {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 12; /* over the library */
+    width: 244px;
+    padding: 1.5px;
+    border-radius: 16px;
+    background: var(--edge-of-card);
+    box-shadow: var(--glow, 0 0), 0 6px 20px rgba(0, 0, 0, 0.5);
+    pointer-events: none;
+    animation: card-in 0.12s ease-out;
+}
+@keyframes card-in { from { opacity: 0; scale: 0.96; } }
+#material-card .face { position: relative; display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 14.5px; background: var(--panel); overflow: hidden; }
+/* On a phone no mouse moves the light, so it runs over the card once. */
+#material-card .sweep::after { animation: sweep 0.9s ease-out; }
+@keyframes sweep { from { background-position: 100% 0; } }
+#material-card img { display: block; width: 32px; height: 32px; }
+#material-card .head { display: flex; align-items: center; gap: 10px; }
+#material-card .head > div { flex: 1; }
+#material-card .name { display: block; font-size: 15px; font-weight: 700; line-height: 1.2; }
+#material-card .kind { display: flex; align-items: center; gap: 5px; margin-top: 2px; color: var(--text-soft); font-size: 12px; }
+#material-card .glyph svg { display: block; width: 14px; height: 14px; stroke-width: 2; }
+#material-card .pips { display: flex; gap: 4px; }
+#material-card .pips i { width: 7px; height: 7px; border-radius: 1.5px; background: #3a3e46; transform: rotate(45deg); }
+#material-card .pips .on { background: var(--rare); }
+#material-card .rows div { display: flex; align-items: center; gap: 8px; min-height: 20px; color: var(--text-soft); white-space: nowrap; }
+#material-card .rows i { flex-shrink: 0; width: 8px; height: 8px; border: 2px solid #6b717c; border-radius: 50%; }
+#material-card .rows b { flex-shrink: 0; width: 66px; color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+#material-card .rows .now { color: var(--text); font-weight: 600; }
+#material-card .rows .now i { border-color: var(--text); background: var(--text); }
+#material-card .rows .now b { font-weight: 700; }
+
+#material-card.large { width: 224px; }
+#material-card.large .face {
+    min-height: 269px;
+    gap: 8px;
+    padding: 23px 14px 12px;
+    background:
+        linear-gradient(to top, var(--panel) 145px, transparent 196px),
+        radial-gradient(circle at 50% 57px, rgba(var(--tint), 0.6), rgba(var(--tint), 0.16) 124px, rgba(var(--tint), 0.04) 194px),
+        var(--panel);
+}
+#material-card.large img { width: 68px; height: 68px; margin: 0 auto 11px; }
+#material-card.large .head { justify-content: space-between; }
+#material-card.large .name { font-size: 18px; }
+#material-card.large .kind { margin: 0; }
+#material-card .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+#material-card .chips:empty { display: none; }
+#material-card .chips span { padding: 0 8px; border-radius: 10px; background: #2f333a; color: #d5d8de; font-size: 12px; font-weight: 600; line-height: 20px; }
+#material-card .foot { display: flex; align-items: center; justify-content: space-between; margin-top: auto; color: var(--rare); font-size: 12px; font-weight: 600; }
+.card-shown #cursor-label { opacity: 0; }
+
 .aiming #cursor-label { opacity: 0; }
 
 #hint {
@@ -584,7 +686,6 @@ button kbd {
     #library-groups section + section { margin-top: 4px; }
     #library section { width: auto; }
     #library .row { grid-template-columns: repeat(6, 1fr); }
-    #aim-info { max-width: calc(100vw - 16px); }
     #wheel-strip { right: 12px; top: calc((100% - var(--bar)) / 2); max-height: calc(100% - var(--bar) - 24px); }
 }
 @supports (height: 100dvh) {
