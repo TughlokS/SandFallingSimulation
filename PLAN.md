@@ -82,11 +82,13 @@ If a target can't be checked on Tughlok's PC in the session, write the cloud num
 ## Conditions for every item
 
 1. **Tests.** `npm test` passes, all 272 and any new ones. Two tests in `tests/reactions.test.js` depend on chance, also in today's code: with 32 other seeds, "water puts out burning wood under water" failed 13 times and "sand smothers burning oil, burning wood and flames" 5 times. If a change makes one of them fail, run both versions with the same 32 seeds (`SEED=100` and up). It passes if the new version fails no more often than chance explains. Don't loosen or skip a test.
-2. **Behavior.** `node perf/behavior.mjs ../baseline` reports nothing as CHANGED. Its burning and swarm-on-wood lines scatter a lot, so they only catch big changes. Its worlds are small, so it doesn't cover several cores or the slower heat passes of worlds over 600,000 cells.
+2. **Behavior.** `node perf/behavior.mjs ../baseline` reports nothing as CHANGED. It checks the falling speed and top speed of every powder and liquid that falls, with one tick and two ticks a step. Its burning and swarm-on-wood lines scatter a lot, so they only catch big changes. Its worlds are small, so it doesn't cover several cores or the slower heat passes of worlds over 600,000 cells.
 3. **Nothing gets slower.** No scene in `perf/` takes more than 5% longer than before the item, beyond noise.
 4. **Same speed of play.** Things fall equally far per second at every refresh rate, and with one tick or two per step.
 5. **Still works everywhere.** Phones, and browsers without the new feature, fall back to what the game does today.
 6. **Test copy.** Tughlok has tried it. The easiest is their local folder "Falling Sand" with the server running. Then the pull request goes into `speed`.
+
+The behavior check was itself checked on 2026-12-31. Identical code passes, with three sets of random numbers. It fails for doubled gravity, everything falling 3% slower, 3% slower with two ticks a step only, sand's top speed 10% or 40% lower, and sand that vanishes. Before that day it missed a lower top speed, because nothing fell long enough to reach it.
 
 The differences Tughlok has accepted (2026-12-31), and the only ones allowed:
 
