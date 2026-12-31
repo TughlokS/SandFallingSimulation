@@ -98,8 +98,8 @@ export function store(w, i, x, y, liquid, units) {
 // Have a cell looked at again, and its neighbors too. Returns its chunk.
 function markSeeping(w, x, y) {
     const { seeping, chunksX } = w, cx = x >> CHUNK_BITS, cy = y >> CHUNK_BITS, c = cy * chunksX + cx;
-    const ex = x & (CHUNK - 1), ey = y & (CHUNK - 1);
     seeping[c] = 1;
+    const ex = x & (CHUNK - 1), ey = y & (CHUNK - 1);
     if (ex === 0 && cx > 0) seeping[c - 1] = 1;
     if (ex === CHUNK - 1 && cx < chunksX - 1) seeping[c + 1] = 1;
     if (ey === 0 && cy > 0) seeping[c - chunksX] = 1;

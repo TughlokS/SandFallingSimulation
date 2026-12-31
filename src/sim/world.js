@@ -39,7 +39,7 @@ class Memory {
     }
 }
 const ARRAYS = 32; // more than there are in either piece
-const BYTES_PER_CELL = 25, BYTES_PER_CHUNK = 16;
+const BYTES_PER_CELL = 21, BYTES_PER_CHUNK = 16;
 
 // The cells that a charge runs on from.
 class Front {

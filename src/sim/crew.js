@@ -13,9 +13,12 @@
 //      row 1   ===============>
 //
 // So everything happens in the same order as with one core, and it also ends the same, whoever
-// does what and however many they are. All follow in the same direction, but every row still moves
-// from left to right or from right to left by chance. One that goes against the others is done in
-// pieces, cut where nobody competes for a gap, see canCut in step.js.
+// does what and however many they are. Only what flies off, soaks in or lights up with charge goes
+// on lists and counters that all share, and there it is a matter of luck who comes first.
+//
+// All follow in the same direction, but every row still moves from left to right or from right to
+// left by chance. One that goes against the others is done in pieces, cut where nobody competes
+// for a gap, see canCut in step.js.
 //
 // This needs memory that threads share, which browsers only allow with two headers, see
 // serve.py and _headers. Without them, and in narrow worlds, the game runs on one core.
