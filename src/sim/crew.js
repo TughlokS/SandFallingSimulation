@@ -21,7 +21,7 @@
 // serve.py and _headers. Without them, and in narrow worlds, the game runs on one core.
 
 import { CHUNK, World } from './world.js';
-import { prepare, sweepRow, canCut, sinkOn } from './step.js';
+import { prepare, sweep, canCut, sinkOn } from './step.js';
 import { heatRow } from './thermal.js';
 import { seepRow } from './soak.js';
 import { wakePoolEdges } from './liquid.js';
@@ -49,6 +49,9 @@ const AT = 5 * LINE;        // from here on, a cache line for every row: how far
 const WHICH = 1, SUNK = 2;
 const placesFor = w => AT + w.height * LINE;
 const OVER = -1;            // in ROUND: go home
+
+// While waiting, let the other thread on the same core get on. Newer browsers have it.
+const pause = Atomics.pause === undefined ? () => {} : () => Atomics.pause();
 
 const jobsIn = round => round >>> 8 & 255, nextIn = round => round & 255;
 const rowsOf = (w, first) => (w.chunksY - first + 1) >> 1; // every second row of chunks from this one on
@@ -97,6 +100,7 @@ function follow(w, orders, below, to) {
     for (let looks = 1, since = 0; ; looks++) {
         const far = Atomics.load(orders, below);
         if (far >= enough) return far;
+        pause();
         if (looks % 4096 !== 0) continue;
         if (since === 0) since = performance.now();
         else if (performance.now() - since > GIVES_UP) throw new Error('A row never got done');
@@ -115,7 +119,7 @@ function sweepAlong(w, orders, y, line, below) {
             to++;
             if (far < to + BEHIND) far = follow(w, orders, below, to);
         }
-        sweepRow(w, y, along ? from : width - to, along ? to : width - from, forward);
+        sweep(w, y, y, along ? from : width - to, along ? to : width - from, forward ? 1 : -1);
         Atomics.store(orders, line, to);
     }
     orders[line + SUNK] = w.sinkAt - first;
@@ -152,6 +156,7 @@ export function help({ data: { width, height, common, grid, orders } }) {
         const round = Atomics.load(orders, ROUND);
         if (round === OVER) return;
         if (nextIn(round) >= jobsIn(round)) {
+            pause();
             if ((++looks & 31) === 0 && performance.now() - since > STAYS_UP) {
                 Atomics.wait(orders, ROUND, round);
                 since = performance.now();
@@ -236,6 +241,7 @@ export class Crew {
     sweep() {
         const w = this.world, { orders } = this, { awake, chunksX, chunksY, height } = w;
         this.share(PREPARE, chunksY);
+        if (this.orders === null) return; // a helper broke down, so the rest of this step is lost
         orders[ALONG] = w.rand() < 0.5 ? 1 : 0;
         let rows = 0;
         for (let cy = chunksY - 1; cy >= 0; cy--) {
@@ -244,7 +250,7 @@ export class Crew {
             if (busy !== 0) for (let y = Math.min(height, (cy + 1) * CHUNK) - 1; y >= cy * CHUNK; y--) this.line(rows++, y, 0);
         }
         this.inRows(SWEEP, rows);
-        if (w.ticks === 1) return;
+        if (w.ticks === 1 || this.orders === null) return;
         let sinks = 0;
         for (let k = 0; k < rows; k++) {
             const line = AT + k * LINE, sunk = orders[line + SUNK];
@@ -314,6 +320,7 @@ export class Crew {
         const { orders } = this;
         let last = 0, waited = 0;
         for (let looks = 1; Atomics.load(orders, DONE) < jobs; looks++) {
+            pause();
             if (looks % 4096 !== 0) continue;
             const now = performance.now();
             if (last !== 0) waited += Math.min(10, now - last);
