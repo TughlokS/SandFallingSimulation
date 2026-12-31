@@ -2,7 +2,7 @@
 // with sand at the size it will have in the world.
 
 import { TYPE, SHADES } from '../elements.js';
-import { colorOf } from '../render/renderer.js';
+import { colorOf } from '../render/colors.js';
 import { positionOf, valueAt, pictureOf, noise } from './ruler-shapes.js';
 
 const TRAVEL = 360, MARKS = 40;       // pixels from one end to the other, and the marks on them

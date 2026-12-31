@@ -19,7 +19,9 @@ How to run and test the game is in the [README](../README.md).
 | `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
 | `src/sim/electric.js` | Lightning, sparks, and charge that runs through what conducts |
 | `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
-| `src/render/renderer.js` | Draws the chunks that changed |
+| `src/render/card-renderer.js` | Draws the chunks that changed with the graphics card |
+| `src/render/renderer.js` | The same without one, for browsers that have none |
+| `src/render/colors.js` | The color of every cell, as tables that both ways of drawing read |
 | `src/render/streaks.js` | Draws what is in the air as streaks, flames and beams |
 | `src/input/` | Pointer, keyboard and drawing tools |
 | `src/history/` | Undo and redo, and frame-by-frame playback |
@@ -34,6 +36,7 @@ How to run and test the game is in the [README](../README.md).
 
 ## Rules worth knowing
 
+- How a cell gets its color is written twice: in `colors.js` and `paint` for drawing without a graphics card, and in the shader in `card-renderer.js`. Change both, then open `/perf/same-picture.html` with the server running. It compares them cell by cell. `?draw=plain` in the address of the game picks the way without the card.
 - A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table.
 - Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
