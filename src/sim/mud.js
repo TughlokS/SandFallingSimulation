@@ -1,7 +1,7 @@
 // How wet sand and sludge move. What makes them wet is in soak.js.
 
 import { TYPE, STATE, STATE_OF, DENSITY, OPEN, POROUS } from '../elements.js';
-import { fall, slideWay, speedBelow, FALLING } from './motion.js';
+import { fall, slideWay, speedBelow, sinksOn, FALLING } from './motion.js';
 import { sift } from './soak.js';
 
 const CREEPS = 0.07;     // chance per tick for sludge to move sideways
@@ -26,7 +26,9 @@ export function updateSludge(w, i, x, y, c) {
     const under = cells[i + width];
     if (STATE_OF[under] !== STATE.STATIC && DENSITY[under] < DENSITY[TYPE.SLUDGE]) {
         w.nextAwake[c] = 1;
-        if (w.rand() < 0.3) w.move(i, x, y, i + width, x, y + 1);
+        const sinks = w.rand() < 0.3;
+        if (sinks) w.move(i, x, y, i + width, x, y + 1);
+        sinksOn(w, sinks ? i + width : i, TYPE.SLUDGE);
         return;
     }
     const way = slideWay(w, i, x, TYPE.SLUDGE);

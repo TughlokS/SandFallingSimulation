@@ -4,7 +4,7 @@ import { TYPE, MATERIALS, BY_ID, OILY, DROP } from '../src/elements.js';
 import { make, box, hotBox, run, at, temp, particles, awakeCount, meanRow, secondsUntil, flames, wood, hottest } from './helpers.js';
 import { stamp } from '../src/input/tools.js';
 
-const { SAND, WATER, STONE, FIRE, WOOD, SMOKE, ACID, OIL, LAVA, ASH, GRAVEL, NANOBOT, WOOD_OILED } = TYPE;
+const { SAND, WATER, STONE, FIRE, WOOD, SMOKE, ACID, OIL, LAVA, ASH, GRAVEL, WET_SAND, SLUDGE, NANOBOT, WOOD_OILED } = TYPE;
 
 for (const type of [WATER, OIL, ACID, SAND, ASH, GRAVEL, LAVA]) {
     test(`${MATERIALS.find(e => e.id === type).label} leaves a peak evenly to both sides (F1)`, () => {
@@ -224,6 +224,21 @@ test('particles fall like real objects, with fine and coarse steps alike', () =>
             const depth = meanDepth(w, type);
             assert.ok(Math.abs(depth - ideal) < ideal * 0.05 + 2, `coarse ${coarse}: ${depth} after ${seconds} s, expected ${ideal}`);
         }
+    }
+});
+
+test('things sink in liquids equally fast with fine and coarse steps', () => {
+    for (const [type, liquid] of [[SAND, WATER], [GRAVEL, OIL], [WET_SAND, WATER], [WATER, OIL], [LAVA, OIL], [SLUDGE, WATER]]) {
+        const [fine, coarse] = [false, true].map(coarse => {
+            const w = Object.assign(make(400, 90), { coarse });
+            box(w, 0, 20, 400, 70, liquid);
+            for (let x = 0; x < 400; x += 4) box(w, x, 20, 1, 1, type);
+            run(w, 24);
+            let n = 0, sum = 0;
+            w.cells.forEach((t, i) => { if (t === type || (type === SAND && t === WET_SAND)) { n++; sum += Math.floor(i / 400) - 20; } });
+            return sum / n;
+        });
+        assert.ok(Math.abs(coarse - fine) < fine * 0.1, `${BY_ID[type].label} in ${BY_ID[liquid].label}: ${fine} cells deep, ${coarse} with coarse steps`);
     }
 });
 

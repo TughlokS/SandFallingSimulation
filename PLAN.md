@@ -112,7 +112,7 @@ Add a table with the date and commit here after every item. Don't overwrite old 
 **Anywhere, to compare two versions on one machine.** Never compare numbers from two machines.
 
 ```
-git worktree add ../baseline 7fc2e94
+git worktree add ../baseline bd88b0f
 node perf/rules.mjs . ../baseline              moving only, all scenes; add a word to filter
 node perf/history.mjs . ../baseline            rewind and undo, all scenes; add a word to filter
 node perf/profile.mjs "nano bots, packed"      which functions take the time
@@ -152,10 +152,17 @@ Identical code still passes, with three sets of random numbers. When the last em
 
 The part `rules` came last that day, because changes to the rules that steps 2a, 4 and 5 rewrite still slipped through. With 18 changes of 10 to 20%, one at a time, the check caught 3 before and 16 after: how water, lava, sludge, smoke, nitrogen and steam move, what sinks how fast, acid, spitting lava, and heat inside and between materials. The two it misses hardly change anything: a 10% lower top speed for water flowing sideways, and 10% less pressure in water, which moves a dam break by 1%. It does catch 25% less pressure. Not covered: jets, explosions, charge and glass, which only the tests check. When a line looks changed, the check runs that part again with new random numbers and judges both runs together, since one of more than 100 lines looks changed by luck now and then. Steps 1, 2a and 3 passed this version, on commit `fe6de3a`.
 
-It also shows what the game did before all this: with two ticks a step, which the game uses as soon as a tick takes 5 ms (slow devices, and full screens on any PC), some things sink more slowly. In 0.5 seconds sand gets 15 cells deep in water instead of 26, and water 20 deep in oil instead of 25. So a faster game stays at one tick for longer, and things in full screens then sink as fast as in small ones. Whether to fix it is Tughlok's choice.
+It also showed that everything that sinks in a liquid sank 20 to 50% slower with two ticks a step, which the game uses as soon as a tick takes 5 ms (slow devices, and full screens on any PC). That was so before the speed work too. Fixed on Tughlok's word, in commit `bd88b0f`: what sinks gets its second try after everything had its first.
+
+- With one tick a step nothing changed: 60 random scenes are the same cell for cell.
+- With two, 0.5 seconds take sand 26 cells deep in water, as with one (15 before). All pairs match within a few percent when loose. In thick layers, liquids in other liquids are still 2 to 8% slower, acid in water 12%.
+- Burning oil under sand now also ends the same: 239 of 312 pieces are left with two ticks, 221 with one, 286 before.
+- It costs nothing where nothing sinks. A full screen of 30% sand sinking in water takes 116 ms a step instead of 91 to 97, on a cloud machine, because more really moves.
+- So **the commit to compare with is `bd88b0f` from now on**, not `7fc2e94`: against that one, the two lines about sinking always say CHANGED.
 
 The differences Tughlok has accepted (2026-12-31), and the only ones allowed:
 
+- Done: with two ticks a step, things sink in liquids as fast as with one.
 - 2b: in a loose swarm, bots deep inside stop jiggling until something comes near.
 - 6: a big load holds its shape more while it falls.
 - 7: melting, boiling and lighting may come up to 1/30 of a second later.
@@ -237,7 +244,7 @@ Cut the world into upright stripes 128 cells wide. All even stripes run at once,
 - **Must not change:** in the trial, sand fell about 4% less far on the way down, and water 1 to 7% further. Both have to be within 1% of one core. No particle gets lost. No seams show where stripes meet. Explosions, glass, flying particles and soaked liquid work across stripes.
 - **Needs:** the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, from `serve.py` and from a `_headers` file on Cloudflare. GitHub Pages can't send them, so the game stays on one core there. Narrow worlds, such as phones, do too.
 
-The trial leaves out what has to be shared between cores: flying particles, the counters for soaked and steamed liquid, and charge.
+The trial leaves out what has to be shared between cores: the list `w.sinking` of what gets a second try, flying particles, the counters for soaked and steamed liquid, and charge.
 
 ### 5. WebAssembly, one rule at a time
 

@@ -1,7 +1,7 @@
 // Does this copy of the game still behave like another one? Runs the same small scenes in both,
 // with other random numbers each time, and compares what comes out:
 //
-//   git worktree add ../baseline 7fc2e94
+//   git worktree add ../baseline bd88b0f
 //   node perf/behavior.mjs ../baseline          everything, about a minute on four cores,
 //                                               and up to twice that when something looks changed
 //   node perf/behavior.mjs ../baseline fires    only one part: falling, rules, others, fires or swarms

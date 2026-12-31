@@ -12,6 +12,13 @@ export const UNIT = 16;
 // slow particles still move at the right average speed.
 export const cellsFor = (w, speed) => (speed * w.ticks / UNIT + w.rand()) | 0;
 
+// Things sink through liquids by one try a tick. When a step covers two ticks, they get the second
+// one after everything had its first, see step.js. With two in a row, grains would slip past each
+// other, and lift burning oil up into the air instead of covering it.
+export function sinksOn(w, i, type) {
+    if (w.ticks === 2) w.sinking.push(i << 5 | type);
+}
+
 export const FALLING = 1;  // moved, or is about to; nothing else to do this step
 export const BLOCKED = 0;  // resting on something that isn't falling
 
