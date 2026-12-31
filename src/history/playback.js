@@ -5,8 +5,14 @@
 // works in both directions. Everything lives in one buffer that is reused.
 //
 // Particles in the air are few, so each frame keeps a plain copy of them.
+//
+// Comparing a full screen that moves is a lot of work 60 times a second, so WebAssembly does
+// it (save.c), several cells at a time. It only reaches its own memory, so the history lives
+// in there, and the world is copied in one row of chunks after the other. Browsers without
+// it use saveSlowly, which does the same.
 
 import { CHUNK, CHUNK_BITS, packTemp, unpackTemp } from '../sim/world.js';
+import SAVE_WASM from './save-wasm.js';
 
 const CHUNK_CELLS = CHUNK * CHUNK;
 // Chunk number, then its cells, then its temperatures. Two of those fit in one number.
@@ -17,9 +23,22 @@ const MAX_FLYING_BYTES = 48 * 1024 * 1024;
 const tempsOf = at => (at + 1 + CHUNK_CELLS) * 2; // where a record's temperatures start, in halves
 const flyingBytes = f => f.after ? f.after.byteLength : 0;
 
+const PAGE = 65536;             // WebAssembly memory grows by this
+const FEW = 4;                  // copying a whole row of chunks doesn't pay off for fewer than this
+const FIELDS = [['temp', Float32Array], ['life', Int16Array], ['cells', Uint8Array], ['shade', Uint8Array], ['vy', Int8Array]];
+
+let compiled; // undefined until the first use, and null when this browser can't run it
+function compile() {
+    try { return new WebAssembly.Module(Uint8Array.from(atob(SAVE_WASM), c => c.charCodeAt(0))); }
+    catch { return null; }
+}
+
 export class Playback {
-    constructor(world) {
+    // slowly: never use WebAssembly
+    constructor(world, slowly = false) {
         this.world = world;
+        if (compiled === undefined) compiled = compile();
+        this.wasm = compiled && !slowly ? new WebAssembly.Instance(compiled).exports : null;
         this.reset();
     }
 
@@ -27,10 +46,9 @@ export class Playback {
     reset() {
         const w = this.world;
         const frame = w.chunkCount * RECORD;
-        const length = Math.max(frame * 2, Math.min(MAX_BYTES / 4, frame * MAX_FRAMES));
-        if (this.buffer?.length !== length) this.allocate(length);
-        this.shown = new Int32Array(w.chunkCount * CHUNK_CELLS); // the scene at the current frame
-        this.shownTemps = new Int16Array(w.chunkCount * CHUNK_CELLS);
+        this.allocate(Math.max(frame * 2, Math.min(MAX_BYTES / 4, frame * MAX_FRAMES)));
+        this.shown.fill(0);
+        this.shownTemps.fill(0);
         this.frames = [];  // { start, count, before, after }: chunks, and what was flying
         this.flying = w.flying.save(); // what is flying at the current frame
         this.flyingVersion = w.flying.version;
@@ -38,13 +56,37 @@ export class Playback {
         this.cursor = 0;   // frames before this one are in the past
         this.writeAt = 0;
         w.changed.fill(1);
-        this.scan(null);
+        this.scan(0); // the start isn't a frame, so its record is written over later
     }
 
-    // Room for this many numbers.
+    // Room for a history of this many numbers, for the scene at the current frame, and for a
+    // row of chunks on its way in.
     allocate(length) {
-        this.buffer = new Int32Array(length);
-        this.halves = new Int16Array(this.buffer.buffer); // the same memory, for temperatures
+        const w = this.world, held = w.chunkCount * CHUNK_CELLS, row = CHUNK * w.width;
+        const memory = this.memoryOf(PAGE + row * 9 + 16 + held * 6 + length * 4); // the first page is for save.c
+        let at = PAGE;
+        const take = (Type, count) => {
+            const view = new Type(memory, at, count);
+            at += view.byteLength;
+            return view;
+        };
+        this.incoming = this.wasm && FIELDS.map(([name, Type]) => ({ name, view: take(Type, row) }));
+        at = (at + 15) & ~15;
+        this.shown = take(Int32Array, held); // the scene at the current frame
+        this.shownTemps = take(Int16Array, held);
+        this.buffer = take(Int32Array, length);
+        this.halves = new Int16Array(memory, this.buffer.byteOffset, length * 2); // the same memory, for temperatures
+    }
+
+    memoryOf(bytes) {
+        if (this.wasm) {
+            const { memory } = this.wasm, more = Math.ceil((bytes - memory.buffer.byteLength) / PAGE);
+            try {
+                if (more > 0) memory.grow(more);
+                return memory.buffer;
+            } catch { this.wasm = null; } // no room for it, so go on without
+        }
+        return this.memory?.byteLength >= bytes ? this.memory : this.memory = new ArrayBuffer(bytes);
     }
 
     get canStepBack() { return this.cursor > 0; }
@@ -93,34 +135,61 @@ export class Playback {
 
     // Compare changed chunks with the shown scene. Returns how many differ.
     scan(start) {
-        const { world: w, shown, shownTemps, buffer, halves } = this;
-        let at = start ?? 0, count = 0;
-        for (let c = 0; c < w.chunkCount; c++) {
-            if (!w.changed[c]) continue;
-            w.changed[c] = 0;
-            const x0 = (c % w.chunksX) * CHUNK, y0 = ((c / w.chunksX) | 0) * CHUNK;
-            const x1 = Math.min(w.width, x0 + CHUNK), y1 = Math.min(w.height, y0 + CHUNK);
-            let differs = 0;
-            for (let y = y0; y < y1; y++) {
-                let k = c * CHUNK_CELLS + (y - y0) * CHUNK;
-                let out = at + 1 + (y - y0) * CHUNK, outTemp = tempsOf(at) + (y - y0) * CHUNK;
-                for (let i = y * w.width + x0, end = y * w.width + x1; i < end; i++, k++, out++, outTemp++) {
-                    const now = w.packCell(i), degrees = packTemp(w.temp[i]);
-                    const delta = shown[k] ^ now, warmer = shownTemps[k] ^ degrees;
-                    differs |= delta | warmer;
-                    shown[k] = now;
-                    shownTemps[k] = degrees;
-                    if (start === null) continue;
-                    buffer[out] = delta;
-                    halves[outTemp] = warmer;
-                }
+        const { world: w, buffer } = this, { changed, copied, chunksX } = w;
+        let at = start, count = 0;
+        for (let first = 0; first < w.chunkCount; first += chunksX) {
+            let pending = 0;
+            for (let c = first; c < first + chunksX; c++) pending += changed[c];
+            if (pending === 0) continue;
+            const fast = this.wasm !== null && pending >= FEW;
+            if (fast) this.bringIn(first / chunksX);
+            for (let c = first; c < first + chunksX; c++) {
+                if (!changed[c]) continue;
+                changed[c] = copied[c] = 0;
+                const whole = (c + 1 - first) * CHUNK <= w.width; // the last column can be cut off
+                if ((fast && whole ? this.saveFast(c, at) : this.saveSlowly(c, at)) === 0) continue;
+                buffer[at] = c;
+                at += RECORD;
+                count++;
             }
-            if (differs === 0 || start === null) continue;
-            buffer[at] = c;
-            at += RECORD;
-            count++;
         }
         return count;
+    }
+
+    // Copy a row of chunks to where save.c can reach it.
+    bringIn(cy) {
+        const w = this.world, from = cy * CHUNK * w.width, to = Math.min(w.size, from + CHUNK * w.width);
+        for (const { name, view } of this.incoming) view.set(w[name].subarray(from, to));
+    }
+
+    // Both write what changed in a chunk to a record, and return 0 when nothing did.
+    saveFast(c, at) {
+        const { world: w, shown, shownTemps, buffer, halves } = this, [temp, life, cells, shade, vy] = this.incoming;
+        const x0 = (c % w.chunksX) * CHUNK, y0 = ((c / w.chunksX) | 0) * CHUNK, k = c * CHUNK_CELLS;
+        return this.wasm.save(Math.min(CHUNK, w.height - y0), w.width,
+            cells.view.byteOffset + x0, shade.view.byteOffset + x0, vy.view.byteOffset + x0, life.view.byteOffset + x0 * 2, temp.view.byteOffset + x0 * 4,
+            shown.byteOffset + k * 4, shownTemps.byteOffset + k * 2, buffer.byteOffset + (at + 1) * 4, halves.byteOffset + tempsOf(at) * 2);
+    }
+
+    saveSlowly(c, at) {
+        const { world: w, shown, shownTemps, buffer, halves } = this;
+        const x0 = (c % w.chunksX) * CHUNK, y0 = ((c / w.chunksX) | 0) * CHUNK;
+        const x1 = Math.min(w.width, x0 + CHUNK), y1 = Math.min(w.height, y0 + CHUNK);
+        let differs = 0;
+        for (let y = y0; y < y1; y++) {
+            let k = c * CHUNK_CELLS + (y - y0) * CHUNK;
+            let out = at + 1 + (y - y0) * CHUNK, outTemp = tempsOf(at) + (y - y0) * CHUNK;
+            for (let i = y * w.width + x0, end = y * w.width + x1; i < end; i++, k++, out++, outTemp++) {
+                const now = w.packCell(i), degrees = packTemp(w.temp[i]);
+                const delta = shown[k] ^ now, warmer = shownTemps[k] ^ degrees;
+                differs |= delta | warmer;
+                shown[k] = now;
+                shownTemps[k] = degrees;
+                buffer[out] = delta;
+                halves[outTemp] = warmer;
+            }
+        }
+        return differs;
     }
 
     stepBack() {

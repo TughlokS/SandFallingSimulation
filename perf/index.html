@@ -18,11 +18,12 @@ import { step } from '../src/sim/step.js';
 import { Renderer } from '../src/render/renderer.js';
 import { Playback } from '../src/history/playback.js';
 import { UndoHistory } from '../src/history/undo.js';
+import { stamp } from '../src/input/tools.js';
 import { BY_KEY } from '../src/elements.js';
 
 const only = new URLSearchParams(location.search).get('only') ?? '';
 const out = document.getElementById('out'), id = key => BY_KEY[key].id;
-const lines = ['scene'.padEnd(26) + 'moving  picture  rewind   total | undo copy'];
+const lines = ['scene'.padEnd(26) + 'moving  picture  rewind   total | undo copy  again'];
 const later = () => new Promise(done => setTimeout(done, 20));
 const fresh = fill => { const w = new World(W, H, 5); fill(w, id); return w; };
 
@@ -38,11 +39,18 @@ for (const [name, fill] of Object.entries(SCENES)) {
     start = performance.now();
     undo.record();
     const undoCopy = performance.now() - start;
+    // Again: the next stroke on the same scene, which is at rest apart from one dab.
+    w.changed.fill(0); w.nextAwake.fill(0); w.warm.fill(0);
+    stamp(w, 400, 300, 20, id('stone'));
+    start = performance.now();
+    undo.record();
+    const undoAgain = performance.now() - start;
     await later();
 
     // Picture and rewind: once for every two single ticks.
     w = fresh(fill);
     const canvas = document.createElement('canvas'), renderer = new Renderer(canvas, w), playback = new Playback(w);
+    playback.buffer.fill(0); // the first use of memory is slow, and in the game that is over after a moment
     for (let i = 0; i < 6; i++) step(w);
     renderer.draw();
     playback.save();
@@ -57,7 +65,7 @@ for (const [name, fill] of Object.entries(SCENES)) {
     }
     rewind /= ROUNDS; picture /= ROUNDS;
     const cell = (v, width) => v.toFixed(1).padStart(width);
-    lines.push(name.padEnd(26) + cell(moving, 6) + cell(picture, 9) + cell(rewind, 8) + cell(moving + picture + rewind, 8) + ' |' + cell(undoCopy, 10));
+    lines.push(name.padEnd(26) + cell(moving, 6) + cell(picture, 9) + cell(rewind, 8) + cell(moving + picture + rewind, 8) + ' |' + cell(undoCopy, 10) + cell(undoAgain, 7));
     out.textContent = lines.join('\n');
     await later();
 }
