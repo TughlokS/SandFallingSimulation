@@ -266,6 +266,7 @@ export class CardRenderer {
         this.dirty = new Uint8Array(chunkCount);
         this.touched = new Uint8Array(chunkCount);           // drawStreaks wants it, nothing here does
         this.wasWarm = new Uint8Array(chunkCount);           // chunks that were warm at the last draw
+        this.copies = [];                                    // of the world's arrays, where sendPart needs them
         this.sentHot = new Uint8Array(chunkCount);           // chunks with something on the card that is hot enough to glow
         this.strips = new Int16Array(chunksY * Math.ceil(chunksX / 2) * 4);
         this.lit = false; // whether there is light on the screen now
@@ -338,7 +339,15 @@ export class CardRenderer {
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, width);
         const part = (unit, format, type, values) => {
             gl.activeTexture(gl.TEXTURE0 + unit);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, wide, high, format, type, values, from);
+            if (!this.wantsCopies) try {
+                return gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, wide, high, format, type, values, from);
+            } catch (error) {
+                if (!w.shared) throw error;
+                this.wantsCopies = true; // some browsers don't take memory that threads share
+            }
+            const copy = this.copies[unit] ??= new values.constructor(values.length);
+            for (let at = from, end = from + high * width; at < end; at += width) copy.set(values.subarray(at, at + wide), at);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, wide, high, format, type, copy, from);
         };
         part(0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, w.cells);
         part(1, gl.RED_INTEGER, gl.UNSIGNED_BYTE, w.shade);

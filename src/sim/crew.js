@@ -29,6 +29,7 @@ import { wakePoolEdges } from './liquid.js';
 const BEHIND = 144;         // cells from one row to the next. Twice as far as anything gets to the side in a step: 64 cells, see PRESSURE_REACH in liquid.js, and a few before that
 const PIECE = 32;           // cells to do before telling the row above, at least
 const NARROWEST = 16;       // chunks in a row, for three rows at once
+const MOST = 8;             // cores, unless someone asks for more in the address
 const LEAST = 24;           // chunks with something to do. With fewer, calling the others takes longer than it saves
 const STAYS_UP = 0.2;       // milliseconds a helper looks for more work before it goes to sleep
 const GIVES_UP = 3000;      // milliseconds to wait for a helper that should be done
@@ -175,6 +176,15 @@ export function help({ data: { width, height, common, grid, orders } }) {
         since = performance.now();
     }
 }
+
+// How many cores to use. asked: from the address, or null. 1 where threads can't share memory.
+export function coresFor(asked) {
+    if (!globalThis.crossOriginIsolated) return 1;
+    const has = navigator.hardwareConcurrency || 1;
+    return asked > 0 ? Math.min(asked | 0, has) : Math.min(MOST, has >> 1); // the browser and other programs need some, too
+}
+
+export const browserHelper = () => new Worker(new URL('./crew-worker.js', import.meta.url), { type: 'module' });
 
 export class Crew {
     // hire makes a worker that calls help with every message it gets. least: use the others from

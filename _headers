@@ -1,0 +1,5 @@
+# For Cloudflare. Browsers only let threads share memory with these two, see src/sim/crew.js.
+# They also block everything from other sites that doesn't agree, so keep fonts and pictures here.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
