@@ -1,0 +1,2 @@
+import fs from 'node:fs'; const n=1720*650, memory=new WebAssembly.Memory({initial:1024}); const {instance:{exports:e}}=await WebAssembly.instantiate(fs.readFileSync(new URL('rewind.wasm',import.meta.url)),{env:{memory}});
+let p=65536*2; const al=b=>{const q=p;p+=(n*b+63)&~63;return q;}; const a=[1,1,1,2,4,4,2,4,2].map(al); const m=new Uint8Array(memory.buffer); for(let i=a[0];i<a[3];i++)m[i]=i*7&15; const t=performance.now(); for(let k=0;k<20;k++)e.save(n,...a); console.log('wasm save',((performance.now()-t)/20).toFixed(2),'ms');

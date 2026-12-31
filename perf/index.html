@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falling Sand: timings</title>
+<style>
+    body { margin: 24px; background: #070708; color: #ddd; font: 15px/1.5 system-ui, sans-serif; }
+    pre { overflow-x: auto; }
+</style>
+<h1>Timings</h1>
+<p>Milliseconds of work for 1/60 of a second of the game, at 0.5x cells on a 3440 px screen. Up to 16.7 is real time. Keep this tab in front and close other heavy programs. <a style="color: #9cf" href="../">Back to the game</a></p>
+<pre id="out">Running, about 20 seconds...</pre>
+<script type="module">
+// Times worlds of its own. ?only=nano runs the scenes with "nano" in their name.
+import { SCENES, W, H } from './scenes.js';
+import { World } from '../src/sim/world.js';
+import { step } from '../src/sim/step.js';
+import { Renderer } from '../src/render/renderer.js';
+import { Playback } from '../src/history/playback.js';
+import { UndoHistory } from '../src/history/undo.js';
+import { BY_KEY } from '../src/elements.js';
+
+const only = new URLSearchParams(location.search).get('only') ?? '';
+const out = document.getElementById('out'), id = key => BY_KEY[key].id;
+const lines = ['scene'.padEnd(26) + 'moving  picture  rewind   total | undo copy'];
+const later = () => new Promise(done => setTimeout(done, 20));
+const fresh = fill => { const w = new World(W, H, 5); fill(w, id); return w; };
+
+for (const [name, fill] of Object.entries(SCENES)) {
+    if (!name.includes(only)) continue;
+    // Moving: two ticks at once, as the game does when it is busy.
+    let w = fresh(fill);
+    for (let i = 0; i < 4; i++) step(w, 2);
+    let start = performance.now();
+    for (let i = 0; i < 14; i++) step(w, 2);
+    const moving = (performance.now() - start) / 14;
+    const undo = new UndoHistory(w);
+    start = performance.now();
+    undo.record();
+    const undoCopy = performance.now() - start;
+    await later();
+
+    // Picture and rewind: once for every two single ticks.
+    w = fresh(fill);
+    const canvas = document.createElement('canvas'), renderer = new Renderer(canvas, w), playback = new Playback(w);
+    for (let i = 0; i < 6; i++) step(w);
+    renderer.draw();
+    playback.save();
+    let picture = 0, rewind = 0;
+    const ROUNDS = 10;
+    for (let i = 0; i < ROUNDS; i++) {
+        step(w); step(w);
+        const a = performance.now(); playback.save();
+        const b = performance.now(); renderer.draw();
+        rewind += b - a;
+        picture += performance.now() - b;
+    }
+    rewind /= ROUNDS; picture /= ROUNDS;
+    const cell = (v, width) => v.toFixed(1).padStart(width);
+    lines.push(name.padEnd(26) + cell(moving, 6) + cell(picture, 9) + cell(rewind, 8) + cell(moving + picture + rewind, 8) + ' |' + cell(undoCopy, 10));
+    out.textContent = lines.join('\n');
+    await later();
+}
+lines.push('', `${navigator.hardwareConcurrency} threads, several cores ${crossOriginIsolated ? 'allowed' : 'not allowed'}, ${navigator.userAgent}`);
+out.textContent = lines.join('\n');
+document.title = 'Falling Sand: timings done';
+</script>
+</html>
