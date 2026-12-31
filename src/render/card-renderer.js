@@ -265,18 +265,20 @@ export class CardRenderer {
         world.redraw.fill(1);
         this.dirty = new Uint8Array(chunkCount);
         this.touched = new Uint8Array(chunkCount);           // drawStreaks wants it, nothing here does
-        this.sentWarm = new Uint8Array(chunkCount).fill(1);  // chunks whose temperatures on the card are not all those of the room
+        this.wasWarm = new Uint8Array(chunkCount);           // chunks that were warm at the last draw
+        this.sentHot = new Uint8Array(chunkCount);           // chunks with something on the card that is hot enough to glow
         this.strips = new Int16Array(chunksY * Math.ceil(chunksX / 2) * 4);
         this.lit = false; // whether there is light on the screen now
         this.shown = false;
     }
 
     draw() {
-        const { gl, world: w, dirty, light, sentWarm } = this, { redraw, warm, chunkCount } = w;
+        const { gl, world: w, dirty, light, wasWarm } = this, { redraw, warm, chunkCount } = w;
         if (gl.isContextLost()) return; // what has to be redrawn stays marked
         let any = 0;
         for (let c = 0; c < chunkCount; c++) {
-            any |= dirty[c] = redraw[c] | (this.heatView ? warm[c] | sentWarm[c] : 0); // once more when it has cooled
+            any |= dirty[c] = redraw[c] | (this.heatView ? warm[c] | wasWarm[c] : 0); // once more when it has cooled
+            wasWarm[c] = warm[c];
             redraw[c] = 0;
         }
         light.count = 0;
@@ -303,6 +305,7 @@ export class CardRenderer {
             gl.drawArrays(gl.POINTS, 0, light.count);
             gl.disable(gl.BLEND);
         }
+        gl.flush(); // or the next frame waits for this one
         this.lit = light.count > 0;
         this.shown = true;
     }
@@ -329,7 +332,7 @@ export class CardRenderer {
     }
 
     sendPart(cx0, cy0, cx1, cy1) {
-        const { gl, world: w, sentWarm } = this, { width, height, chunksX, warm, temp, glows } = w;
+        const { gl, world: w, sentHot } = this, { width, height, chunksX, warm, glows, temp } = w;
         const x = cx0 * CHUNK, y = cy0 * CHUNK, wide = Math.min(width, cx1 * CHUNK) - x, high = Math.min(height, cy1 * CHUNK) - y;
         const from = y * width + x;
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, width);
@@ -340,13 +343,13 @@ export class CardRenderer {
         part(0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, w.cells);
         part(1, gl.RED_INTEGER, gl.UNSIGNED_BYTE, w.shade);
         part(2, gl.RED_INTEGER, gl.SHORT, w.life);
-        // Most of the time, most of the world is at room temperature, and the card knows.
-        let news = 0;
+        // Colors only depend on temperatures that make things glow, except in the heat view.
+        let news = this.heatView;
         for (let cy = cy0; cy < cy1; cy++) for (let c = cy * chunksX + cx0, end = cy * chunksX + cx1; c < end; c++) {
-            news |= warm[c] | sentWarm[c];
-            sentWarm[c] = warm[c];
-            // It has to be drawn again when it has cooled.
-            if (warm[c] && !glows[c] && hasGlow(temp, width, height, c % chunksX, cy)) glows[c] = 1;
+            const hot = warm[c] && (glows[c] || hasGlow(temp, width, height, c % chunksX, cy)) ? 1 : 0;
+            if (hot | sentHot[c]) news = true;
+            sentHot[c] = hot;
+            if (hot) glows[c] = 1; // it has to be drawn again when it has cooled
         }
         if (news) part(3, gl.RED, gl.FLOAT, temp);
         gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
@@ -376,11 +379,14 @@ export class CardRenderer {
     }
 }
 
-// Is anything in this chunk hot enough to glow?
+// Is anything in this chunk hot enough to glow? Four at a time, which takes a third less.
 function hasGlow(temp, width, height, cx, cy) {
-    const x0 = cx * CHUNK, x1 = Math.min(width, x0 + CHUNK), y1 = Math.min(height, (cy + 1) * CHUNK);
+    const x0 = cx * CHUNK, x1 = Math.min(width, x0 + CHUNK), y1 = Math.min(height, (cy + 1) * CHUNK), from = C.GLOWS_FROM;
     for (let y = cy * CHUNK; y < y1; y++) {
-        for (let i = y * width + x0, end = y * width + x1; i < end; i++) if (temp[i] > C.GLOWS_FROM) return true;
+        const end = y * width + x1;
+        let i = y * width + x0;
+        for (; i < end - 3; i += 4) if (temp[i] > from || temp[i + 1] > from || temp[i + 2] > from || temp[i + 3] > from) return true;
+        for (; i < end; i++) if (temp[i] > from) return true;
     }
     return false;
 }
