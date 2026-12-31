@@ -30,6 +30,7 @@ export function step(w, ticks = 1) {
     w.ticks = ticks;
     w.reacting = ticks === 2 || (w.steps & 1) === 0;
     for (let t = 0; t < ticks; t++) { fly(w); runCharge(w); }
+    w.hasCharge = w.litCount > 0;
     const awake = w.nextAwake;
     w.nextAwake = w.awake;
     w.awake = awake;
@@ -75,7 +76,7 @@ export function prepare(w, c0, c1) {
 // `to`. way: 1 goes to the right, -1 to the left, and 0 lets chance decide for every row. All rows
 // in one call are a tenth faster than a call for each.
 export function sweep(w, bottom, top, from, to, way = 0) {
-    const { cells, life, moved, awake, nextAwake, width, chunksX } = w;
+    const { cells, life, moved, awake, nextAwake, width, chunksX, reacting } = w;
     const first = from >>> CHUNK_BITS, last = (to - 1) >>> CHUNK_BITS;
     for (let y = bottom; y >= top; y--) {
         const forward = way === 0 ? w.rand() < 0.5 : way > 0;
@@ -92,12 +93,12 @@ export function sweep(w, bottom, top, from, to, way = 0) {
                 if (type === TYPE.EMPTY || moved[i]) continue;
                 switch (STATE_OF[type]) {
                     case STATE.STATIC:
-                        if (life[i] > 0 && w.reacting) updateBurningWood(w, i, x, y, c);
+                        if (life[i] > 0 && reacting) updateBurningWood(w, i, x, y, c);
                         break;
                     case STATE.POWDER: updatePowder(w, i, x, y, c, type); break;
                     case STATE.LIQUID:
                         if (type === TYPE.LAVA || type === TYPE.MOLTEN_METAL) updateLava(w, i, x, y, c, type);
-                        else if (type === TYPE.NANOBOT) { if (w.reacting) updateNanobot(w, i, x, y, c); }
+                        else if (type === TYPE.NANOBOT) { if (reacting) updateNanobot(w, i, x, y, c); }
                         else if (type === TYPE.SLUDGE) updateSludge(w, i, x, y, c);
                         else updateLiquid(w, i, x, y, c, type);
                         break;

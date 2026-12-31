@@ -29,9 +29,10 @@ import { wakePoolEdges } from './liquid.js';
 const BEHIND = 144;         // cells from one row to the next. Twice as far as anything gets to the side in a step: 64 cells, see PRESSURE_REACH in liquid.js, and a few before that
 const PIECE = 32;           // cells to do before telling the row above, at least
 const NARROWEST = 16;       // chunks in a row, for three rows at once
-const MOST = 8;             // cores, unless someone asks for more in the address
+const MOST = 5;             // cores, unless someone asks for more in the address
 const LEAST = 24;           // chunks with something to do. With fewer, calling the others takes longer than it saves
 const STAYS_UP = 0.2;       // milliseconds a helper looks for more work before it goes to sleep
+const MAKES_ROOM = 5;       // milliseconds a helper waits for a row before it sleeps for one. The page itself may not sleep
 const GIVES_UP = 3000;      // milliseconds to wait for a helper that should be done
 
 // What there is to do.
@@ -101,9 +102,12 @@ function follow(w, orders, below, to) {
         const far = Atomics.load(orders, below);
         if (far >= enough) return far;
         pause();
-        if (looks % 4096 !== 0) continue;
-        if (since === 0) since = performance.now();
-        else if (performance.now() - since > GIVES_UP) throw new Error('A row never got done');
+        if (looks % 1024 !== 0) continue;
+        const now = performance.now();
+        if (since === 0) since = now;
+        else if (now - since > GIVES_UP) throw new Error('A row never got done');
+        // Whoever has that row was probably put aside for another program. Make room for them.
+        else if (now - since > MAKES_ROOM && w.joins !== null) Atomics.wait(orders, below, far, 1);
     }
 }
 
@@ -165,6 +169,7 @@ export function help({ data: { width, height, common, grid, orders } }) {
         }
         w.ticks = orders[TICKS];
         w.reacting = orders[REACTS] === 1;
+        w.hasCharge = w.litCount > 0;
         w.awake = orders[SWAPPED] === 1 ? second : firstAwake;
         w.nextAwake = orders[SWAPPED] === 1 ? firstAwake : second;
         w.putsOff = orders[WORK] === HEAT;

@@ -89,6 +89,7 @@ export class World {
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
         this.lit = memory.take(Int32Array, MOST_LIT); // cells that have some
         this.fronts = [new Front(memory, this.counts, FRONT), new Front(memory, this.counts, FRONT + 1)];
+        this.hasCharge = false; // litCount > 0. Every bot asks, so it has to be quick
         this.putsOff = false; // see putOff
         this.allocate(width, height);
     }
@@ -195,7 +196,9 @@ export class World {
 
     addKind(x, y, type) {
         const c = (y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS), kind = 1 << type;
-        if ((this.kinds[c] & kind) === 0) Atomics.or(this.kinds, c, kind); // two cores may add to one chunk at once
+        if ((this.kinds[c] & kind) !== 0) return;
+        if (this.shared) Atomics.or(this.kinds, c, kind); // two cores may add to one chunk at once
+        else this.kinds[c] |= kind;
     }
 
     // Look again what is in a chunk, to forget what is gone.
@@ -233,21 +236,21 @@ export class World {
         const sx = vx[i], sy = vy[i];
         vx[i] = vx[j]; vy[i] = vy[j];
         vx[j] = sx; vy[j] = sy;
-        moved[i] = 1; moved[j] = 1;
-        const { chunksX, warm, nextAwake } = this;
-        const from = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS), to = (ny >> CHUNK_BITS) * chunksX + (nx >> CHUNK_BITS);
         const degrees = temp[i];
         if (degrees !== temp[j]) {
             temp[i] = temp[j]; temp[j] = degrees;
-            if (warm[from] === 0) warm[from] = 1;
-            if (warm[to] === 0) warm[to] = 1;
+            this.markWarm(x, y);
+            this.markWarm(nx, ny);
         }
+        moved[i] = 1; moved[j] = 1;
         // Most moves stay inside one chunk and away from its edge, so only that one wakes.
-        if (from === to && ((x + 1) & EDGE) > 1 && ((y + 1) & EDGE) > 1 && ((nx + 1) & EDGE) > 1 && ((ny + 1) & EDGE) > 1) {
-            if (nextAwake[from] === 0) nextAwake[from] = 1;
+        const crosses = ((x ^ nx) | (y ^ ny)) >> CHUNK_BITS !== 0;
+        if (!crosses && ((x + 1) & EDGE) > 1 && ((y + 1) & EDGE) > 1 && ((nx + 1) & EDGE) > 1 && ((ny + 1) & EDGE) > 1) {
+            const c = (y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS);
+            this.stayAwake(c);
             return;
         }
-        if (from !== to) {
+        if (crosses) {
             this.addKind(x, y, cells[i]);
             this.addKind(nx, ny, type);
         }

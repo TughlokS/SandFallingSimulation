@@ -27,6 +27,7 @@ export function zap(w, i, strength) {
     const { counts, front } = w, place = Atomics.add(counts, LIT_COUNT, 1);
     if (place >= MOST_LIT) { Atomics.sub(counts, LIT_COUNT, 1); return false; }
     enter(w, i, i % w.width, (i / w.width) | 0, strength, place, front, Atomics.add(counts, front.counter, 1));
+    w.hasCharge = true;
     return true;
 }
 
