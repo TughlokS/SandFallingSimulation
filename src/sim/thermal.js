@@ -55,6 +55,7 @@ export function heatPass(w) {
         const cx = c % chunksX, cy = (c / chunksX) | 0;
         if (((cx & 1) | (cy & 1) << 1) !== group) continue;
         conduct(w, c, cx, cy, (pass & 1) === 0);
+        w.copied[c] = 0;
         if (pass % SAVE_EVERY === 0) w.changed[c] = 1;
     }
 }
