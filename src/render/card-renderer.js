@@ -7,7 +7,7 @@
 
 import { TYPE, SHADES, CAP, BURNS, LOW, HIGH, OILY, IN_OIL, POROUS, HOLDS } from '../elements.js';
 import { CHUNK } from '../sim/world.js';
-import * as C from './colors.js';
+import { TABLES as C } from './colors.js';
 import { HALO, drawStreaks, drawCharge } from './streaks.js';
 import { Renderer } from './renderer.js';
 

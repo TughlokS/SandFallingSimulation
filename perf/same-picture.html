@@ -34,22 +34,26 @@ class Pair {
         const canvases = [0, 1].map(() => document.body.appendChild(document.createElement('canvas')));
         this.canvases = canvases;
         this.plain = new Renderer(canvases[0], this.world);
-        this.plain.flicker = i => i % width & 31;
-        this.card = new CardRenderer(canvases[1], this.world, { flicker: 'uint flicker(uvec2 at) { return at.x & 31u; }' });
+        this.card = new CardRenderer(canvases[1], this.world, { flicker: 'uint flicker(uvec2 at) { return frame & 31u; }' });
         this.pixels = new Uint8Array(width * height * 4);
     }
 
     heat(on) { this.plain.showHeat(on); this.card.showHeat(on); }
 
-    draw() {
+    draw(f = this.world.steps * 7 & 31) {
         const { redraw } = this.world, marked = redraw.slice();
+        // Its random numbers come from Math.imul(...) + 1013904223, and the top five bits count.
+        const { imul } = Math;
+        Math.imul = () => (f << 27) - 1013904223;
         this.plain.draw();
+        Math.imul = imul;
         redraw.set(marked);
+        this.card.frame = f;
         this.card.draw();
     }
 
-    compare(what = '') {
-        this.draw();
+    compare(what = '', f) {
+        this.draw(f);
         const { gl } = this.card, { width, height, size, cells } = this.world, { pixels } = this;
         this.card.shown = false; // draw again, so that there is something to read
         this.card.draw();
@@ -89,7 +93,10 @@ const box = (w, x0, y0, x1, y1, type) => { for (let y = y0; y < y1; y++) for (le
         w.life[i] = [0, soaked, pick(400), pick(12)][pick(4)];
     }
     w.warm.fill(1);
-    pair.compare();
+    for (const f of [0, 5, 7, 8, 13, 14, 22, 31]) {
+        w.redraw.fill(1);
+        pair.compare(`, shimmer ${f}`, f);
+    }
     pair.heat(true);
     pair.compare(', heat view');
     pair.done();
@@ -123,7 +130,6 @@ for (const [name, [fill, act, ticks = 150]] of Object.entries(SCENES)) {
     pair.compare(', heat view');
     pair.heat(false);
     w.resize(410, 230);
-    pair.plain.flicker = i => i % 410 & 31;
     pair.pixels = new Uint8Array(w.size * 4);
     pair.plain.resize(); pair.card.resize();
     pair.compare(', another size');

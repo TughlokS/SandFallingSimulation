@@ -4,14 +4,10 @@
 
 import { TYPE, SHADES, CAP, POROUS } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from '../sim/world.js';
-import { PALETTE, ALWAYS_LIVE, LIVE, GLOWS_FROM, liveColor, glow, stain, heatColor } from './colors.js';
+import { TABLES, liveColor, glow, stain, heatColor } from './colors.js';
 import { HALO, drawStreaks, drawCharge } from './streaks.js';
 
-let seed = 1;
-const anyFlicker = () => { // 0 to 31, new for every cell and frame
-    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
-    return seed >>> 27;
-};
+const { PALETTE, ALWAYS_LIVE, LIVE, GLOWS_FROM } = TABLES;
 
 const most = v => v > 255 ? 255 : v;
 
@@ -56,7 +52,6 @@ export class Renderer {
         this.ctx = canvas.getContext('2d', { alpha: false });
         this.world = world;
         this.heatView = false;
-        this.flicker = anyFlicker;
         this.resize();
     }
 
@@ -109,16 +104,16 @@ export class Renderer {
     }
 
     paint(x0, y0, x1, y1) {
-        const { cells, life, shade, temp, glows, width, chunksX } = this.world, { pixels, flicker } = this;
+        const { cells, life, shade, temp, glows, width, chunksX } = this.world, { pixels } = this;
         const background = PALETTE[0];
         for (let y = y0; y < y1; y++) {
             const row = y * width, chunks = (y >> CHUNK_BITS) * chunksX;
             for (let i = row + x0, end = row + x1; i < end; i++) {
                 const type = cells[i];
                 if (type === TYPE.EMPTY) pixels[i] = background;
-                else if (ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0)) pixels[i] = liveColor(type, life[i], shade[i], temp[i], flicker(i));
+                else if (ALWAYS_LIVE[type] || (LIVE[type] && life[i] > 0)) pixels[i] = liveColor(type, life[i], shade[i], temp[i]);
                 else if (temp[i] > GLOWS_FROM && CAP[type] !== 0) {
-                    pixels[i] = glow(type, temp[i], shade[i], flicker(i));
+                    pixels[i] = glow(type, temp[i], shade[i]);
                     glows[chunks + ((i - row) >> CHUNK_BITS)] = 1; // it has to be drawn again when it has cooled
                 } else pixels[i] = life[i] < 0 && POROUS[type] ? stain(type, life[i], shade[i]) : PALETTE[type * SHADES + shade[i]];
             }

@@ -6,17 +6,17 @@ import { TYPE, ELEMENTS, SHADES, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROU
 
 const LIFT = 6;      // brightness added before the shade is taken away
 const GRAIN = 0.7;   // default strength of the shade
-export const GLOWS_FROM = 450, GLOWS_FULLY = 1000; // degrees
-export const LAVA_DARK = 740, LAVA_BRIGHT = 1250;  // stored temperatures, so lava darkens while it sets
-export const MOLTEN_DARK = 1000, MOLTEN_BRIGHT = 1650;
+const GLOWS_FROM = 450, GLOWS_FULLY = 1000; // degrees
+const LAVA_DARK = 740, LAVA_BRIGHT = 1250;  // stored temperatures, so lava darkens while it sets
+const MOLTEN_DARK = 1000, MOLTEN_BRIGHT = 1650;
 
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
 const pack = (r, g, b) => (255 << 24 | clamp(b) << 16 | clamp(g) << 8 | clamp(r));
 
-export const COLOR = ELEMENTS.reduce((all, e) => { all[e.id] = e.color; return all; }, []);
+const COLOR = ELEMENTS.reduce((all, e) => { all[e.id] = e.color; return all; }, []);
 
 // Colors for everything that isn't hot: PALETTE[type * SHADES + shade].
-export const PALETTE = new Int32Array(32 * SHADES);
+const PALETTE = new Int32Array(32 * SHADES);
 for (const e of ELEMENTS) {
     for (let s = 0; s < SHADES; s++) {
         // A few cells of glass catch the light.
@@ -27,7 +27,7 @@ for (const e of ELEMENTS) {
 export const colorOf = (type, shade) => PALETTE[type * SHADES + shade];
 // Large hot areas are common, so lava and everything that glows also read from tables,
 // with 64 steps from cold to glowing.
-export const LEVELS = 64;
+const LEVELS = 64;
 function heatTable(colorAt) {
     const table = new Int32Array(LEVELS * SHADES);
     for (let level = 0; level < LEVELS; level++) {
@@ -36,17 +36,17 @@ function heatTable(colorAt) {
     return table;
 }
 const levelOf = (degrees, dark, bright) => degrees >= bright ? LEVELS - 1 : degrees <= dark ? 0 : ((degrees - dark) * (LEVELS - 1) / (bright - dark)) | 0;
-export const GLOWING = COLOR.map(([r, g, b]) => heatTable((t, d) => {
+const GLOWING = COLOR.map(([r, g, b]) => heatTable((t, d) => {
     const lift = LIFT + 20 * t - d;
     return [r + (255 - r) * t + lift, g + (60 - g) * t + lift * 0.6, b + (20 - b) * t + lift * 0.4];
 }));
 const blend = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
 // Weak acid looks more like water.
-export const ACID = Array.from({ length: 9 }, (_, strength) => blend(COLOR[TYPE.WATER], COLOR[TYPE.ACID], Math.min(1, 0.3 + strength * 0.1)));
+const ACID = Array.from({ length: 9 }, (_, strength) => blend(COLOR[TYPE.WATER], COLOR[TYPE.ACID], Math.min(1, 0.3 + strength * 0.1)));
 
 // Things that soaked something up get darker the more they hold, in 16 steps.
-export const STAINS = 16;
-export const STAIN = new Int32Array(64 * STAINS * SHADES);
+const STAINS = 16;
+const STAIN = new Int32Array(64 * STAINS * SHADES);
 const SOAKED = [ // dry, full of water, full of oil
     [TYPE.SAND, COLOR[TYPE.WET_SAND], [92, 72, 42]],
     [TYPE.ASH, COLOR[TYPE.SLUDGE], [70, 66, 62]],
@@ -65,13 +65,13 @@ export function stain(type, life, shade) {
     const oily = life < -OILY, at = oily ? type | IN_OIL : type | IN_WATER;
     return STAIN[(at * STAINS + (((oily ? -life - OILY : -life) * (STAINS - 1) / HOLDS[at]) | 0)) * SHADES + shade];
 }
-export const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
-export const MOLTEN = heatTable((t, d) => [220 + 60 * t - d, 110 + 135 * t - d, 40 + 130 * t - d]);
+const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
+const MOLTEN = heatTable((t, d) => [220 + 60 * t - d, 110 + 135 * t - d, 40 + 130 * t - d]);
 
 // Steam and nitrogen thin out into the background as they age.
-export const THINS_FROM = 200; // life
+const THINS_FROM = 200; // life
 const thinning = (color, least, most) => heatTable((t, d) => blend(COLOR[TYPE.EMPTY], color.map(v => v - d), least + (most - least) * t));
-export const THINS = COLOR.map(() => null);
+const THINS = COLOR.map(() => null);
 THINS[TYPE.STEAM] = thinning(COLOR[TYPE.STEAM], 0.08, 0.8);
 THINS[TYPE.NITROGEN] = thinning(COLOR[TYPE.NITROGEN], 0.1, 0.7);
 
@@ -82,9 +82,9 @@ const HEAT_STOPS = [
     [-190, [170, 238, 255]], [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
     [300, [214, 50, 70]], [600, [244, 118, 28]], [950, [255, 200, 60]], [1300, [255, 255, 235]]
 ];
-export const HEAT_FROM = HEAT_STOPS[0][0], HEAT_TO = 1300, HEAT_STEP = 2; // degrees
-export const HEAT_STEPS = (HEAT_TO - HEAT_FROM) / HEAT_STEP + 1, HINT = 0.14;
-export const HEAT = new Int32Array(32 * HEAT_STEPS);
+const HEAT_FROM = HEAT_STOPS[0][0], HEAT_TO = 1300, HEAT_STEP = 2; // degrees
+const HEAT_STEPS = (HEAT_TO - HEAT_FROM) / HEAT_STEP + 1, HINT = 0.14;
+const HEAT = new Int32Array(32 * HEAT_STEPS);
 for (const { id, color: [r, g, b] } of ELEMENTS) {
     const hint = (0.3 * r + 0.6 * g + 0.1 * b - 110) * HINT;
     for (let k = 0, stop = 0; k < HEAT_STEPS; k++) {
@@ -100,17 +100,22 @@ export function heatColor(type, stored) {
     return HEAT[type * HEAT_STEPS + (k < 0 ? 0 : k >= HEAT_STEPS ? HEAT_STEPS - 1 : k)];
 }
 
-// What shimmers takes a number f from 0 to 31, new for every cell and frame.
+let seed = 1;
+const flicker = () => { // 0 to 31, new for every cell and frame
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0;
+    return seed >>> 27;
+};
 
-export function glow(type, degrees, shade, f) {
+export function glow(type, degrees, shade) {
     const level = levelOf(degrees, GLOWS_FROM, GLOWS_FULLY);
-    const s = level > LEVELS / 2 ? (f * SHADES) >> 5 : shade; // very hot things shimmer
+    const s = level > LEVELS / 2 ? (flicker() * SHADES) >> 5 : shade; // very hot things shimmer
     return GLOWING[type][level * SHADES + s];
 }
 
-export function liveColor(type, life, shade, degrees, f) {
+export function liveColor(type, life, shade, degrees) {
     const thins = THINS[type];
     if (thins !== null) return thins[levelOf(life, 0, THINS_FROM) * SHADES + shade];
+    const f = flicker();
     if (type === TYPE.LAVA || type === TYPE.MOLTEN_METAL) {
         const s = shade - (f >> 1), at = s > 0 ? s : 0;
         return type === TYPE.LAVA ? LAVA[levelOf(degrees, LAVA_DARK, LAVA_BRIGHT) * SHADES + at]
@@ -133,7 +138,14 @@ export function liveColor(type, life, shade, degrees, f) {
 }
 
 // Colors that change all the time, and those that do while something burns or fades.
-export const ALWAYS_LIVE = new Uint8Array(32);
+const ALWAYS_LIVE = new Uint8Array(32);
 for (const t of [TYPE.FIRE, TYPE.LAVA, TYPE.MOLTEN_METAL, TYPE.ACID, TYPE.NANOBOT, TYPE.ELECTRIC]) ALWAYS_LIVE[t] = 1;
-export const LIVE = new Uint8Array(32);
+const LIVE = new Uint8Array(32);
 for (const { id } of ELEMENTS) if (THINS[id] || BURNS[id] !== 0) LIVE[id] = 1;
+
+// Both ways of drawing read these. As exports of their own they would make paint a fifth slower.
+export const TABLES = {
+    COLOR, PALETTE, ACID, ALWAYS_LIVE, LIVE, LEVELS,
+    GLOWING, GLOWS_FROM, GLOWS_FULLY, LAVA, LAVA_DARK, LAVA_BRIGHT, MOLTEN, MOLTEN_DARK, MOLTEN_BRIGHT,
+    STAIN, STAINS, THINS, THINS_FROM, HEAT, HEAT_FROM, HEAT_STEP, HEAT_STEPS
+};

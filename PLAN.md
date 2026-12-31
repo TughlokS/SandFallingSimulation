@@ -10,7 +10,7 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 
 | Item | Status | Pull request | Result on Tughlok's PC |
 | --- | --- | --- | --- |
-| [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | not started | | |
+| [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | waiting for Tughlok's test | #PR | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
 | [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | not started | | |
 | [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
 | [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | not started | | |
@@ -44,6 +44,20 @@ Measured on Tughlok's PC (24 threads, RTX 4060) on 2026-12-31, commit `7fc2e94`:
 | Sand, falling | 43.5 | 6.2 | 9.8 | 60 | 10.2 |
 | Sand, one big block | not measured | | | | |
 
+After step 1, measured on Tughlok's PC on 2026-12-31. The PC was slower than in the first table, also for work that step 1 doesn't touch, so compare the two picture columns, which were measured minutes apart in Claude's browser pane:
+
+| Full screen of | Picture without the card | Picture with it | Total with it |
+| --- | --- | --- | --- |
+| Nano bots, packed | 42.6 | 0.7 | 148 |
+| Nano bots, loose | 36.8 | 0.7 | 142 |
+| Molten metal, packed | 45.2 | 1.4 | 55 |
+| Molten metal, falling | 37.7 | 1.4 | 128 |
+| Steam, packed | 43.8 | 2.0 | 130 |
+| Eight materials, falling | 23.1 | 1.6 | 99 |
+| Water, falling | 15.7 | 0.8 | 98 |
+| Sand, falling | 15.8 | 0.7 | 93 |
+| Sand, one big block | 8.6 | 0.3 | 46 |
+
 Estimated totals. Only the first column is measured. The rest is that column divided by the gains in the trials, which ran on a cloud machine with 4 cores:
 
 | Full screen of | Today | After 1 | After 2a | After 3 | After 4 | After all of 5 |
@@ -63,7 +77,7 @@ Add a table with the date and commit here after every item. Don't overwrite old 
 
 ## How to run the timings
 
-**On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. Once a graphics card draws, `picture` only counts what the game's own thread spends.
+**On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, which also works in the game itself. With the card, `picture` only counts what the game's own thread spends.
 
 **Anywhere, to compare two versions on one machine.** Never compare numbers from two machines.
 
@@ -74,6 +88,8 @@ node perf/profile.mjs "nano bots, packed"      which functions take the time
 node perf/behavior.mjs ../baseline             does it still behave the same (about a minute)
 npm test
 ```
+
+In any browser, http://localhost:8000/perf/same-picture.html draws scenes with and without the graphics card and compares every cell. Run it after every change to colors or streaks.
 
 Cloud machines are noisy: the same code can differ by half between runs. That is why `rules.mjs` takes the best of three processes.
 
@@ -120,6 +136,15 @@ Give a WebGL2 shader the raw arrays (`cells`, `shade`, `life`, `temp`) and let i
 - **Target:** `picture` is 1 ms or less in every scene.
 - **Tests:** all, and `tests/render.test.js` still covers the fallback. Add a check that both ways give the same colors, up to rounding and the random shimmer.
 - **Must not change:** colors of every material, glow, stains, shimmer, streaks, lightning, the heat view, the brush bubble, sharp cell edges at every cell size.
+
+**What was built (2026-12-31).** `src/render/card-renderer.js` colors on the card, `renderer.js` is the way without it, and both read the tables in `colors.js`. Without WebGL2 or a real graphics card, the game picks the old way by itself.
+
+- **Check:** `perf/same-picture.html` finds the same picture on the RTX 4060: every material, shade, life and temperature at random, all jets, lightning, a burning swarm and the heat view.
+- **Target:** 1 ms is met in five of nine scenes. The others took 1.4 to 2.0 ms on a day when the PC took up to twice as long for the same work as in the first table. At that table's speed they would be at about 1 ms.
+- **Without the card** nothing got slower. It draws the same pixels as before, except for flying nano bots: a color ran over 255, so some of them turned blue. They are pink now both ways.
+- **What was slow at first:** without `gl.flush()` at the end, each frame waited for the one before it, 1 ms or more. Tables exported one by one from `colors.js` made the old way up to a quarter slower, so they are in one object.
+- **For the other steps:** a chunk is only sent and colored when `redraw` says so. A rule that lets lava or molten metal sleep has to keep setting `redraw`, or its shimmer stops. If `cells`, `shade`, `life` or `temp` move to other memory, the card takes them from there at the next draw.
+- **Not tested:** a real phone, Safari and Firefox. Frames per second at 200 Hz couldn't be measured in the browser pane.
 
 ### 2a. Stop working where nothing can happen
 
@@ -275,7 +300,7 @@ Good to know:
 | `perf/scenes.js` | The full screens they all use |
 | `perf/trials/smarter-rules.patch` | 2a. `git apply` it on `7fc2e94` |
 | `perf/trials/several-cores.patch` | 2a and 4, on `7fc2e94`. Adds `cores/`: `times.mjs nanobot:1,sand:.8` for timings, `same.mjs` to compare one core with four, and `browser.cjs` for a real browser, with `isolated.py` as its server |
-| `perf/trials/picture.js`, `picture.cjs` | Step 1: the shader and its timing, with the game served on port 8000 |
+| `perf/same-picture.html` | Compares the picture with and without the graphics card |
 | `perf/trials/rewind.c`, `rewind.mjs` | Step 3 |
 | `perf/trials/grains.c`, `grains.mjs`, `grains-cores.mjs` | Steps 5a and 5d: falling sand and wandering bots, on one core and several |
 | `perf/trials/build.sh` | Compiles the C files, with clang and wasm-ld |
