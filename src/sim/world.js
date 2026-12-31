@@ -6,7 +6,7 @@
 //
 // World.kinds says which materials are in a chunk, so nothing has to look for what isn't
 // there. It has a bit for each: 1 << type. It never leaves anything out, but may still
-// hold what is gone. Every write to cells has to add to it, see set and move.
+// hold what is gone. Every write to cells has to add to it, see addKind.
 
 import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
 import { Flying } from './flying.js';
@@ -113,6 +113,8 @@ export class World {
         return kinds[c] | kinds[c + dx] | kinds[c + dy] | kinds[c + dx + dy];
     }
 
+    addKind(x, y, type) { this.kinds[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << type; }
+
     // Look again what is in a chunk, to forget what is gone.
     takeStock(c) {
         const { cells, width } = this, x0 = (c % this.chunksX) * CHUNK, y0 = ((c / this.chunksX) | 0) * CHUNK;
@@ -152,9 +154,10 @@ export class World {
             this.markWarm(nx, ny);
         }
         moved[i] = 1; moved[j] = 1;
-        const { kinds, chunksX } = this;
-        const from = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS), to = (ny >> CHUNK_BITS) * chunksX + (nx >> CHUNK_BITS);
-        if (from !== to) { kinds[from] |= 1 << cells[i]; kinds[to] |= 1 << type; }
+        if (((x ^ nx) | (y ^ ny)) >> CHUNK_BITS !== 0) { // into another chunk
+            this.addKind(x, y, cells[i]);
+            this.addKind(nx, ny, type);
+        }
         this.wake(x, y);
         this.wake(nx, ny);
     }
@@ -179,7 +182,7 @@ export class World {
     set(i, x, y, type, degrees = this.tempAs(i, type)) {
         if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
         this.cells[i] = type;
-        this.kinds[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << type;
+        this.addKind(x, y, type);
         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
         this.vx[i] = this.vy[i] = 0;
         if (CAP[type] === 0) degrees = START[type]; // air, gas and flames never differ
