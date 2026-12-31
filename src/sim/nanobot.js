@@ -10,6 +10,8 @@ const DY = [-1, 1, 0, 0, -1, -1, 1, 1];
 const CHEWS = 225;   // hard things take longer to chew, and this hard would take forever
 const CATCHES = 0.3; // chance per step for each flame beside a bot to light its fuse
 const edible = t => !OPEN[t] && t !== TYPE.NANOBOT;
+// The kinds in World.kinds that a bot does anything about: food and flames.
+const MATTERS = OPEN.reduce((all, open, t) => edible(t) ? all | 1 << t : all, 1 << TYPE.FIRE);
 
 export function updateNanobot(w, i, x, y, c) {
     const { cells, life, width, height } = w;
@@ -19,8 +21,9 @@ export function updateNanobot(w, i, x, y, c) {
         return;
     }
 
+    const around = w.kindsAround(x, y, c);
     let best = -1, bx = 0, by = 0, fewest = 99, ties = 0;
-    for (let k = 0; k < 8; k++) {
+    if (around & MATTERS || w.litCount > 0) for (let k = 0; k < 8; k++) {
         const nx = x + DX[k], ny = y + DY[k];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
         const n = ny * width + nx, t = cells[n];
@@ -49,16 +52,17 @@ export function updateNanobot(w, i, x, y, c) {
     }
 
     if (--life[i] <= 0) return burst(w, i, x, y);
+    if ((around & 1 << TYPE.EMPTY) === 0) return; // no gap to move into
 
-    let dx = Math.floor(w.rand() * 3) - 1, dy = Math.floor(w.rand() * 3) - 1;
-    if (dx === 0 && dy === 0) return;
-    const at = () => {
-        const nx = x + dx, ny = y + dy;
-        return nx < 0 || nx >= width || ny < 0 || ny >= height ? -1 : cells[ny * width + nx];
-    };
-    if (at() === TYPE.NANOBOT) { dx = -dx; dy = -dy; }
-    if (at() === TYPE.EMPTY) w.move(i, x, y, i + dy * width + dx, x + dx, y + dy);
+    // One of the nine cells in and around it. Away from another bot, if there is one.
+    const roll = (w.rand() * 9) | 0;
+    if (roll === 4) return;
+    let nx = x + roll % 3 - 1, ny = y + ((roll / 3) | 0) - 1;
+    if (typeAt(w, nx, ny) === TYPE.NANOBOT) { nx = 2 * x - nx; ny = 2 * y - ny; }
+    if (typeAt(w, nx, ny) === TYPE.EMPTY) w.move(i, x, y, ny * width + nx, nx, ny);
 }
+
+const typeAt = (w, x, y) => x < 0 || x >= w.width || y < 0 || y >= w.height ? -1 : w.cells[y * w.width + x];
 
 function burst(w, i, x, y) {
     w.set(i, x, y, TYPE.EMPTY);

@@ -3,6 +3,10 @@
 // The grid is split into 32x32 chunks. Any change wakes the chunk it is in, and
 // the neighbor chunk when it is on the edge. A step only visits awake chunks, so
 // a pile that has come to rest costs nothing.
+//
+// World.kinds says which materials are in a chunk, so nothing has to look for what isn't
+// there. It has a bit for each: 1 << type. It never leaves anything out, but may still
+// hold what is gone. Every write to cells has to add to it, see set and move.
 
 import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
 import { Flying } from './flying.js';
@@ -61,6 +65,7 @@ export class World {
         this.chunkCount = this.chunksX * this.chunksY;
         this.awake = new Uint8Array(this.chunkCount);     // visited in this step
         this.nextAwake = new Uint8Array(this.chunkCount); // visited in the next step
+        this.kinds = new Int32Array(this.chunkCount).fill(1 << TYPE.EMPTY); // what is in it, see above
         this.warm = new Uint8Array(this.chunkCount);      // holds something that is not at room temperature
         this.asked = new Uint8Array(this.chunkCount);     // a warm neighbor needs it to stay warm
         this.seeping = new Uint8Array(this.chunkCount);   // something in it soaks, drips, dries or burns
@@ -98,6 +103,25 @@ export class World {
         next[c + dx + dy] = 1;
     }
 
+    // The kinds in this cell's chunk c. At its edge also those in the chunks beside it, so
+    // everything that touches the cell is in there.
+    kindsAround(x, y, c) {
+        const { kinds, chunksX: cx } = this, ex = x & EDGE, ey = y & EDGE;
+        if (ex !== 0 && ex !== EDGE && ey !== 0 && ey !== EDGE) return kinds[c];
+        const dx = ex === 0 ? (x > 0 ? -1 : 0) : ex === EDGE && x < this.width - 1 ? 1 : 0;
+        const dy = ey === 0 ? (y > 0 ? -cx : 0) : ey === EDGE && y < this.height - 1 ? cx : 0;
+        return kinds[c] | kinds[c + dx] | kinds[c + dy] | kinds[c + dx + dy];
+    }
+
+    // Look again what is in a chunk, to forget what is gone.
+    takeStock(c) {
+        const { cells, width } = this, x0 = (c % this.chunksX) * CHUNK, y0 = ((c / this.chunksX) | 0) * CHUNK;
+        const across = Math.min(CHUNK, width - x0), y1 = Math.min(this.height, y0 + CHUNK);
+        let found = 0;
+        for (let y = y0; y < y1; y++) for (let i = y * width + x0, end = i + across; i < end; i++) found |= 1 << cells[i];
+        this.kinds[c] = found;
+    }
+
     wakeAll() {
         this.nextAwake.fill(1);
         this.markEdits();
@@ -128,6 +152,9 @@ export class World {
             this.markWarm(nx, ny);
         }
         moved[i] = 1; moved[j] = 1;
+        const { kinds, chunksX } = this;
+        const from = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS), to = (ny >> CHUNK_BITS) * chunksX + (nx >> CHUNK_BITS);
+        if (from !== to) { kinds[from] |= 1 << cells[i]; kinds[to] |= 1 << type; }
         this.wake(x, y);
         this.wake(nx, ny);
     }
@@ -152,6 +179,7 @@ export class World {
     set(i, x, y, type, degrees = this.tempAs(i, type)) {
         if (this.cells[i] === TYPE.EMPTY) this.shade[i] = this.rand() * SHADES;
         this.cells[i] = type;
+        this.kinds[(y >> CHUNK_BITS) * this.chunksX + (x >> CHUNK_BITS)] |= 1 << type;
         this.life[i] = LIFE_MIN[type] + this.rand() * LIFE_RANGE[type];
         this.vx[i] = this.vy[i] = 0;
         if (CAP[type] === 0) degrees = START[type]; // air, gas and flames never differ
@@ -174,6 +202,7 @@ export class World {
 
     clear() {
         this.cells.fill(TYPE.EMPTY);
+        this.kinds.fill(1 << TYPE.EMPTY);
         this.life.fill(0);
         this.vx.fill(0);
         this.vy.fill(0);
@@ -246,6 +275,7 @@ export class World {
                 this.temp[y * this.width + x] = unpackTemp(temps[k]);
             }
         }
+        for (let c = 0; c < this.chunkCount; c++) this.takeStock(c);
         this.warm.fill(1); // which chunks are warm is not saved, so look at all of them
         this.wakeAll();
     }
