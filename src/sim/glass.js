@@ -9,7 +9,7 @@ const RUNS_ON = 0.82; // chance that a crack reaches the next cell
 export function shatter(w, start, most) {
     const { cells, width, height, visited, queue } = w;
     if (cells[start] !== TYPE.GLASS) return;
-    const mark = ++w.visitMark;
+    const mark = w.nextMark();
     let head = 0, tail = 0;
     const crack = n => {
         if (cells[n] !== TYPE.GLASS || visited[n] === mark || tail >= most) return;

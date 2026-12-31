@@ -5,7 +5,7 @@
 // or was a moment ago, takes no other charge, so a front never turns back and always runs out.
 
 import { TYPE, OPEN, CAP, AMBIENT, MAX_TEMP, GONE_AT, LOSES, WIRE_HEAT } from '../elements.js';
-import { MOST_LIT } from './world.js';
+import { MOST_LIT, LIT_COUNT, TURN } from './world.js';
 import { BOLT, ARC, BEAM, BURSTS, GROWS, FADES, PX, PY, POWER } from './flying.js';
 import { light } from './burning.js';
 import { settle } from './thermal.js';
@@ -22,17 +22,21 @@ const LIGHTS = 0.2;        // chance that a bolt lights fuel, however weak it is
 
 // Put a charge into a cell. Returns false if it takes none.
 export function zap(w, i, strength) {
-    if (LOSES[w.cells[i]] === 0 || w.charge[i] !== 0 || w.litCount === MOST_LIT) return false;
-    enter(w, i, i % w.width, (i / w.width) | 0, strength);
+    if (LOSES[w.cells[i]] === 0 || w.charge[i] !== 0) return false;
+    // Sparks on two cores may do this at once, so each takes a place of its own.
+    const { counts, front } = w, place = Atomics.add(counts, LIT_COUNT, 1);
+    if (place >= MOST_LIT) { Atomics.sub(counts, LIT_COUNT, 1); return false; }
+    enter(w, i, i % w.width, (i / w.width) | 0, strength, place, front, Atomics.add(counts, front.counter, 1));
+    w.hasCharge = true;
     return true;
 }
 
-function enter(w, i, x, y, strength) {
-    const type = w.cells[i], front = w.front, at = front.count++;
+function enter(w, i, x, y, strength, place, front, at) {
+    const type = w.cells[i];
     front.cells[at] = i;
     front.strength[at] = strength;
     w.charge[i] = LIT + RESTS;
-    w.lit[w.litCount++] = i;
+    w.lit[place] = i;
     w.temp[i] = Math.min(MAX_TEMP, w.temp[i] + WIRE_HEAT[type] * strength / FULL / CAP[type]);
     w.markWarm(x, y);
 }
@@ -44,16 +48,15 @@ export function runCharge(w) {
     if (w.litCount === 0) return;
     const { cells, charge, lit, width, height } = w;
     for (let ring = 0; ring < RINGS && w.front.count > 0; ring++) {
-        const front = w.front;
-        w.front = w.nextFront;
-        w.nextFront = front;
-        w.front.count = 0;
-        for (let k = 0; k < front.count; k++) {
+        const front = w.front, next = w.nextFront;
+        w.counts[TURN] ^= 1;
+        next.count = 0;
+        for (let k = 0, count = front.count; k < count; k++) {
             const i = front.cells[k], strength = front.strength[k], x = i % width, y = (i / width) | 0;
             for (let ny = y > 0 ? y - 1 : y; ny <= y + 1 && ny < height; ny++) {
                 for (let nx = x > 0 ? x - 1 : x; nx <= x + 1 && nx < width; nx++) {
                     const n = ny * width + nx, loss = LOSES[cells[n]];
-                    if (charge[n] === 0 && loss !== 0 && strength > loss && w.litCount < MOST_LIT) enter(w, n, nx, ny, strength - loss);
+                    if (charge[n] === 0 && loss !== 0 && strength > loss && w.litCount < MOST_LIT) enter(w, n, nx, ny, strength - loss, w.litCount++, next, next.count++);
                 }
             }
         }
@@ -318,7 +321,7 @@ const JUMP = [2, 8];       // cells
 // A spark jumps about until it finds something to go into, or is used up.
 export function updateSpark(w, i, x, y, c) {
     const { cells, width, height } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (!w.reacting) return;
     if (--w.life[i] <= 0) return w.set(i, x, y, TYPE.EMPTY);
     for (let ny = Math.max(0, y - 1); ny <= Math.min(height - 1, y + 1); ny++) {

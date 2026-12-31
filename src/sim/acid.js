@@ -21,10 +21,10 @@ export function reactAcid(w, i, x, y, c) {
         if (t === TYPE.ACID) {
             const more = life[i] - life[n];
             if (more < 2) continue;
-            w.nextAwake[c] = 1;
+            w.stayAwake(c);
             if (w.rand() < MIXES) { life[i] -= more >> 1; life[n] += more >> 1; w.wake(nx, ny); }
         } else if (t === TYPE.WATER) {
-            w.nextAwake[c] = 1;
+            w.stayAwake(c);
             if (w.rand() >= MIXES) continue;
             const half = life[i] >> 1;
             if (half === 0) { thin(w, i, x, y); return true; }
@@ -32,13 +32,13 @@ export function reactAcid(w, i, x, y, c) {
             life[n] = half;
             life[i] -= half;
         } else if (t === TYPE.ASH || t === TYPE.SLUDGE) {
-            w.nextAwake[c] = 1;
+            w.stayAwake(c);
             if (w.rand() >= NEUTRALIZES) continue;
             w.set(n, nx, ny, t === TYPE.SLUDGE ? TYPE.WATER : w.rand() < 0.3 ? TYPE.STEAM : TYPE.EMPTY); // it fizzes
             if (life[i] <= ASH_TAKES) { thin(w, i, x, y); return true; }
             life[i] -= ASH_TAKES;
         } else if (k < 3 && ACID_COST[t] > 0) {
-            w.nextAwake[c] = 1;
+            w.stayAwake(c);
             if (w.rand() < ACID_RATE[t] && dissolve(w, i, x, y, n, nx, ny, t)) return true;
         }
     }

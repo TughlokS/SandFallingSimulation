@@ -15,7 +15,7 @@ const MATTERS = OPEN.reduce((all, open, t) => edible(t) ? all | 1 << t : all, 1 
 
 export function updateNanobot(w, i, x, y, c) {
     const { cells, life, width, height } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (life[i] < 0) { // the fuse is burning
         if (++life[i] === 0) burst(w, i, x, y);
         return;
@@ -23,7 +23,7 @@ export function updateNanobot(w, i, x, y, c) {
 
     const around = w.kindsAround(x, y, c);
     let best = -1, bx = 0, by = 0, fewest = 99, ties = 0;
-    if (around & MATTERS || w.litCount > 0) for (let k = 0; k < 8; k++) {
+    if (around & MATTERS || w.hasCharge) for (let k = 0; k < 8; k++) {
         const nx = x + DX[k], ny = y + DY[k];
         if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
         const n = ny * width + nx, t = cells[n];

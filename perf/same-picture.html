@@ -14,7 +14,7 @@
 <script type="module">
 // A color may differ by 3 of 255 from rounding. Where a value falls right between two steps
 // of a table, a cell can get the next step, so a few may differ by more. In the heat view that is
-// the room temperature itself.
+// the room temperature itself. ?copies draws as in browsers whose cards don't take shared memory.
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
 import { shoot } from '../src/sim/jet.js';
@@ -30,11 +30,12 @@ let failed = 0;
 class Pair {
     constructor(name, width, height) {
         this.name = name;
-        this.world = new World(width, height, 5);
+        this.world = new World(width, height, 5, self.crossOriginIsolated); // in memory that cores share, like the game
         const canvases = [0, 1].map(() => document.body.appendChild(document.createElement('canvas')));
         this.canvases = canvases;
         this.plain = new Renderer(canvases[0], this.world);
         this.card = new CardRenderer(canvases[1], this.world, { flicker: 'uint flicker(uvec2 at) { return frame & 31u; }' });
+        this.card.wantsCopies = location.search === '?copies';
         this.pixels = new Uint8Array(width * height * 4);
     }
 

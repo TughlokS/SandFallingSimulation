@@ -13,32 +13,62 @@
 <script type="module">
 // Times worlds of its own. ?only=nano runs the scenes with "nano" in their name, and
 // ?draw=plain draws without the graphics card. Picture is only what this thread spends.
+// ?cores=1 uses one core, and ?cores=1,4,8 compares how long moving takes with each.
 import { SCENES, W, H } from './scenes.js';
 import { World } from '../src/sim/world.js';
 import { step } from '../src/sim/step.js';
+import { Crew, coresFor, browserHelper } from '../src/sim/crew.js';
 import { createRenderer } from '../src/render/card-renderer.js';
 import { Playback } from '../src/history/playback.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { stamp } from '../src/input/tools.js';
 import { BY_KEY } from '../src/elements.js';
 
-const only = new URLSearchParams(location.search).get('only') ?? '';
+const asked = new URLSearchParams(location.search), only = asked.get('only') ?? '';
+const counts = (asked.get('cores') ?? '').split(',').map(coresFor);
 const out = document.getElementById('out'), id = key => BY_KEY[key].id;
 const lines = ['scene'.padEnd(26) + 'moving  picture  rewind   total | undo copy  again'];
 const later = () => new Promise(done => setTimeout(done, 20));
-const fresh = fill => { const w = new World(W, H, 5); fill(w, id); return w; };
+// All scenes run in one world, so that the helpers stay, and are as warmed up as in the game.
+const worldFor = async cores => {
+    const w = new World(W, H, 5, cores > 1), crew = cores > 1 ? new Crew(w, cores - 1, browserHelper) : null;
+    while (crew !== null && crew.here < cores - 1) await later();
+    return w;
+};
+const fresh = (w, fill) => { w.clear(); w.rng = 5; fill(w, id); return w; };
+// Milliseconds for two ticks at once, as the game does when it is busy.
+const timeMoving = (w, fill) => {
+    fresh(w, fill);
+    for (let i = 0; i < 4; i++) step(w, 2);
+    const start = performance.now();
+    for (let i = 0; i < 14; i++) step(w, 2);
+    return (performance.now() - start) / 14;
+};
+
+if (counts.length > 1) {
+    // Best of three rounds, and in every round each count of cores gets its turn.
+    lines[0] = 'moving with this many cores'.padEnd(28) + counts.map(n => String(n).padStart(7)).join('');
+    const best = {}, scenes = Object.entries(SCENES).filter(([name]) => name.includes(only));
+    for (let round = 0; round < 3; round++) for (const n of counts) {
+        const w = await worldFor(n);
+        for (const [name, fill] of scenes) {
+            timeMoving(w, fill);
+            (best[name] ??= {})[n] = Math.min(best[name][n] ?? Infinity, timeMoving(w, fill));
+            await later();
+        }
+        w.crew?.dismiss();
+        out.textContent = [lines[0], ...scenes.map(([name]) => name.padEnd(28) + counts.map(c => (best[name][c] ?? NaN).toFixed(1).padStart(7)).join(''))].join('\n');
+    }
+    lines.splice(0, 1, ...out.textContent.split('\n'));
+}
 
 let way = '';
-for (const [name, fill] of Object.entries(SCENES)) {
+const shared = await worldFor(counts[0]);
+if (counts.length === 1) for (const [name, fill] of Object.entries(SCENES)) {
     if (!name.includes(only)) continue;
-    // Moving: two ticks at once, as the game does when it is busy.
-    let w = fresh(fill);
-    for (let i = 0; i < 4; i++) step(w, 2);
-    let start = performance.now();
-    for (let i = 0; i < 14; i++) step(w, 2);
-    const moving = (performance.now() - start) / 14;
+    const w = shared, moving = Math.min(timeMoving(w, fill), timeMoving(w, fill));
     const undo = new UndoHistory(w);
-    start = performance.now();
+    let start = performance.now();
     undo.record();
     const undoCopy = performance.now() - start;
     // Again: the next stroke on the same scene, which is at rest apart from one dab.
@@ -50,7 +80,7 @@ for (const [name, fill] of Object.entries(SCENES)) {
     await later();
 
     // Picture and rewind: once for every two single ticks.
-    w = fresh(fill);
+    fresh(w, fill);
     const canvas = document.createElement('canvas'), renderer = createRenderer(canvas, w), playback = new Playback(w);
     playback.buffer.fill(0); // the first use of memory is slow, and in the game that is over after a moment
     for (let i = 0; i < 6; i++) step(w);
@@ -73,7 +103,7 @@ for (const [name, fill] of Object.entries(SCENES)) {
     out.textContent = lines.join('\n');
     await later();
 }
-lines.push('', `Picture drawn by ${way}, ${navigator.hardwareConcurrency} threads, several cores ${crossOriginIsolated ? 'allowed' : 'not allowed'}, ${navigator.userAgent}`);
+lines.push('', `${way && `Picture drawn by ${way}, `}${counts.join()} of ${navigator.hardwareConcurrency} cores${crossOriginIsolated ? '' : ' (more are not allowed here)'}, ${navigator.userAgent}`);
 out.textContent = lines.join('\n');
 document.title = 'Falling Sand: timings done';
 </script>

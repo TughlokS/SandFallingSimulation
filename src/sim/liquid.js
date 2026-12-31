@@ -24,7 +24,7 @@ export function updateLiquid(w, i, x, y, c, type) {
             reactWater(w, i, x, y);
         } else if (type === TYPE.OIL) {
             if (w.life[i] > 0) { if (burnOil(w, i, x, y, c)) return; }
-            else if (w.life[i] < 0) { w.life[i]++; w.nextAwake[c] = 1; } // just put out
+            else if (w.life[i] < 0) { w.life[i]++; w.stayAwake(c); } // just put out
         } else if (reactAcid(w, i, x, y, c)) return;
     }
     flow(w, i, x, y, c, type);
@@ -56,7 +56,7 @@ export function flow(w, i, x, y, c, type) {
     // Sink through lighter liquids and lighter powders, so ash floats.
     const under = cells[i + width];
     if (STATE_OF[under] !== STATE.STATIC && DENSITY[under] < DENSITY[type]) {
-        w.nextAwake[c] = 1;
+        w.stayAwake(c);
         sinkThrough(w, i, x, y, type);
         return;
     }
@@ -65,7 +65,7 @@ export function flow(w, i, x, y, c, type) {
     const way = slideWay(w, i, x, type);
     if (way !== 0) {
         const wet = !OPEN[cells[i + width + way]];
-        if (wet && w.rand() < MIX_DRAG) { w.nextAwake[c] = 1; sinksOn(w, i, type); return; }
+        if (wet && w.rand() < MIX_DRAG) { w.stayAwake(c); sinksOn(w, i, type); return; }
         w.move(i, x, y, i + width + way, x + way, y + 1);
         const to = i + width + way;
         vx[to] = clampFlow(vx[to] + way * PUSH * w.ticks);
@@ -145,7 +145,7 @@ function glide(w, i, x, c, pull) {
             if (v < 4 && v > -4) { vx[i] = 0; return; }
         }
     }
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     slip(w, i, x, v);
 }
 
@@ -184,9 +184,9 @@ function slip(w, i, x, v) {
 
 // A lower spot can open up far from water that is already asleep, so while any
 // liquid is still flowing, the edges of every pool are checked now and then.
-export function wakePoolEdges(w) {
+export function wakePoolEdges(w, from = 0, to = w.height) {
     const { cells, width, height } = w;
-    for (let y = 0; y < height - 1; y++) {
+    for (let y = from; y < Math.min(to, height - 1); y++) {
         for (let x = 0, i = y * width; x < width; x++, i++) {
             if (!THIN[cells[i]]) continue;
             if ((x > 0 && OPEN[cells[i - 1]]) || (x < width - 1 && OPEN[cells[i + 1]])) {
@@ -244,13 +244,13 @@ export function updateLava(w, i, x, y, c, type) {
     // it sleeps, and only its heat goes on.
     if (vy[i] === 0 && (y === 0 || cells[i - width] === type) && (y === height - 1 || (cells[i + width] === type && vy[i + width] === 0)) &&
         (x === 0 || cells[i - 1] === type) && (x === width - 1 || cells[i + 1] === type)) return;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (w.reacting) spit(w, i, x, y);
     const start = i, falling = fall(w, i, x, y, c, type) === FALLING;
     i = w.landed;
     if (!falling) vy[i] = speedBelow(w, i);
     // It gains speed before it moves. The rest of the pool above follows, also when that chunk sleeps.
-    if (vy[start] !== 0 && y > 0 && y % CHUNK === 0 && cells[start - width] === type) w.nextAwake[c - w.chunksX] = 1;
+    if (vy[start] !== 0 && y > 0 && y % CHUNK === 0 && cells[start - width] === type) w.stayAwake(c - w.chunksX);
     if (falling) return;
     y = (i / width) | 0;
     const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF)), enters = ENTERS[type];

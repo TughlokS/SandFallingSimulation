@@ -25,7 +25,7 @@ export function updateSludge(w, i, x, y, c) {
     if (y === height - 1 || sift(w, i, x, y, c, TYPE.SLUDGE)) return;
     const under = cells[i + width];
     if (STATE_OF[under] !== STATE.STATIC && DENSITY[under] < DENSITY[TYPE.SLUDGE]) {
-        w.nextAwake[c] = 1;
+        w.stayAwake(c);
         const sinks = w.rand() < 0.3;
         if (sinks) w.move(i, x, y, i + width, x, y + 1);
         sinksOn(w, sinks ? i + width : i, TYPE.SLUDGE);
@@ -33,7 +33,7 @@ export function updateSludge(w, i, x, y, c) {
     }
     const way = slideWay(w, i, x, TYPE.SLUDGE);
     if (way !== 0) {
-        w.nextAwake[c] = 1;
+        w.stayAwake(c);
         if (w.rand() < 0.35 * w.ticks) w.move(i, x, y, i + width + way, x + way, y + 1);
         return;
     }
@@ -44,7 +44,7 @@ function creep(w, i, x, y, c) {
     const first = w.rand() < 0.5 ? 1 : -1;
     const way = dropAhead(w, i, x, first) ? first : dropAhead(w, i, x, -first) ? -first : 0;
     if (way === 0) return;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (w.rand() < CREEPS * w.ticks) w.move(i, x, y, i + way, x + way, y);
 }
 

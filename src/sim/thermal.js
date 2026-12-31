@@ -6,15 +6,15 @@
 
 import {
     TYPE, STATE, STATE_OF, OPEN, AMBIENT, START, CAP, LOW, HIGH, LOW_DONE, HIGH_DONE, LOW_TO, HIGH_TO,
-    HOPS, GAS_STOPS, GAS_MOST, GAS_COST, FLAME_MAX, SPARED, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, DROP, IN_WATER, isDamp
+    HOPS, GAS_STOPS, GAS_MOST, GAS_COST, FLAME_MAX, SPARED, FUEL, AUTO, BURNS, ACTS, CRACKS_AT, CRACKS, POROUS, OILY, IN_WATER, isDamp
 } from '../elements.js';
-import { CHUNK, CHUNK_BITS } from './world.js';
+import { CHUNK, CHUNK_BITS, LATE } from './world.js';
 import { boilAcid } from './acid.js';
 import { arm } from './blast.js';
 import { hasAir, breathes, ignite } from './burning.js';
 import { shatter } from './glass.js';
 import { vent } from './mud.js';
-import { store } from './soak.js';
+import { store, count } from './soak.js';
 
 const SETTLED = 0.5;       // degrees from room temperature that no longer matter
 const REDDENS = 430;       // from here on the picture changes with the temperature
@@ -27,6 +27,7 @@ const FILM = 300;          // water and acid flash to steam on anything this hot
 const BURNS_IN = 0.15;     // share of the way burning fuel gets to its flame temperature in a pass
 const MOST_LOST = 0.4;     // share of its heat anything can lose to the air in a pass
 const DRYING = 12, DRYING_WOOD = 8; // joules it takes to boil off one unit of water
+const CRACK = 40;          // cells of glass that break at once
 const CHARS = 0.01;        // chances per pass
 const SWALLOWS = 0.01;
 const SWALLOW_COST = 100;  // joules lava spends on a particle of ash
@@ -45,19 +46,43 @@ HOPS.forEach((far, type) => { if (far !== 0) METALS.push(type); });
 
 // One tick of heat.
 export function heatPass(w) {
-    const { warm, chunksX, chunkCount, torch } = w, { every } = w.heatRates;
+    const { warm, chunkCount, torch } = w, { every } = w.heatRates;
     const tick = w.heatTick++ / every;
     if (tick % 1 !== 0) return;
     if (torch !== null) markTorched(w, torch);
-    const group = tick & 3, pass = tick >> 2;
-    for (let c = 0; c < chunkCount; c++) {
+    if (w.crew !== null) {
+        let due = 0;
+        for (let c = 0; c < chunkCount; c++) due += warm[c];
+        if (w.crew.pays(due / 4)) {
+            w.crew.heat(tick);
+            return catchUp(w);
+        }
+    }
+    for (let cy = tick >> 1 & 1; cy < w.chunksY; cy += 2) heatRow(w, tick, cy);
+}
+
+// The chunks of this tick in a row of chunks. No two rows of a tick touch, so cores can share them out.
+export function heatRow(w, tick, cy) {
+    const { warm, chunksX } = w, pass = tick >> 2;
+    for (let cx = tick & 1; cx < chunksX; cx += 2) {
+        const c = cy * chunksX + cx;
         if (warm[c] === 0) continue;
-        const cx = c % chunksX, cy = (c / chunksX) | 0;
-        if (((cx & 1) | (cy & 1) << 1) !== group) continue;
         conduct(w, c, cx, cy, (pass & 1) === 0);
         w.copied[c] = 0;
         if (pass % SAVE_EVERY === 0) w.changed[c] = 1;
     }
+}
+
+// Glass that cracked and steam that came out while several cores worked on the heat. A crack
+// and a puff of steam can get far, so they waited for the end.
+function catchUp(w) {
+    const { counts, sinking, width } = w;
+    for (let k = 0; k < counts[LATE]; k++) {
+        const what = sinking[k];
+        if (what < 0) shatter(w, ~what, CRACK);
+        else vent(w, what, what % width, (what / width) | 0);
+    }
+    counts[LATE] = 0;
 }
 
 function markTorched(w, { x, y, size }) {
@@ -270,7 +295,7 @@ function steamOff(w, i, x, y, a, now) {
     const units = Math.min(-life[i], (now - 100) * CAP[a] / (FUEL[a] ? DRYING_WOOD : DRYING) + w.rand() | 0);
     if (units === 0) return 100;
     store(w, i, x, y, IN_WATER, -life[i] - units);
-    if ((w.steamed += units) >= DROP) { w.steamed -= DROP; vent(w, i, x, y); }
+    if (count(w.steamed, 0, units)) { if (w.putsOff) w.putOff(i); else vent(w, i, x, y); }
     if (a === TYPE.WET_SAND && w.cells[i] === TYPE.SAND && lavaBeside(w, i, x, y) >= 0 && w.rand() < BAKES) w.set(i, x, y, TYPE.STONE);
     return 100;
 }
@@ -320,6 +345,6 @@ function react(w, i, x, y, a, now, lit, seared, torched) {
 }
 
 export function crack(w, i, x, y) {
-    if (w.cells[i] === TYPE.GLASS) shatter(w, i, 40);
+    if (w.cells[i] === TYPE.GLASS) { if (w.putsOff) w.putOff(~i); else shatter(w, i, CRACK); }
     else w.set(i, x, y, TYPE.GRAVEL);
 }

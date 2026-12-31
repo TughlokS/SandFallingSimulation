@@ -12,19 +12,19 @@ Status is one of: not started, in progress, waiting for Tughlok's test, done, dr
 | --- | --- | --- | --- |
 | [1. Graphics card colors the picture](#1-graphics-card-colors-the-picture) | done | [13](https://github.com/TughlokS/SandFallingSimulation/pull/13) | picture takes 0.3 to 2.0 ms instead of 9 to 45 |
 | [2a. Stop working where nothing can happen](#2a-stop-working-where-nothing-can-happen) | done | [15](https://github.com/TughlokS/SandFallingSimulation/pull/15) | moving takes 12 ms instead of 77 for packed nano bots, 27 instead of 83 for loose ones, 6 instead of 17 for packed molten metal, 15 instead of 76 for packed steam |
-| [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started | | |
 | [3. Cheap rewind and undo](#3-cheap-rewind-and-undo) | done | [14](https://github.com/TughlokS/SandFallingSimulation/pull/14) | rewind takes 1.2 to 2.3 ms instead of 7 to 24 |
-| [4. Several cores](#4-several-cores) | not started | | |
+| [4. Several cores](#4-several-cores) | waiting for Tughlok's test | [19](https://github.com/TughlokS/SandFallingSimulation/pull/19) | moving takes 5 ms instead of 12 for packed nano bots, 9 instead of 27 for loose ones, 25 instead of 65 for falling molten metal, 7 instead of 15 for packed steam, 18 instead of 45 to 48 for falling sand and water |
 | [5a. WebAssembly: falling powders, and the setup](#5a-falling-powders-and-the-setup) | not started | | |
 | [5b. WebAssembly: water, oil and acid](#5b-water-oil-and-acid) | not started | | |
 | [5c. WebAssembly: lava and molten metal](#5c-lava-and-molten-metal) | not started | | |
 | [5d. WebAssembly: nano bots](#5d-nano-bots) | not started | | |
+| [2b. Swarm rests as one](#2b-swarm-rests-as-one) | not started, only if nano bots are still slow | | |
 | [5e. WebAssembly: gases](#5e-gases) | not started | | |
 | [5f. WebAssembly: heat](#5f-heat) | not started | | |
 | [6. Big blocks fall as one piece](#6-big-blocks-fall-as-one-piece) | not started | | |
 | [7. Heat on the graphics card](#7-heat-on-the-graphics-card) | not started, only if heat is still slow after 5f | | |
 
-Do them in this order. 5b to 5f need 5a, and their order can change if new timings say so.
+Do them in this order. 5b to 5f need 5a, and their order can change if new timings say so. 2b comes after 5d since 2026-12-31, on Tughlok's word, and only if nano bots are still slow then.
 
 ## Timings
 
@@ -88,6 +88,35 @@ After step 2a, with steps 1 and 3, measured on Tughlok's PC on 2026-12-31. The P
 | Sand, falling | 44.2 | 45.1 | 46 | 47 |
 | Sand, one big block | 23.7 | 23.9 | 25 | 25 |
 
+After step 4, measured on Tughlok's PC on 2026-12-31, commit `760737f`, in Claude's browser pane. After it only comments, the picture check and the size of the shared memory changed. "Before" is the same copy with `?cores=1`, "after" is what the game picks there, 5 cores. Single runs, minutes apart:
+
+| Full screen of | Moving before | Moving after | Total before | Total after | Target |
+| --- | --- | --- | --- | --- | --- |
+| Nano bots, packed | 11.9 | 4.8 | 14.0 | 7.2 | 12 |
+| Nano bots, loose | 26.5 | 8.6 | 28.5 | 10.6 | 17 |
+| Molten metal, packed | 5.9 | 1.7 | 6.7 | 2.6 | 8 |
+| Molten metal, falling | 64.8 | 24.9 | 67.6 | 27.4 | 31 |
+| Steam, packed | 14.9 | 6.8 | 17.7 | 9.8 | 23 |
+| Eight materials, falling | 48.4 | 26.1 | 50.6 | 28.3 | 28 |
+| Water, falling | 48.4 | 17.6 | 50.5 | 19.5 | |
+| Sand, falling | 44.7 | 17.6 | 46.6 | 19.5 | |
+| Sand, one big block | 24.6 | 8.5 | 25.6 | 9.4 | |
+
+Moving with other numbers of cores on the same PC, the same day (`9d821f6` and `dfcf726`). Means over four to seven runs, each the best of three rounds. 1 and 2 are from one run. With 10, 12 and 16 it was no faster than with 8:
+
+| Full screen of | 1 | 2 | 4 | 5 | 6 | 7 | 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Nano bots, packed | 12.5 | 8.3 | 5.4 | 4.0 | 4.4 | 4.5 | 4.3 |
+| Nano bots, loose | 27.4 | 17.5 | 10.1 | 9.2 | 8.9 | 7.8 | 7.7 |
+| Molten metal, packed | 6.1 | 3.8 | 2.1 | 1.9 | 1.7 | 1.6 | 1.6 |
+| Molten metal, falling | 65.8 | 37.3 | 22.6 | 19.1 | 22.8 | 19.0 | 21.2 |
+| Steam, packed | 14.7 | 8.4 | 5.0 | 4.9 | 4.4 | 4.3 | 5.0 |
+| Eight materials, falling | 49.6 | 28.5 | 21.7 | 22.9 | 25.3 | 26.6 | 32.2 |
+| Water, falling | 48.1 | 28.4 | 16.9 | 16.7 | 16.1 | 15.4 | 19.8 |
+| Sand, falling | 44.7 | 25.7 | 15.2 | 15.2 | 14.2 | 14.2 | 15.5 |
+| Sand, one big block | 24.4 | 15.6 | 9.9 | 10.5 | 8.1 | 9.3 | 9.6 |
+| All together | 293 | 174 | 109 | 104 | 106 | 103 | 117 |
+
 Estimated totals. Only the first column is measured. The rest is that column divided by the gains in the trials, which ran on a cloud machine with 4 cores:
 
 | Full screen of | Today | After 1 | After 2a | After 3 | After 4 | After all of 5 |
@@ -107,7 +136,7 @@ Add a table with the date and commit here after every item. Don't overwrite old 
 
 ## How to run the timings
 
-**On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, which also works in the game itself. With the card, `picture` only counts what the game's own thread spends.
+**On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, and `?cores=1` uses one core. Both also work in the game itself. `?cores=1,4,8` compares how long moving takes with each number of cores. With the card, `picture` only counts what the game's own thread spends.
 
 **Anywhere, to compare two versions on one machine.** Never compare numbers from two machines.
 
@@ -117,6 +146,8 @@ node perf/rules.mjs . ../baseline              moving only, all scenes; add a wo
 node perf/history.mjs . ../baseline            rewind and undo, all scenes; add a word to filter
 node perf/profile.mjs "nano bots, packed"      which functions take the time
 node perf/behavior.mjs ../baseline             does it still behave the same (about a minute)
+node perf/cores.mjs 4                          do sand and water fall as far with four cores (about two minutes)
+node perf/behavior.mjs cores 4                 everything else with four cores (about eight minutes; add a part to split it)
 npm test
 ```
 
@@ -128,8 +159,8 @@ If a target can't be checked on Tughlok's PC in the session, write the cloud num
 
 ## Conditions for every item
 
-1. **Tests.** `npm test` passes, all 272 and any new ones. Two tests in `tests/reactions.test.js` depend on chance, also in today's code: with 32 other seeds, "water puts out burning wood under water" failed 13 times and "sand smothers burning oil, burning wood and flames" 5 times. If a change makes one of them fail, run both versions with the same 32 seeds (`SEED=100` and up). It passes if the new version fails no more often than chance explains. Don't loosen or skip a test.
-2. **Behavior.** `node perf/behavior.mjs ../baseline` reports nothing as CHANGED. It checks the falling speed and top speed of every powder and liquid that falls, with one tick and two ticks a step. It also checks how long wood and oil burn, how fast a fire spreads, and how fast a swarm eats wood, all with one tick and two. Its `rules` part has one small scene for each other rule that moves something or passes heat on. Its worlds are small, so it doesn't cover several cores or the slower heat passes of worlds over 600,000 cells.
+1. **Tests.** `npm test` passes, all 315 and any new ones. Two tests in `tests/reactions.test.js` depend on chance, also in today's code: with 32 other seeds, "water puts out burning wood under water" failed 13 times and "sand smothers burning oil, burning wood and flames" 5 times. If a change makes one of them fail, run both versions with the same 32 seeds (`SEED=100` and up). It passes if the new version fails no more often than chance explains. Don't loosen or skip a test.
+2. **Behavior.** `node perf/behavior.mjs ../baseline` reports nothing as CHANGED. It checks the falling speed and top speed of every powder and liquid that falls, with one tick and two ticks a step. It also checks how long wood and oil burn, how fast a fire spreads, and how fast a swarm eats wood, all with one tick and two. Its `rules` part has one small scene for each other rule that moves something or passes heat on. Its worlds are small, so this doesn't cover several cores or the slower heat passes of worlds over 600,000 cells. For several cores, run `node perf/cores.mjs 4` and `node perf/behavior.mjs cores 4` as well, after every change to a rule or to `src/sim/crew.js`.
 3. **Nothing gets slower.** No scene in `perf/` takes more than 5% longer than before the item, beyond noise.
 4. **Same speed of play.** Things fall equally far per second at every refresh rate, and with one tick or two per step.
 5. **Still works everywhere.** Phones, and browsers without the new feature, fall back to what the game does today.
@@ -208,14 +239,6 @@ The trial counts the materials of all blocks anew on every step. Keep the lists 
 - **For the other steps:** whatever writes to `cells` directly has to call `World.addKind` or `World.takeStock`, and that goes for WebAssembly and other cores too. In `World.awake`, 2 is a pool that dozes: `step` skips it until something wakes it in the same step. `perf/trials/several-cores.patch` still holds the trial's version of 2a, so take only the cores from it.
 - **Not better:** everything that falls. Falling molten metal, water and sand measured 0 to 4% slower, which is within the noise. One charge anywhere on the screen makes all bots look around again, as before.
 
-### 2b. Swarm rests as one
-
-Store the moment each bot runs out instead of counting every bot down 60 times a second. A block deep in a swarm sleeps until its first bot is due, or until food, a flame, a charge or an explosion comes near.
-
-- **Target (goal):** at most half of the `moving` time after 2a, for packed and loose nano bots.
-- **Tests:** all, above all "fire sets off a swarm of nano bots in a chain", "a nano bot with nothing to eat explodes and is gone" and the nano bots in `electric` and `jet`. Add tests that undo, rewind, resize and pause keep every bot's time left.
-- **Must not change:** bots still run out one by one after 1.5 to 3 seconds without food, never a whole block at once. Eating, chain explosions, and fire or charge setting off a swarm. Bots at the edge or near anything else still wander.
-
 ### 3. Cheap rewind and undo
 
 Save a frame for rewind with a small WebAssembly routine, and let undo copy only the blocks that changed since the last copy.
@@ -245,6 +268,24 @@ Cut the world into upright stripes 128 cells wide. All even stripes run at once,
 - **Needs:** the headers `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`, from `serve.py` and from a `_headers` file on Cloudflare. GitHub Pages can't send them, so the game stays on one core there. Narrow worlds, such as phones, do too.
 
 The trial leaves out what has to be shared between cores: the list `w.sinking` of what gets a second try, flying particles, the counters for soaked and steamed liquid, and charge.
+
+**What was built (2026-12-31).** Not stripes. `src/sim/crew.js` lets every core take one row, and each row follows the one below it, 144 cells behind. Nothing reaches that far, so everything happens in the same order as with one core. The way through a row still changes by chance, and a row that goes against the others is done in pieces, cut only where no two grains want the same gap (`canCut` in `step.js`).
+
+- **Why not stripes:** packed sand fell 3 to 5% less far with them, with one tick a step. With one core, the grain right above a gap never gets it first, and along the edge of a stripe it can. Tiles with sloping sides still lost 1 to 3%. Giving 8 or more rows in a row the same direction lost 2 to 3%.
+- **Sand and water:** all 32 measurements are within 0.3% of one core, and could be off by 0.6% at most, counting chance. `perf/cores.mjs` measures it: loose, packed, falling on a table and off it, and sinking, with one tick and two. It fails when a difference could be 0.9%. With falling made 1% slower on purpose it reported 20 of the 32 as too far off, all eight loose ones at 1.1 to 1.2%.
+- **The rest:** every scene of `behavior.mjs` in wide worlds, one core against four, shows nothing changed.
+- **Always the same:** with the same random numbers, 2, 3 and 4 cores end cell for cell the same, unless something flies, soaks in or carries charge. There the order in which cores come is luck.
+- **What the trial left out:** things that sink go on a list per row and get their second try in the same order. Flying particles, charge, and the counters for soaked and steamed liquid use atomic operations. While heat is shared out, cracks in glass and steam that comes out wait until all are done. `tests/cores.test.js` has 21 tests, also for undo, resize, and helpers that hang or never come.
+- **Cores:** 5, or half of what the computer has if that is less. On Tughlok's PC, 5 to 7 are equally fast over all scenes, within the noise, and more is worse for mixed scenes: one slow core holds up all rows behind it. Worlds narrower than 512 cells stay on one.
+- **Targets:** met, except that eight materials took 28.3 ms of 28 in that run. The best of three rounds is about 3 ms lower.
+- **One core** does cell for cell the same as `bd88b0f` in 60 random scenes, and every scene takes at most 5% longer, on a cloud machine. Two things made it up to 15% slower at first: a call for every row instead of one for all, and bots that asked the shared counter for charge.
+- **What was slow at first:** writing a mark that was already there, such as `nextAwake[c] = 1`, made every other core wait. Checking first took four cloud cores from about 1.5 times as fast as one to about 3 times. Use `World.stayAwake`.
+- **Headers:** `serve.py` and `_headers` send them, and Cloudflare does, as seen on Tughlok's PC. Everything the site loads is its own, so nothing is blocked: page, fonts, icons and helpers all load, checked in Chrome. Without the headers the game starts as before, with one core. Anything loaded from another site later has to agree to it, or it is blocked.
+- **Drawing:** the graphics card reads the shared memory in Chrome. Where a browser refuses, `card-renderer.js` copies first. `same-picture.html` finds the same picture both ways (`?copies`), on a software renderer.
+- **Chance:** "water puts out burning wood under water" fails with the usual random numbers, as before on `speed`. With seeds 100 to 131 it fails 12 times in both versions.
+- **Found on the way, not changed:** packed sand comes loose much later with one tick a step than with two. After 0.6 s it is 41 cells down with one, and 101 with two. It was so before step 4. But several cores make the game use one tick a step more often, so a full screen of packed sand can fall slower than it did on one core. Changing that is for Tughlok to decide.
+- **For the other steps:** compiled rules have to work on one piece of a row at a time, in memory that threads share (see 5a).
+- **Not tested:** a real phone, Safari and Firefox, and computers with 4 cores or fewer.
 
 ### 5. WebAssembly, one rule at a time
 
@@ -282,6 +323,16 @@ The build, loading, the fallback, the arrays in WebAssembly memory, the loop ove
 
 - **Target:** loose nano bots take 10 ms or less in total, packed 12 or less. The trial was twice as fast as 2a for loose bots, but left out explosions.
 - **Must not change:** which food they choose, how long hard things take, what kills them.
+
+#### 2b. Swarm rests as one
+
+Only if nano bots are still slow after 5d. Otherwise mark it as dropped.
+
+Store the moment each bot runs out instead of counting every bot down 60 times a second. A block deep in a swarm sleeps until its first bot is due, or until food, a flame, a charge or an explosion comes near.
+
+- **Target (goal):** at most half of the `moving` time after 5d, for packed and loose nano bots.
+- **Tests:** all, above all "fire sets off a swarm of nano bots in a chain", "a nano bot with nothing to eat explodes and is gone" and the nano bots in `electric` and `jet`. Add tests that undo, rewind, resize and pause keep every bot's time left.
+- **Must not change:** bots still run out one by one after 1.5 to 3 seconds without food, never a whole block at once. Eating, chain explosions, and fire or charge setting off a swarm. Bots at the edge or near anything else still wander.
 
 #### 5e. Gases
 
@@ -341,15 +392,15 @@ What failed or gave too little:
 - **One 8-byte number per cell** instead of separate arrays: about 7% in WebAssembly. Not worth changing everything for.
 - **Checking gas before the random numbers** did much less for loose steam (55 to 44 ms) than for packed steam.
 - **2a does nothing for falling sand.** Only steps 4 and 5 help what really moves.
-- **Cores did not match at first.** Sand and water fell at slightly other speeds, see step 4. The end result was the same.
+- **Upright stripes for several cores.** Sand and water fell at slightly other speeds. Step 4 was built another way.
 
 Good to know:
 
-- WebGL takes shared memory in Chrome. [Safari can't](https://caniuse.com/wf-webgl-sab), so step 1 needs an extra copy there after step 4.
+- WebGL takes shared memory in Chrome. [Safari can't](https://caniuse.com/wf-webgl-sab), so there it gets a copy since step 4.
 - The graphics card took about 8 ms until a picture was done, with all arrays sent whole and a readback. At 200 Hz a frame lasts 5 ms, so send only what changed.
 - [GitHub Pages can't send headers](https://github.com/orgs/community/discussions/13309).
 - Things cross the screen half as fast at 0.5x as at 1x. Scaling gravity to match is a separate choice for Tughlok, and would need new timings.
-- Not measured on the PC: cores, WebAssembly and 2a.
+- Not measured on the PC: WebAssembly.
 
 ## Files kept from the trials
 
@@ -360,9 +411,11 @@ Good to know:
 | `perf/history.mjs` | Times rewind and undo in Node, for several versions side by side |
 | `perf/profile.mjs` | Which functions take the time |
 | `perf/behavior.mjs` | Compares how two versions behave |
+| `perf/cores.mjs` | Compares how far sand and water fall with one core and with several |
+| `perf/node-crew.mjs` | Several cores in Node, for the checks and the tests |
 | `perf/scenes.js` | The full screens they all use |
 | `perf/trials/smarter-rules.patch` | 2a. `git apply` it on `7fc2e94` |
-| `perf/trials/several-cores.patch` | 2a and 4, on `7fc2e94`. Adds `cores/`: `times.mjs nanobot:1,sand:.8` for timings, `same.mjs` to compare one core with four, and `browser.cjs` for a real browser, with `isolated.py` as its server |
+| `perf/trials/several-cores.patch` | 2a and 4, on `7fc2e94`. Both are built now, and 4 in another way, so only of use for `browser.cjs`. Adds `cores/`: `times.mjs nanobot:1,sand:.8` for timings, `same.mjs` to compare one core with four, and `browser.cjs` for a real browser, with `isolated.py` as its server |
 | `perf/same-picture.html` | Compares the picture with and without the graphics card |
 | `perf/trials/grains.c`, `grains.mjs`, `grains-cores.mjs` | Steps 5a and 5d: falling sand and wandering bots, on one core and several |
 | `perf/trials/build.sh` | Compiles the C files, with clang and wasm-ld |

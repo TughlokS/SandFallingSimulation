@@ -2,6 +2,7 @@
 
 import { World } from './sim/world.js';
 import { step } from './sim/step.js';
+import { Crew, coresFor, browserHelper } from './sim/crew.js';
 import { createRenderer } from './render/card-renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
@@ -35,7 +36,9 @@ export class Game extends EventTarget {
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
 
         const { columns, rows } = this.visibleCells();
-        this.world = new World(columns, rows, (Math.random() * 0x7fffffff) | 0);
+        const cores = coresFor(new URLSearchParams(location.search).get('cores')); // ?cores=1 turns the others off
+        this.world = new World(columns, rows, (Math.random() * 0x7fffffff) | 0, cores > 1);
+        if (cores > 1) new Crew(this.world, cores - 1, browserHelper);
         this.renderer = createRenderer(canvas, this.world);
         this.undoHistory = new UndoHistory(this.world);
         this.playback = new Playback(this.world);
