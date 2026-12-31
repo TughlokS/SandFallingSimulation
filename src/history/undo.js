@@ -1,9 +1,16 @@
 // Undo and redo. Each entry is the whole scene as it was just before an action,
-// so clearing, erasing and drawing over things can all be taken back.
+// so clearing, erasing and drawing over things can all be taken back. Entries share the
+// chunks that did not change between them, see World.snapshot.
 
 const MAX_ENTRIES = 100;
 const MAX_BYTES = 64 * 1024 * 1024;
-const bytes = s => s.data.byteLength + s.temps.byteLength + s.runs.byteLength + (s.flying?.byteLength ?? 0);
+// The particles an entry holds that the one after it doesn't share: what dropping it frees.
+// The bits for where they are come on top, at most 128 bytes a chunk.
+function bytes({ chunks, flying }, next) {
+    let total = flying?.byteLength ?? 0;
+    for (let c = 0; c < chunks.length; c++) if (chunks[c] !== null && chunks[c] !== next?.chunks[c]) total += chunks[c][0] * 6;
+    return total;
+}
 
 export class UndoHistory {
     constructor(world) {
@@ -16,8 +23,8 @@ export class UndoHistory {
     record() {
         this.past.push(this.world.snapshot());
         this.future.length = 0;
-        let total = this.past.reduce((sum, s) => sum + bytes(s), 0);
-        while (this.past.length > 1 && (this.past.length > MAX_ENTRIES || total > MAX_BYTES)) total -= bytes(this.past.shift());
+        let total = this.past.reduce((sum, s, k) => sum + bytes(s, this.past[k + 1]), 0);
+        while (this.past.length > 1 && (this.past.length > MAX_ENTRIES || total > MAX_BYTES)) total -= bytes(this.past.shift(), this.past[0]);
     }
 
     undo() { return this.swap(this.past, this.future); }
