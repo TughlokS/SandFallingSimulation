@@ -12,6 +12,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/remember.js` | Keeps sizes, the cell size and the material in the browser for the next visit |
 | `src/sim/world.js` | The grid, the 32x32 chunks, snapshots and resizing |
 | `src/sim/step.js` | One physics step. The other files in `sim/` hold the rules for each kind of element. |
+| `src/sim/crew.js`, `crew-worker.js` | Several cores for one world: who does which row, and what the helpers run |
 | `src/sim/motion.js` | Gravity, falling speed and landing |
 | `src/sim/thermal.js` | Temperature: how heat flows, and what melts, freezes, boils or lights |
 | `src/sim/soak.js` | Water and oil inside sand, gravel, ash and wood, and grains that trickle into coarser ones |
@@ -31,6 +32,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/ui/ruler.js`, `ruler-shapes.js` | The slider of every setting and the bubble with sand beside it, and what they show |
 | `src/ui/slide-menu.js` | Hold, slide and let go, or tap: how the library and More open |
 | `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band with its pill |
+| `serve.py`, `_headers` | The server for your computer, and the headers for Cloudflare |
 | `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
 
@@ -40,7 +42,13 @@ How to run and test the game is in the [README](../README.md).
 - A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table.
 - Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. What sinks in a liquid then gets its second try after everything had its first (`sinksOn` in `motion.js`). Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
-- A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.
+- A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.stayAwake(c)`, or it may never run again.
+- In wide worlds several cores work on one step. The page's thread calls them in for the big loops and waits, so code outside a step needs to know nothing of it. A rule that runs inside a step has to keep to this:
+  - Reach at most 64 cells to the side (`BEHIND` in `crew.js` is twice that and a bit). Heat, soaking and the check of pool edges are shared out by rows of chunks instead, so they may reach at most into the chunk beside theirs. What gets further waits with `World.putOff`.
+  - A counter or list for the whole world lives in `World.counts` or another shared array, and goes up with `Atomics`. A plain field of `World` is a copy of its own in every core.
+  - Read a mark before writing it, as `World.stayAwake` does. Writing what is already there makes the other cores wait, and that cost half the gain.
+  - After a change to a rule, run `node perf/cores.mjs 4` and `node perf/behavior.mjs cores 4`. `?cores=1` in the address of the game uses one core.
+- Several cores need the headers in `serve.py` and `_headers`. With them the browser blocks everything from other sites that doesn't agree to it, so keep fonts, pictures and scripts in this folder. GitHub Pages can't send headers, so the game runs on one core there, and so it does in worlds narrower than 512 cells.
 - A chunk with only lava, or only molten metal, sleeps too when none of it can flow. Its heat goes on, and `step` still sets `redraw` for it so that it shimmers. `redraw` without `changed` means that no particle moved.
 - `World.kinds` has a bit for every material that is in a chunk. Nano bots and gas read it with `World.kindsAround`, so they only look around when there is something to find. It may name what is gone, but it must never leave out what is there. Whatever writes to `cells` directly has to add to it, or call `World.takeStock` for the chunk. `tests/idle.test.js` checks that.
 - Change cells through `World.set`, `World.move` or `World.paint`, which wake the right chunks and keep `World.kinds` up to date.
