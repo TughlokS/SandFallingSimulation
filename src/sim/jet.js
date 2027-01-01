@@ -13,7 +13,9 @@ export const canShoot = type => !!BY_ID[type].shot;
 
 // Every step in force multiplies the speed, so both gentle and huge forces are easy
 // to aim for. Force goes from 0 to 1.
-export const speedFor = (shot, force) => Math.pow(shot.top, force);
+export const speedFor = (shot, force) => Math.pow(shot.top, drive(shot, force));
+// What a force does inside the jet. A material with a limit never gets all of its power.
+const drive = (shot, force) => force * (shot.limit ?? 1);
 
 // How hot a jet is at this share of its top speed. Friction heat grows with the square of
 // the speed, as in real life, only much more of it, so that it matters.
@@ -24,7 +26,7 @@ export const jetTemp = ({ hot, rub }, rate, own) => hot ? hot[0] + hot[1] * rate
 // is left alone, to 1, a fan.
 const WIDEST = 0.8;
 export function spreadFor(shot, force, setting) {
-    const own = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - force) ** 1.5;
+    const own = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - drive(shot, force)) ** 1.5;
     return setting <= 0.5 ? own * setting * 2 : own + (WIDEST - own) * (setting * 2 - 1) ** 2;
 }
 
@@ -45,8 +47,9 @@ const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
 export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot, life } = BY_ID[type];
     const speed = speedFor(shot, force);
-    const width = between(shot.width, force), spread = spreadFor(shot, force, setting);
-    let flow = between(shot.flow, force);
+    const power = drive(shot, force);
+    const width = between(shot.width, power), spread = spreadFor(shot, force, setting);
+    let flow = between(shot.flow, power);
     if (shot.beam) {
         const focus = focusOf(force, setting);
         if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
@@ -155,7 +158,7 @@ export function describe(type, force, setting = 0.5) {
     if (shot.hot?.[0] < 0) effect = shot.gentle;
     else if (type === TYPE.STEAM) effect = wood > 0.04 ? 'Strips wood' : shot.mass * rate > 0.6 ? 'Blows piles away' : shot.gentle;
     else if (heat >= VAPORIZES) effect = 'Vaporizes stone';
-    else if (heat * between(shot.flow, force) >= MELTS) effect = 'Melts stone';
+    else if (heat * between(shot.flow, drive(shot, force)) >= MELTS) effect = 'Melts stone';
     else if (heat > 0) effect = shot.gentle;
     else if (stone > 0.05) effect = 'Cuts stone';
     else if (stone > 0) effect = 'Wears stone down';

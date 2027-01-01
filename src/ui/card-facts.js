@@ -2,6 +2,7 @@
 // nothing in here touches the page, so it can be tested alone.
 
 import { TYPE, BY_ID, AMBIENT, isDamp } from '../elements.js';
+import { jetTemp, speedFor } from '../sim/jet.js';
 import { FILTERS } from './library-search.js';
 
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'];
@@ -24,8 +25,8 @@ export function ladder({ id, heat = {}, shot, brittle, life }, reading = null) {
     const add = (celsius, text, now = false) => rows.push({ celsius, text, now });
     if (reading) add(reading.celsius, reading.state ? `Now, ${reading.state}` : 'Now', true);
     else add(start, 'Usually', true);
-    const hot = shot?.beam?.hot ?? shot?.hot;
-    if (hot) add(hot[0] + hot[1], 'Full jet');
+    if (shot?.beam) add(shot.beam.hot[0] + shot.beam.hot[1], 'Full jet');
+    else if (shot?.hot) add(Math.round(jetTemp(shot, speedFor(shot, 1) / shot.top, start)), 'Full jet');
     if (high) add(high[0], whenHot(high[2]));
     if (low) add(low[0], whenCold(low[2]));
     if (fire) {

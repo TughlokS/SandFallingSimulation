@@ -27,6 +27,8 @@ test('the temperatures where something happens', () => {
     assert.deepEqual(says('lava'), ['1250 Usually *', '850 Turns into stone']);
     assert.deepEqual(says('wood'), ['950 Burning', '300 Catches fire', '20 Usually *']);
     assert.deepEqual(says('electricity'), ['27800 Full jet', '3000 Usually *']);
+    assert.deepEqual(says('fire'), ['3424 Full jet', '1100 Usually *']);
+    assert.deepEqual(says('steam'), ['180 Full jet', '105 Usually *']);
     assert.deepEqual(says('wet-sand'), ['100 Dries out', '20 Usually *']);
     assert.deepEqual(says('nanobot'), ['200 Explodes', '20 Usually *']);
 });

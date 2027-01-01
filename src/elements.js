@@ -21,8 +21,10 @@ export const TYPE = {
 // maxFall: top falling speed, in sixteenths of a cell per tick (16 = 120 cells a second).
 // hard: how well it stands up to being shot at. Stone has 60. From 100 on, no explosion breaks it.
 // brittle: [degrees, share of its hardness that is left when it is colder than that]
+// tough: gas breaks it only where it is brittle
 // shot: how it behaves when shot from the jet. Pairs are [gentlest, full force].
 //   top: speed at full force, in cells per tick (50 = 6000 cells a second)
+//   limit: share of the force that it gets at most, 1 when left out. Everything says that is 100%.
 //   rub: degrees it gains from friction at top speed
 //   hot: [degrees when slow, degrees gained at top speed], for what is hot by itself
 //   punch: how well one particle breaks hard things at top speed
@@ -118,14 +120,14 @@ export const ELEMENTS = [
         acid: [6, 0.035], hard: 60,
         heat: { c: 2.2, k: 1.7, high: [850, 2400, TYPE.LAVA], cracks: [450, 0.01], flameMax: 800, gone: 23000 } },
     { id: TYPE.STEEL, key: 'steel', label: 'Steel', aka: 'metal iron', group: 'static', rarity: 3, color: [126, 138, 152], density: 100, state: STATE.STATIC, grain: 1.1,
-        wire: [1.4, 28], acid: [6, 0.02], hard: 180, brittle: [-50, 0.25],
+        wire: [1.4, 28], acid: [6, 0.02], hard: 180, brittle: [-50, 0.25], tough: true,
         heat: { c: 3.9, k: 45, most: 600, hops: 6, air: 2, high: [1450, 2100, TYPE.MOLTEN_METAL], spares: METAL_SPARES, gone: 45000 } },
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', aka: 'log tree', group: 'static', rarity: 1, color: [139, 90, 43], density: 100, state: STATE.STATIC,
         acid: [4, 0.07], hard: 18,
         heat: { c: 1.1, k: 0.12, fire: { flash: 300, auto: 350, burns: 950 }, gone: 2700 },
         soak: WOOD_SOAKS },
     { id: TYPE.FIRE, key: 'fire', label: 'Fire', aka: 'flame', group: 'special', rarity: 3, color: [255, 69, 0], density: -1, state: STATE.FIRE, life: [80, 120], glow: true,
-        shot: { top: 50, hot: [1200, 4000], punch: 0, mass: 3, heat: [10, 24000], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], gentle: 'Sets wood on fire' },
+        shot: { top: 50, limit: 0.85, hot: [1200, 4000], punch: 0, mass: 3, heat: [10, 24000], flow: [5, 12], width: [4, 1], spread: [0.32, 0.002], drag: 0.03, lift: -0.25, fuse: [8, 65], gentle: 'Sets wood on fire' },
         heat: { start: 1100 } },
     { id: TYPE.ELECTRIC, key: 'electricity', label: 'Electricity', aka: 'lightning spark', group: 'special', rarity: 5, color: [140, 180, 255], density: -1, state: STATE.SPARK, life: [12, 30], glow: true,
         shot: { top: 50, reach: [14, 700], beam: { hot: [3000, 24800], joules: 300000 }, punch: 0, mass: 0, heat: [30, 2600], flow: [0.6, 2.4], width: [2, 1], spread: [0.35, 0.02], drag: 0, lift: 0, gentle: 'Runs through metal and water' },
@@ -311,7 +313,7 @@ for (const { id, soak } of ELEMENTS) {
 }
 
 export const HARD = new Float32Array(size);
-export const BRITTLE_AT = new Float32Array(size).fill(-Infinity), BRITTLE = new Float32Array(size);
+export const BRITTLE_AT = new Float32Array(size).fill(-Infinity), BRITTLE = new Float32Array(size), TOUGH = new Uint8Array(size);
 export const ACID_COST = new Uint8Array(size); // 0: acid leaves it alone
 export const ACID_RATE = new Float32Array(size);
 export const SMOTHER = new Float32Array(size);
@@ -319,6 +321,7 @@ export const LOSES = new Float32Array(size), WIRE_HEAT = new Float32Array(size);
 for (const e of ELEMENTS) {
     HARD[e.id] = e.hard ?? 0;
     if (e.brittle) [BRITTLE_AT[e.id], BRITTLE[e.id]] = e.brittle;
+    TOUGH[e.id] = e.tough ? 1 : 0;
     [ACID_COST[e.id], ACID_RATE[e.id]] = e.acid ?? [0, 0];
     SMOTHER[e.id] = e.smother ?? 0;
     if (e.wire) [LOSES[e.id], WIRE_HEAT[e.id]] = e.wire;
