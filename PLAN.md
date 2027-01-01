@@ -136,7 +136,7 @@ Add a table with the date and commit here after every item. Don't overwrite old 
 
 ## Lightning, jets and library (2027-01-01, not a step of this plan)
 
-Built on the branch `claude/project-thread-fxx81q`, which starts from `speed`. It waits for Tughlok's try-out and is not merged. `perf/behavior.mjs` against `speed`, `perf/cores.mjs 4` and `perf/behavior.mjs cores 4` find no difference, and the scenes of `perf/rules.mjs` take as long as before, as far as the noise of a cloud machine shows (up to 20% between runs).
+Merged into `speed` on Tughlok's word ([pull request 21](https://github.com/TughlokS/SandFallingSimulation/pull/21)). `perf/behavior.mjs` against `speed`, `perf/cores.mjs 4` and `perf/behavior.mjs cores 4` find no difference, and the scenes of `perf/rules.mjs` take as long as before, as far as the noise of a cloud machine shows (up to 20% between runs).
 
 What a tick of lightning costs there, in a world of 1720 x 650 cells, in ms, median and worst 1%:
 
