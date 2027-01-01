@@ -369,7 +369,7 @@ test('a sand jet wears a gravel pile down to sand', () => each((world, at) => {
 test('a laser through sand leaves a glass tube', () => each((world, at) => {
     const w = world();
     box(w, 40, 20, 60, 40, SAND);
-    jet(w, FIRE, 1, 60, 40);
+    jet(w, FIRE, 1, 360, 40); // slowly, see limit in elements.js
     assert.ok(w.count(GLASS) > 20, `${w.count(GLASS)}, ${at}`);
 }));
 

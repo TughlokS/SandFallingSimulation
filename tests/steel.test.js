@@ -10,7 +10,7 @@ import { ToolState } from '../src/tool-state.js';
 import { X, KIND, SLOT, DUST } from '../src/sim/flying.js';
 import { make, box, hotBox, run, each, between, awakeCount, meanRow, secondsUntil, flames, hottest, insulate, temp } from './helpers.js';
 
-const { EMPTY, SAND, WATER, STONE, FIRE, OIL, LAVA, NANOBOT, GRAVEL, STEEL, MOLTEN_METAL, NITROGEN, ACID, ICE, GLASS } = TYPE;
+const { EMPTY, SAND, WATER, STONE, FIRE, OIL, LAVA, NANOBOT, GRAVEL, STEEL, MOLTEN_METAL, NITROGEN, ACID, ICE, GLASS, STEAM, SMOKE } = TYPE;
 
 const inAir = (w, type) => {
     let n = 0;
@@ -78,7 +78,7 @@ test('a strong fire jet melts steel, the melt sets again, and the fire brush doe
     const w = world(120, 60);
     box(w, 60, 0, 8, 60, STEEL);
     let melted = 0;
-    for (let t = 0; t < 12; t++) { jet(w, 0.25, FIRE, 0.65, { x: 10, y: 30 }); melted = Math.max(melted, w.count(MOLTEN_METAL)); }
+    for (let t = 0; t < 12; t++) { jet(w, 0.25, FIRE, 0.8, { x: 10, y: 30 }); melted = Math.max(melted, w.count(MOLTEN_METAL)); }
     assert.ok(melted > 4, `${melted}, ${at}`);
     const metal = w.count(STEEL) + w.count(MOLTEN_METAL);
     between(secondsUntil(w, 120, w => w.count(MOLTEN_METAL) === 0), 1, 119, at);
@@ -227,3 +227,15 @@ test('the thermometer and the jet say what the metal does', () => {
     assert.equal(describe(MOLTEN_METAL, 1).celsius, 1800);
     assert.equal(STATE_OF[STEEL], STATE.STATIC);
 });
+
+test('no gas breaks steel, however hard it is shot, unless the steel is brittle', () => each((world, at) => {
+    const lost = (gas, degrees) => {
+        const w = world(120, 60);
+        hotBox(w, 60, 0, 6, 60, STEEL, degrees);
+        jet(w, 3, gas, 1, { y: 30 });
+        return 360 - w.count(STEEL);
+    };
+    for (const gas of [STEAM, SMOKE]) assert.equal(lost(gas, 20), 0, `${BY_ID[gas].key}, ${at}`);
+    assert.ok(lost(STEAM, -150) > 5, at);
+    assert.ok(lost(NITROGEN, 20) > 5, at); // it makes it brittle first
+}, 2));

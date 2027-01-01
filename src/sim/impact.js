@@ -6,7 +6,7 @@
 
 import {
     TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, SMOTHER, ACID_COST, AMBIENT, MAX_TEMP, START, CAP, BURNS, FUEL, GONE_AT,
-    BRITTLE_AT, BRITTLE, LOW_DONE, HIGH_TO, CRACKS_AT, CRACKS, HOLDS, IN_WATER, IN_OIL
+    BRITTLE_AT, BRITTLE, TOUGH, LOW_DONE, HIGH_TO, CRACKS_AT, CRACKS, HOLDS, IN_WATER, IN_OIL
 } from '../elements.js';
 import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, DUST } from './flying.js';
 import { punchAt, heatAt, jetTemp, BREAK_FROM } from './jet.js';
@@ -36,6 +36,8 @@ const BOILS_AWAY = 900, WETS = 200; // joules a drop takes when all of it boils,
 const ACID_CHILL = 200;    // degrees
 const SHORTS = 0.04;       // chance that a drop of water sets off a nano bot
 const CLEAN_CUT = 0.7;     // share of top speed at which water cuts glass without breaking it
+const SHOCK = 4;           // times as likely to break brittle metal, for hot gas
+const CRACK_LONG = 20;     // cells of the crack after that
 const GRINDS_FROM = 0.3;   // share of top speed at which grains grind each other down
 const SHATTER_FROM = 0.45; // share of top speed at which grains break on hard things
 
@@ -54,6 +56,7 @@ function collide(w, p, j, x, y, there, type) {
     const speed = Math.hypot(d[p + VX], d[p + VY]);
     const rate = Math.min(1.1, speed / shot.top);
     const burning = type === TYPE.OIL && d[p + LIFE] > 0;
+    const wasBrittle = w.temp[j] < BRITTLE_AT[there]; // a hot gas hits it before it warms it
 
     if (shot.heat || burning) {
         const result = scorch(w, p, j, x, y, there, type, burning ? BURNING_DROP : heatAt(shot, rate) * d[p + POWER], rate);
@@ -72,7 +75,7 @@ function collide(w, p, j, x, y, there, type) {
     there = w.cells[j]; // it may have changed
     if (OPEN[there]) return THROUGH;
     return STATE_OF[there] === STATE.STATIC
-        ? strike(w, p, j, x, y, there, type, shot, rate)
+        ? strike(w, p, j, x, y, there, type, shot, rate, wasBrittle)
         : shove(w, p, j, x, y, there, type, shot, rate, speed);
 }
 
@@ -207,13 +210,16 @@ function corrode(w, d, p, j, x, y, there) {
 // --- Punch ---
 
 // Wear down or break something solid.
-function strike(w, p, j, x, y, there, type, shot, rate) {
+function strike(w, p, j, x, y, there, type, shot, rate, wasBrittle) {
     const d = w.flying.data;
-    const hard = HARD[there] * (w.temp[j] < BRITTLE_AT[there] ? BRITTLE[there] : 1);
-    const chance = punchAt(shot, rate) * d[p + POWER] / hard - BREAK_FROM;
+    const gas = STATE_OF[type] === STATE.GAS, brittle = w.temp[j] < BRITTLE_AT[there] || (gas && wasBrittle);
+    const hard = HARD[there] * (brittle ? BRITTLE[there] : 1);
+    const shock = gas && wasBrittle && START[type] > AMBIENT; // hot gas on brittle metal
+    const chance = TOUGH[there] && !brittle && gas ? 0 : (punchAt(shot, rate) * d[p + POWER] / hard - BREAK_FROM) * (shock ? SHOCK : 1);
     if (chance > 0 && w.rand() < chance) {
         if (there === TYPE.GLASS && (type !== TYPE.WATER || rate < CLEAN_CUT)) shatter(w, j, 15 + Math.floor(80 * rate));
         else chip(w, p, j, x, y, there, type);
+        if (shock) fracture(w, p, x, y, there, type);
         if (shot.blast) {
             for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
                 const nx = x + dx, ny = y + dy;
@@ -235,6 +241,26 @@ function strike(w, p, j, x, y, there, type, shot, rate) {
     }
     if (shot.hot && w.rand() < 0.9) return GONE; // steam or nitrogen
     return BOUNCED;
+}
+
+// After a shock a crack runs on through what is still cold.
+function fracture(w, p, x, y, there, type) {
+    for (let k = 0; k < CRACK_LONG; k++) {
+        const first = w.rand() * 4 | 0;
+        let next = -1, toX = x, toY = y;
+        for (let turn = 0; turn < 4 && next < 0; turn++) {
+            const way = first + turn & 3;
+            toX = x + (way === 0 ? 1 : way === 1 ? -1 : 0);
+            toY = y + (way === 2 ? 1 : way === 3 ? -1 : 0);
+            if (toX < 0 || toX >= w.width || toY < 0 || toY >= w.height) continue;
+            const n = toY * w.width + toX;
+            if (w.cells[n] === there && w.temp[n] < BRITTLE_AT[there]) next = n;
+        }
+        if (next < 0) return;
+        x = toX;
+        y = toY;
+        chip(w, p, next, x, y, there, type);
+    }
 }
 
 const ICE_WATER = -19;

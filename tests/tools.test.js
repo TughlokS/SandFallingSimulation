@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, BY_ID, ELEMENTS } from '../src/elements.js';
-import { stamp, line, fill, thermometer } from '../src/input/tools.js';
+import { stamp, line, fill, nearest, thermometer } from '../src/input/tools.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback, RECORD } from '../src/history/playback.js';
 import { step } from '../src/sim/step.js';
+import { shoot } from '../src/sim/jet.js';
+import { DUST } from '../src/sim/flying.js';
 import { make, box, run, particles, awakeCount } from './helpers.js';
 
 const { SAND, WATER, STONE, WOOD, LAVA, EMPTY, ICE, WET_SAND, FIRE } = TYPE;
@@ -200,4 +202,31 @@ test('the thermometer reads the material, its temperature and what is happening 
     assert.deepEqual(put(EMPTY), { type: EMPTY, celsius: 20, state: '' });
     assert.equal(thermometer(w, -1, 30), null);
     assert.equal(thermometer(w, 50, 60), null);
+});
+
+test('the picker takes what is right there, or else the closest thing within reach', () => {
+    const w = make();
+    const put = (x, y, type) => w.set(y * 100 + x, x, y, type);
+    put(50, 30, SAND);
+    put(52, 30, WATER);
+    assert.equal(nearest(w, 50, 30, 3).type, SAND);
+    assert.deepEqual(nearest(w, 53, 30, 3), { type: WATER, x: 52, y: 30 });
+    assert.deepEqual(nearest(w, 49, 30, 3), { type: SAND, x: 50, y: 30 });
+    assert.equal(nearest(w, 56, 30, 3), null);
+    assert.equal(nearest(w, 50, 34, 3), null);
+    put(0, 0, STONE);
+    assert.equal(nearest(w, -2, -1, 3).type, STONE); // just outside, as on the edge of the screen
+    assert.equal(nearest(w, -9, -9, 3), null);
+});
+
+test('the picker also takes what the jet shoots, but not dust', () => {
+    const w = make();
+    w.flying.add(50, 30, 1, 0, SAND | DUST, 0, 0, 100);
+    assert.equal(nearest(w, 50, 30, 3), null);
+    for (const type of [SAND, WATER, FIRE, TYPE.ELECTRIC]) {
+        const jet = make();
+        for (let t = 0; t < 20; t++) { shoot(jet, 5, 30, 1, 0, 0.6, type); step(jet, 1); }
+        shoot(jet, 5, 30, 1, 0, 0.6, type);
+        assert.equal(nearest(jet, 15, 30, 3)?.type, type, BY_ID[type].key);
+    }
 });

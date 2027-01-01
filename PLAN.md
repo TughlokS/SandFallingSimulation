@@ -134,6 +134,25 @@ Estimated totals. Only the first column is measured. The rest is that column div
 
 Add a table with the date and commit here after every item. Don't overwrite old ones.
 
+## Lightning, jets and library (2027-01-01, not a step of this plan)
+
+Merged into `speed` on Tughlok's word ([pull request 21](https://github.com/TughlokS/SandFallingSimulation/pull/21)). `perf/behavior.mjs` against `speed`, `perf/cores.mjs 4` and `perf/behavior.mjs cores 4` find no difference, and the scenes of `perf/rules.mjs` take as long as before, as far as the noise of a cloud machine shows (up to 20% between runs).
+
+What a tick of lightning costs there, in a world of 1720 x 650 cells, in ms, median and worst 1%:
+
+| | Before | After |
+| --- | --- | --- |
+| Jet at 30%, empty world | 0.02 / 0.12 | 0.02 / 0.07 |
+| Jet at 60%, empty world | 0.09 / 0.21 | 0.09 / 0.22 |
+| Jet at 80%, empty world | 0.09 / 0.23 | 0.14 / 0.28 |
+| Jet at 80%, over steel | 0.08 / 0.29 | 0.13 / 0.32 |
+| Jet at 100%, empty world | 0.05 / 0.13 | 0.05 / 0.17 |
+| Largest brush, any scene | | 0.001 / 0.15 |
+
+The jet's lightning has the blasts of the brush since that day too. That adds up to about 0.06 ms to the worst 1% of ticks and nothing to the median, and it changes what the jet destroys. Cells lost in 2 seconds at 30%, 60% and 80% force, before and after: wood 0, 0, 150 and 68, 257, 320; sand (mostly to glass tubes) 0, 1, 714 and 14, 45, 765; stone and steel the same as before.
+
+Known: "water puts out burning wood under water" depends on chance and fails here with the usual seeds, like on `speed`.
+
 ## How to run the timings
 
 **On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, and `?cores=1` uses one core. Both also work in the game itself. `?cores=1,4,8` compares how long moving takes with each number of cores. With the card, `picture` only counts what the game's own thread spends.

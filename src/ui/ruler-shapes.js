@@ -1,6 +1,7 @@
 // What the rulers show, worked out without touching the page.
 
 import { TYPE, BY_ID } from '../elements.js';
+import { strikesOf } from '../sim/electric.js';
 import { inDab } from '../input/tools.js';
 import { spreadFor } from '../sim/jet.js';
 
@@ -13,9 +14,9 @@ export function valueAt({ min, max, step, curve = 1 }, position) {
     return clamp(Math.round(value / step) * step, min, max);
 }
 
-// Pictures of sand for the bubble beside a ruler. cell is the size of a cell in pixels.
-// covers says which cells have sand in them.
-const RIM = 12;     // pixels of sand around the hole of the eraser, and at least RIM_CELLS
+// Pictures for the bubble beside a ruler, of the material in hand. cell is the size of a cell
+// in pixels. covers says which cells have some of it, and type what that is.
+const RIM = 12;     // pixels around the hole of the eraser, and at least RIM_CELLS
 const RIM_CELLS = 3;
 const SPRAY = 72;   // pixels
 const NOZZLE = 2;   // cells to each side
@@ -35,19 +36,37 @@ function round(size, covers) {
     return { width: size, height: size, covers: (x, y) => covers(x + low, y + low) };
 }
 
+// As many bolts as come down from a brush of this size. They zigzag, each in its own part.
+const LEAST = 12;  // cells to each side
+const KINK = 3;    // cells from one turn to the next
+function strikes(size) {
+    const many = strikesOf(size), wide = Math.max(size, LEAST), part = wide / many, swings = Math.max(0, part / 2 - 1.5);
+    const at = (k, turn) => (k + 0.5) * part + (noise(turn, k + 1) * 2 - 1) * Math.min(swings, 4);
+    const place = (k, y) => { const turn = Math.floor(y / KINK); return Math.floor(at(k, turn) + (at(k, turn + 1) - at(k, turn)) * (y % KINK) / KINK); };
+    return {
+        width: wide, height: wide,
+        covers(x, y) {
+            const k = Math.floor(x / part);
+            if (x < 0 || k >= many) return false;
+            const here = place(k, y), before = y > 0 ? place(k, y - 1) : here;
+            return x >= Math.min(here, before) && x <= Math.max(here, before);
+        }
+    };
+}
+
 const PICTURES = {
-    // One press of the brush, before the sand falls.
-    brush: size => round(size, (x, y) => inDab(size, x, y)),
-    // The hole it leaves in sand.
+    // One press of the brush, before anything falls.
+    brush: (size, cell, { id }) => id === TYPE.ELECTRIC ? strikes(size) : round(size, (x, y) => inDab(size, x, y)),
+    // The hole it leaves.
     eraser(size, cell) {
         // An even rim keeps the hole in the middle.
         const all = size + 2 * Math.max(RIM_CELLS, Math.round(RIM / cell));
         return round(all, (x, y) => inDab(all, x, y) && !inDab(size, x, y));
     },
     // The spray at half force. The spread is the one the jet really has.
-    jet(setting, cell) {
+    jet(setting, cell, { shot }) {
         const reach = Math.max(4, Math.round(SPRAY / cell)), side = Math.ceil(reach * Math.sin(WIDEST));
-        const spread = spreadFor(BY_ID[TYPE.SAND].shot, HALF_FORCE, setting / 100);
+        const spread = spreadFor(shot, HALF_FORCE, setting / 100);
         return {
             width: reach, height: 2 * side + 1,
             covers(x, y) {
@@ -61,4 +80,8 @@ const PICTURES = {
     // One grain.
     grid: () => ({ width: 1, height: 1, covers: () => true })
 };
-export const pictureOf = (tool, value, cell) => PICTURES[tool](value, cell);
+// The jet can't shoot what is solid, so there it shows sand.
+export function pictureOf(tool, value, cell, material) {
+    const shows = tool === 'jet' && !material.shot ? BY_ID[TYPE.SAND] : material;
+    return { type: shows.id, ...PICTURES[tool](value, cell, shows) };
+}
