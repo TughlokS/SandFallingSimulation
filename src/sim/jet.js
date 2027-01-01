@@ -38,6 +38,8 @@ export function focusOf(force, setting) {
     const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (JOINS[1] - JOINS[0]) + 0.6 * narrow));
     return t * t * (3 - 2 * t) * (1 - wide);
 }
+// How much loose bolts bend toward what conducts. At full force nothing turns them.
+const bendOf = force => 1 - force * force;
 // In cells. The more bolts have joined, the further they get together, and one line has no end.
 const reachOf = (shot, force, focus) => focus === 1 ? Infinity : between(shot.reach, force) * (1 + 1.5 * focus ** 3);
 const beamHeat = (shot, focus) => shot.beam.joules * focus ** 3;
@@ -64,7 +66,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
         const side = (w.rand() - 0.5) * (width - 1);
         // A wide jet at the edge of the screen must not start outside it.
         const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
-        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force)); continue; }
+        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force), bendOf(force)); continue; }
         const p = w.flying.add(px, py, dx * cos - dy * sin, dx * sin + dy * cos, type,
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
             shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT, temp);

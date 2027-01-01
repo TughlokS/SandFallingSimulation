@@ -5,7 +5,7 @@
 // or was a moment ago, takes no other charge, so a front never turns back and always runs out.
 
 import { TYPE, OPEN, CAP, AMBIENT, MAX_TEMP, GONE_AT, LOSES, WIRE_HEAT } from '../elements.js';
-import { MOST_LIT, LIT_COUNT, TURN } from './world.js';
+import { MOST_LIT, LIT_COUNT, TURN, CHUNK, CHUNK_BITS } from './world.js';
 import { BOLT, ARC, BEAM, BURSTS, GROWS, FADES, PX, PY, POWER } from './flying.js';
 import { light } from './burning.js';
 import { settle } from './thermal.js';
@@ -69,11 +69,9 @@ export function runCharge(w) {
 // --- Bolts ---
 
 const SHOWS = 3;           // ticks an arc can be seen that is there at once
-const LOOKS = 8;           // times it looks ahead for something that conducts, before each of its pieces
-const LOOKS_WIDE = 0.7, BENDS = 0.75; // radians to each side
+const ZIGZAGS = 0.75;      // radians to each side
 const DRIFTS = 0.3, COMES_BACK = 0.85; // how it wanders off its line over many pieces
 const PIECE = [2, 7];      // cells
-const SEES = [14, 60];     // cells ahead, more for a bolt that reaches further
 const EASY = 0.6, HARDER = 1.15; // what a cell costs it on the way to something that conducts, and without
 const USUAL = 0.5, SHORTEST = 0.2, LONGEST = 2.2; // how far bolts get, as shares of the reach
 const DIMMEST = 0.35, TIP = 0.25; // how bright: the weakest bolt, and the end of any bolt
@@ -82,32 +80,103 @@ const SHARE = [0.2, 0.45]; // of its energy that goes into a fork
 const THREADS = 0.08;      // chance per piece for a thin thread that leads nowhere
 const CRAWLS = 40;         // cells along a surface, at most
 
+// --- What a bolt bends toward ---
+
+const NOTICES = 120;       // cells from which it sees a perfect conductor, and poor ones only from closer
+const AROUND = 1.9;        // radians to each side in which it looks, when it bends the most
+const LOOKS_EVERY = 40;    // cells on its way
+const MINDS = 0.7;         // chance that it cares about what it sees, or all would go the same way
+const TURNS = 0.06;        // radians per cell, toward the best conductor
+const CLOSE = 20;          // cells from which it goes straight for it
+const PROBES = 4, SCANS = 6; // single cells it tries in a chunk, and chunks it searches for thin wires
+const PULLS = LOSES.map(loss => loss === 0 ? 0 : 1 / (1 + loss / 20)); // the better it conducts, the closer to 1
+const CONDUCTS = LOSES.reduce((all, loss, type) => loss !== 0 ? all | 1 << type : all, 0); // kinds, see World.kinds
+const goal = { x: 0, y: 0, pull: 0 };
+
+// Looks for the conductor that pulls the most, and puts it in goal. Good and close ones pull
+// more, and luck decides too, so that not all bolts go the same way. World.kinds says which
+// chunks are worth a look.
+function lookAround(w, x, y, angle, bend) {
+    const { cells, kinds, width, height, chunksX, chunksY } = w, ux = Math.cos(angle), uy = Math.sin(angle), edge = Math.cos(AROUND * bend);
+    const left = Math.max(0, Math.floor(x - NOTICES) >> CHUNK_BITS), right = Math.min(chunksX - 1, Math.floor(x + NOTICES) >> CHUNK_BITS);
+    const top = Math.max(0, Math.floor(y - NOTICES) >> CHUNK_BITS), bottom = Math.min(chunksY - 1, Math.floor(y + NOTICES) >> CHUNK_BITS);
+    let best = 0, scans = SCANS;
+    for (let cy = top; cy <= bottom; cy++) for (let cx = left; cx <= right; cx++) {
+        if ((kinds[cy * chunksX + cx] & CONDUCTS) === 0) continue;
+        const x0 = cx << CHUNK_BITS, y0 = cy << CHUNK_BITS, wide = Math.min(CHUNK, width - x0), high = Math.min(CHUNK, height - y0);
+        let at = -1;
+        for (let k = 0; k < PROBES && at < 0; k++) {
+            const i = (y0 + (w.rand() * high | 0)) * width + x0 + (w.rand() * wide | 0);
+            if (LOSES[cells[i]] !== 0) at = i;
+        }
+        if (at < 0 && scans > 0) {
+            scans--;
+            const row = (y0 + (w.rand() * high | 0)) * width + x0, column = y0 * width + x0 + (w.rand() * wide | 0);
+            for (let k = 0; k < wide && at < 0; k++) if (LOSES[cells[row + k]] !== 0) at = row + k;
+            for (let k = 0; k < high && at < 0; k++) if (LOSES[cells[column + k * width]] !== 0) at = column + k * width;
+        }
+        if (at < 0) continue;
+        const toX = at % width + 0.5, toY = ((at / width) | 0) + 0.5, dx = toX - x, dy = toY - y, far = Math.hypot(dx, dy) || 1;
+        const ahead = (dx * ux + dy * uy) / far; // 1 straight ahead, -1 behind it
+        const pull = PULLS[cells[at]], sees = NOTICES * Math.sqrt(pull);
+        if (far > sees || ahead < edge) continue;
+        const much = pull * (1.1 - far / sees) * (1.5 + ahead) * (0.5 + w.rand());
+        if (much <= best || !reaches(w, x, y, dx, dy, far)) continue;
+        best = much;
+        goal.x = toX;
+        goal.y = toY;
+        goal.pull = pull;
+    }
+    return best > 0;
+}
+
+// Is a conductor the first thing in the way?
+function reaches(w, x, y, dx, dy, far) {
+    const { cells, width, height } = w, steps = Math.ceil(far);
+    for (let s = 1; s <= steps; s++) {
+        const cx = Math.floor(x + dx * s / steps), cy = Math.floor(y + dy * s / steps);
+        if (cx < 0 || cx >= width || cy < 0 || cy >= height) return false;
+        const type = cells[cy * width + cx];
+        if (!OPEN[type]) return LOSES[type] !== 0;
+    }
+    return true;
+}
+
+// --- Their way ---
+
 // A bolt from the jet. Each one has another amount of energy: most have little, a few a lot.
-export function bolt(w, x, y, angle, reach, strength, joules) {
+// bend says how much it turns toward what conducts, from 0 to 1.
+export function bolt(w, x, y, angle, reach, strength, joules, bend) {
     const energy = reach * Math.max(SHORTEST, Math.min(LONGEST, -Math.log(1 - w.rand()) * USUAL + SHORTEST));
-    branch(w, x, y, angle, energy, energy, 0, strength, joules, DIMMEST + (1 - DIMMEST) * strength / FULL);
+    branch(w, x, y, angle, energy, energy, 0, strength, joules, DIMMEST + (1 - DIMMEST) * strength / FULL, bend);
 }
 
 // It gets where it goes at once, only the picture of it takes some ticks. It is made of
-// short pieces that point roughly the same way, until it sees something that conducts and
-// goes for that. It ends at the first thing that isn't open, or when its energy is used up.
+// short pieces that point roughly the same way. Once it sees something that conducts, each of
+// them turns a little more toward that. It ends at the first thing that isn't open, or when its energy is used up.
 // left is the energy it still has, of all there was when it started, and gone the cells it
 // has behind it.
-function branch(w, x, y, angle, all, left, gone, strength, joules, shines) {
-    const { cells, width, height } = w, sees = Math.min(SEES[1], SEES[0] + all * 0.15);
+function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend) {
+    const { cells, width, height } = w;
     const inside = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height;
     const full = left;
-    let cx = Math.floor(x), cy = Math.floor(y), goal = false, goalX = 0, goalY = 0, drift = 0, bright = shines, aim = angle;
+    let cx = Math.floor(x), cy = Math.floor(y), drift = 0, bright = shines, aim = angle;
+    let pull = 0, goalX = 0, goalY = 0, looksIn = 0; // pull is 0 while it has no goal
     while (left > 0) {
-        for (let k = 0; k < LOOKS && !goal; k++) {
-            const a = angle + (w.rand() * 2 - 1) * LOOKS_WIDE, far = 3 + w.rand() * sees;
-            goalX = Math.floor(x + Math.cos(a) * far);
-            goalY = Math.floor(y + Math.sin(a) * far);
-            goal = inside(goalX, goalY) && LOSES[cells[goalY * width + goalX]] !== 0;
+        if (bend > 0 && pull === 0 && looksIn <= 0) {
+            looksIn = LOOKS_EVERY * (0.7 + 0.6 * w.rand());
+            if (w.rand() < MINDS && lookAround(w, x, y, angle, bend)) ({ x: goalX, y: goalY, pull } = goal);
         }
         drift = drift * COMES_BACK + (w.rand() * 2 - 1) * DRIFTS;
-        aim = (goal ? Math.atan2(goalY + 0.5 - y, goalX + 0.5 - x) : angle + drift) + (w.rand() * 2 - 1) * BENDS;
         const length = PIECE[0] + w.rand() * (PIECE[1] - PIECE[0]), steps = Math.ceil(length);
+        aim = angle + drift;
+        if (pull > 0) {
+            const toX = goalX - x, toY = goalY - y, way = Math.atan2(toY, toX);
+            const turn = Math.atan2(Math.sin(way - angle), Math.cos(way - angle)), most = TURNS * bend * (0.2 + 0.8 * pull) * length;
+            if (toX * toX + toY * toY < CLOSE * CLOSE) aim = way;
+            else angle += Math.max(-most, Math.min(most, turn));
+        }
+        aim += (w.rand() * 2 - 1) * ZIGZAGS;
         const dx = Math.cos(aim) * length / steps, dy = Math.sin(aim) * length / steps;
         const fromX = x, fromY = y;
         let hits = -1, off = false;
@@ -131,12 +200,13 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines) {
             return;
         }
         if (off) return;
-        left -= length * (goal ? EASY : HARDER);
+        left -= length * (pull > 0 ? EASY : HARDER);
         gone += length;
+        looksIn -= length;
         if (w.rand() < THREADS) wander(w, x, y, aside(w, aim), 1 + w.rand() * 4 | 0, bright * 0.55, gone / all);
         if (left > PIECE[1] && w.rand() < FORKS * length / all) {
             const share = SHARE[0] + w.rand() * (SHARE[1] - SHARE[0]);
-            branch(w, x, y, aside(w, aim), all, left * share, gone, strength * share, joules * share, bright * 0.75);
+            branch(w, x, y, aside(w, aim), all, left * share, gone, strength * share, joules * share, bright * 0.75, bend);
             left *= 1 - share;
         }
     }
@@ -202,7 +272,7 @@ function isClear(w, x0, y0, x1, y1) {
 // A side branch that leads nowhere.
 function wander(w, x, y, angle, pieces, shines, when, ticks) {
     for (; pieces > 0; pieces--) {
-        const a = angle + (w.rand() * 2 - 1) * BENDS, length = 2 + w.rand() * 4;
+        const a = angle + (w.rand() * 2 - 1) * ZIGZAGS, length = 2 + w.rand() * 4;
         const toX = x + Math.cos(a) * length, toY = y + Math.sin(a) * length;
         if (!isClear(w, x, y, toX, toY)) return;
         show(w, x, y, toX, toY, shines, when, ARC, ticks);
@@ -255,7 +325,7 @@ export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees, f
     }
     if (far >= core) {
         const angle = Math.atan2(dy, dx), from = core * (SOLID + (1 - SOLID) * w.rand());
-        for (let k = 1 + 2 * w.rand() | 0; k > 0; k--) bolt(w, x + dx * from, y + dy * from, angle + (w.rand() * 2 - 1) * 0.25, (reach - core) * 1.5, strength, frays);
+        for (let k = 1 + 2 * w.rand() | 0; k > 0; k--) bolt(w, x + dx * from, y + dy * from, angle + (w.rand() * 2 - 1) * 0.25, (reach - core) * 1.5, strength, frays, 0);
     }
     arcs(w, x, y, dx, dy, far, focus);
     if (hits < 0) return;
