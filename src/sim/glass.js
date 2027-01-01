@@ -1,7 +1,7 @@
 // Glass breaks in one go: a crack runs through the pane and leaves sand behind.
 // Lightning that strikes sand does the opposite, and leaves a tube of glass in it.
 
-import { TYPE, OPEN, FLAME_MAX } from '../elements.js';
+import { TYPE, OPEN, FLAME_MAX, STATE, STATE_OF } from '../elements.js';
 import { DUST } from './flying.js';
 
 const RUNS_ON = 0.82; // chance that a crack reaches the next cell
@@ -42,25 +42,33 @@ const MOST = 15;           // cells of all of it
 const APART = 9;           // cells. Close to other glass there is no new tube, or a beach would turn into it.
 const HOT = 300;           // degrees: still warm, but sand around it doesn't melt
 
-// Only dry sand turns to glass, cell by cell, so nothing is made or lost.
-export function tube(w, i) {
+// Only dry sand turns to glass, cell by cell, so nothing is made or lost. It goes on the way the
+// lightning came, along ux, uy, but straight: fx, fy is a step on.
+export function tube(w, i, ux = 0, uy = 1) {
     const { cells, life, width, height } = w, x = i % width, y = (i / width) | 0;
-    const dry = (cx, cy) => cx >= 0 && cx < width && cy < height && cells[cy * width + cx] === TYPE.SAND && life[cy * width + cx] === 0 && w.vy[cy * width + cx] === 0;
+    const dry = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height && cells[cy * width + cx] === TYPE.SAND && life[cy * width + cx] === 0 && w.vy[cy * width + cx] === 0;
     // Glass stays where it is, so in sand that still falls it would hang in the air.
-    if (!dry(x, y) || (y < height - 1 && (OPEN[cells[i + width]] || w.vy[i + width] !== 0))) return;
+    if (!dry(x, y)) return;
+    for (let n = i + width; n < cells.length && STATE_OF[cells[n]] !== STATE.STATIC; n += width) if (OPEN[cells[n]] || w.vy[n] !== 0) return;
     for (let ny = Math.max(0, y - APART); ny <= Math.min(height - 1, y + APART); ny++) {
         for (let nx = Math.max(0, x - APART); nx <= Math.min(width - 1, x + APART); nx++) if (cells[ny * width + nx] === TYPE.GLASS) return;
     }
     let most = MOST;
+    const fx = Math.abs(ux) > Math.abs(uy) ? Math.sign(ux) : 0, fy = fx === 0 ? Math.sign(uy) || 1 : 0, across = Math.abs(fy), along = Math.abs(fx);
     const grow = (cx, cy, side, left, forks) => {
         for (; left > 0 && most > 0; left--) {
             const n = cy * width + cx, sand = dry(cx, cy);
-            if (!sand && (cx < 0 || cx >= width || cy >= height || cells[n] !== TYPE.GLASS)) return; // it may cross its own fork
+            if (!sand && (cx < 0 || cx >= width || cy < 0 || cy >= height || cells[n] !== TYPE.GLASS)) return; // it may cross its own fork
             if (sand) most--;
             if (sand) w.set(n, cx, cy, TYPE.GLASS, Math.max(HOT, Math.min(w.seen(n), FLAME_MAX[TYPE.SAND])));
-            if (forks && w.rand() < FORKS) { const to = w.rand() < 0.5 ? -1 : 1; grow(cx + to, cy + 1, to, 2 + w.rand() * (FORK_LONG - 1) | 0, false); }
-            if (w.rand() < BENDS) cx = Math.max(0, Math.min(width - 1, cx + (side || (w.rand() < 0.5 ? -1 : 1))));
-            cy++;
+            if (forks && w.rand() < FORKS) { const to = w.rand() < 0.5 ? -1 : 1; grow(cx + to * across + fx, cy + to * along + fy, to, 2 + w.rand() * (FORK_LONG - 1) | 0, false); }
+            if (w.rand() < BENDS) {
+                const to = side || (w.rand() < 0.5 ? -1 : 1);
+                cx = Math.max(0, Math.min(width - 1, cx + to * across));
+                cy = Math.max(0, Math.min(height - 1, cy + to * along));
+            }
+            cx += fx;
+            cy += fy;
         }
     };
     grow(x, y, 0, LONG[0] + w.rand() * (LONG[1] - LONG[0] + 1) | 0, true);

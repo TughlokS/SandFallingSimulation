@@ -145,6 +145,9 @@ function reaches(w, x, y, dx, dy, far) {
 
 // --- Their way ---
 
+// What happens where a bolt ends: only what it heats and charges, a blast as well if there wasn't
+// one just now, or all that a strike from the brush does.
+const QUIETLY = 0, BLASTS = 1, FALLS = 2;
 let endX = 0, endY = 0; // where the last bolt ended
 let broke;              // and where it went into wood before that
 
@@ -152,7 +155,7 @@ let broke;              // and where it went into wood before that
 // bend says how much it turns toward what conducts, and calm how straight it is, from 0 to 1.
 export function bolt(w, x, y, angle, reach, strength, joules, bend, calm = 0) {
     const energy = reach * Math.max(SHORTEST, Math.min(LONGEST, -Math.log(1 - w.rand()) * USUAL + SHORTEST));
-    branch(w, x, y, angle, energy, energy, 0, strength, joules, DIMMEST + (1 - DIMMEST) * strength / FULL, bend, calm);
+    branch(w, x, y, angle, energy, energy, 0, strength, joules, DIMMEST + (1 - DIMMEST) * strength / FULL, bend, calm, BLASTS);
 }
 
 // It gets where it goes at once, only the picture of it takes some ticks. It is made of
@@ -161,12 +164,13 @@ export function bolt(w, x, y, angle, reach, strength, joules, bend, calm = 0) {
 // left is the energy it still has, of all there was when it started, and gone the cells it
 // has behind it. One that falls from the brush doesn't end in the air or leave at the sides. Returns false if that
 // one must not strike yet.
-function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend, calm, falls = false) {
+function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend, calm, lands = QUIETLY) {
+    const falls = lands === FALLS;
     const { cells, width, height } = w;
     const inside = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height;
     const full = left;
     let cx = Math.floor(x), cy = Math.floor(y), drift = 0, bright = shines, aim = angle;
-    let pull = 0, goalX = 0, goalY = 0, looksIn = 0, bores = BORES, boring = false; // pull is 0 while it has no goal
+    let pull = 0, goalX = 0, goalY = 0, looksIn = 0, bores = lands === QUIETLY ? 0 : Math.round(BORES * strength / FULL), boring = false, isIn = false; // pull is 0 while it has no goal
     while (left > 0) {
         if (bend > 0 && pull === 0 && looksIn <= 0) {
             looksIn = LOOKS_EVERY * (0.7 + 0.6 * w.rand());
@@ -185,31 +189,35 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         const dx = Math.cos(aim) * length / steps, dy = Math.sin(aim) * length / steps;
         const fromX = x, fromY = y;
         let hits = -1, off = false;
-        for (let s = 0; s < steps && hits < 0 && !off; s++) {
+        for (let s = 0; s < steps; s++) {
             x += dx;
             y += dy;
             if (falls) { x = Math.max(0.5, Math.min(width - 0.5, x)); y = Math.max(0.5, y); }
             const tx = Math.floor(x), ty = Math.floor(y);
-            if (!inside(tx, ty)) off = true;
-            else if (falls && bores > 0 && isWood(cells[ty * width + tx])) {
-                if (bores === BORES && !breaksIn(w, tx, ty)) return false;
+            if (!inside(tx, ty)) { off = true; break; }
+            let at = ty * width + tx;
+            // Not between two corners either.
+            if (OPEN[cells[at]] && tx !== cx && ty !== cy && inside(cx, cy) && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) at = cy * width + tx;
+            boring = false;
+            if (!OPEN[cells[at]]) {
+                const bored = bores > 0 && isWood(cells[at]) && (isIn ||= breaksIn(w, tx, ty, Math.cos(aim), Math.sin(aim), sizeOf(strength), falls));
+                if (!bored) { hits = at; break; }
                 bores--;
                 boring = true;
-                splinter(w, tx, ty);
-                cx = tx;
-                cy = ty;
-            } else if (!OPEN[cells[ty * width + tx]]) hits = ty * width + tx;
-            // Not between two corners either.
-            else if (tx !== cx && ty !== cy && inside(cx, cy) && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) hits = cy * width + tx;
-            else { cx = tx; cy = ty; boring = false; }
+                splinter(w, tx, (at / width) | 0);
+            }
+            cx = tx;
+            cy = ty;
         }
         const has = left / full;
         bright = shines * (TIP + (1 - TIP) * Math.sqrt(has));
         show(w, fromX, fromY, x, y, bright, gone / all);
         if (hits >= 0) {
             const metal = LOSES[cells[hits]] !== 0;
-            if (falls) { if (bores === BORES && isTooSoon(w, x, y)) return false; land(w, hits, cx, cy); }
-            else strike(w, hits, strength * (0.4 + 0.6 * has), joules);
+            const ux = Math.cos(aim), uy = Math.sin(aim), lasts = falls ? FULL : strength * (0.4 + 0.6 * has);
+            if (falls) { if (!isIn && isTooSoon(w, x, y)) return false; hits = land(w, hits, cx, cy, 0, 1, 1); }
+            else if (lands === BLASTS && mayBlast(w, x, y)) hits = land(w, hits, cx, cy, ux, uy, sizeOf(lasts), !isMetal(cells[hits]));
+            if (hits >= 0) strike(w, hits, lasts, joules, falls ? 1 : LIGHTS);
             if (!metal && inside(cx, cy)) crawl(w, cx, cy, aim, Math.min(CRAWLS, left * 0.5), strength * has, bright, gone / all);
             break;
         }
@@ -220,7 +228,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         if (w.rand() < THREADS) wander(w, x, y, aside(w, aim), 1 + w.rand() * 4 | 0, bright * 0.55, gone / all);
         if (left > PIECE[1] && w.rand() < FORKS * (1 - 0.3 * calm) * length / all) {
             const share = SHARE[0] + w.rand() * (SHARE[1] - SHARE[0]);
-            branch(w, x, y, aside(w, aim), all, (falls ? all : left) * share, gone, strength * share, joules * share, bright * 0.75, bend, calm);
+            branch(w, x, y, aside(w, aim), all, (falls ? all : left) * share, gone, strength * share, joules * share, bright * 0.75, bend, calm, falls ? QUIETLY : lands);
             if (!falls) left *= 1 - share;
         }
     }
@@ -305,6 +313,7 @@ function wander(w, x, y, angle, pieces, shines, when, ticks) {
 
 const CORE = 0.7, SWAYS = 0.03; // share of the reach that is one line, and how much its end moves to each side
 const SOLID = 0.55;        // share of that line before it gets thinner
+const GRINDS = 0.3;        // chance per tick for a few glowing bits where it lands
 const SPOTS = 3;           // cells a tick it heats
 const RUNS_OFF = 0.5;      // share of its heat that a conductor carries away
 // The picture of it, while bolts join: strands that swing around the line, less and less.
@@ -357,6 +366,9 @@ export function beam(w, x, y, dx, dy, reach, strength, focus, straight, joules, 
     }
     arcs(w, x, y, dx, dy, far, focus);
     shootOff(w, x, y, dx, dy, far, focus);
+    if (hits < 0) return;
+    if (mayBlast(w, x + dx * far, y + dy * far)) hits = land(w, hits, cx, cy, dx, dy, LEAST + (1 - LEAST) * focus, !isMetal(w.cells[hits]));
+    else if (w.rand() < GRINDS * focus) embers(w, cx, cy, dx, dy, 0.3);
     if (hits < 0) return;
     const hx = hits % width, hy = (hits / width) | 0;
     for (let k = 0; k < SPOTS; k++) {
@@ -484,9 +496,10 @@ const SECOND = 120, MOST_FLASHES = 3;
 const NEAR_END = 12, NEAR_START = 5; // cells
 const AGAIN = [10, 20];    // ticks until a part that wasn't allowed to strike tries once more
 const isRecent = (w, since) => (w.steps - since) * w.ticks < SECOND;
-const isNear = (at, x, y, cells) => at !== undefined && Math.hypot(at[0] - x, at[1] - y) < cells;
+const forget = w => { if (w.struck.length > 0 && !isRecent(w, w.struck[0][0])) w.struck = w.struck.filter(([since]) => isRecent(w, since)); };
+const isNear = (ax, ay, x, y, cells) => (ax - x) ** 2 + (ay - y) ** 2 < cells * cells;
 const hasFlashed = (w, near) => { let n = 0; for (const one of w.struck) if (near(one)) n++; return n >= MOST_FLASHES; };
-const isTooSoon = (w, x, y) => hasFlashed(w, ([, ex, ey, , , wood]) => isNear([ex, ey], x, y, NEAR_END) || isNear(wood, x, y, NEAR_END));
+const isTooSoon = (w, x, y) => hasFlashed(w, ([, ex, ey, , , wood]) => isNear(ex, ey, x, y, NEAR_END) || (wood !== undefined && isNear(wood[0], wood[1], x, y, NEAR_END)));
 
 // For some ticks of a brush that is held: every part of it has a bolt of its own, and its own
 // time. waits has the ticks that are left for each part, and is empty at first, which makes
@@ -501,7 +514,7 @@ export function strikeDown(w, x, y, size, waits, ticks, done = [], once = false)
         for (const k of order) { waits[k] = at; at += FOLLOWS[0] + w.rand() * (FOLLOWS[1] - FOLLOWS[0]); }
     }
     waits.length = Math.min(waits.length, many); // the brush may get smaller or larger meanwhile
-    w.struck = w.struck.filter(([since]) => isRecent(w, since));
+    forget(w);
     for (let k = 0; k < many; k++) {
         waits[k] = (waits[k] ?? FOLLOWS[1]) - ticks;
         if (waits[k] > 0 || !isIn(k) || (once && done[k])) continue;
@@ -519,7 +532,7 @@ function strikeFrom(w, x, y, apart) {
     const { cells, width, height } = w, n = w.flying.n;
     x = Math.max(0.5, Math.min(width - 0.5, x));
     y = Math.max(0.5, Math.min(height - 0.5, y));
-    if (hasFlashed(w, ([, , , sx, sy]) => isNear([sx, sy], x, y, apart))) return false;
+    if (hasFlashed(w, ([, , , sx, sy]) => isNear(sx, sy, x, y, apart))) return false;
     broke = undefined;
     const startY = y, isOpen = cy => cy >= 0 && cy < height && OPEN[cells[cy * width + Math.floor(x)]] === 1;
     let top = Math.floor(y);
@@ -530,7 +543,8 @@ function strikeFrom(w, x, y, apart) {
             const i = Math.floor(y) * width + Math.floor(x);
             if (isTooSoon(w, x, y)) return false;
             burst(w, x, y);
-            land(w, i, Math.floor(x), Math.floor(y));
+            const on = land(w, i, Math.floor(x), Math.floor(y), 0, 1, 1);
+            if (on >= 0) strike(w, on, FULL, STRIKE_JOULES, 1);
             w.struck.push([w.steps, x, y, x, startY]);
             return true;
         }
@@ -540,7 +554,7 @@ function strikeFrom(w, x, y, apart) {
     let down = 1;
     while (isOpen(top + down)) down++;
     for (let k = 2; k > 0; k--) wander(w, x, y, w.rand() * Math.PI * 2, 2, 0.7, 0);
-    if (!branch(w, x, y, Math.PI / 2, Math.max(PIECE[1], down * WINDS), down * FAR + 2 * NOTICES, 0, FULL, STRIKE_JOULES, 1, 1, 0, true)) {
+    if (!branch(w, x, y, Math.PI / 2, Math.max(PIECE[1], down * WINDS), down * FAR + 2 * NOTICES, 0, FULL, STRIKE_JOULES, 1, 1, 0, FALLS)) {
         w.flying.n = n; // nobody has seen it yet
         return false;
     }
@@ -556,31 +570,56 @@ function burst(w, x, y) {
     }
 }
 
-// A flash with glowing bits. It is over before the next strike may come.
-function blast(w, x, y) {
-    show(w, x + 0.5, y - 0.5, x + 0.5, y + 0.5, FLASH, 1, BURSTS, FLASH_TICKS);
-    embers(w, x, y);
-}
+// --- Blasts where lightning lands ---
 
-// Where it goes into wood. Returns false if it has to wait.
-function breaksIn(w, x, y) {
+const TUBES_FROM = 0.45;   // size of the smallest blast that leaves a tube
+const LEAST = 0.25;        // size of the blast of the weakest bolt
+const sizeOf = strength => LEAST + (1 - LEAST) * strength / FULL;
+
+// The jet's charge already makes a whole piece of metal flash as often as is safe, so its blasts
+// there have no flash of their own.
+const isMetal = type => type === TYPE.STEEL || type === TYPE.MOLTEN_METAL;
+
+// Keeps the jet to the same limit as the brush. Most of its bolts land without a blast.
+function mayBlast(w, x, y) {
+    forget(w);
     if (isTooSoon(w, x, y)) return false;
-    broke = [x, y];
-    blast(w, x, y);
-    splinter(w, x, y, 2);
+    w.struck.push([w.steps, x, y, NaN, NaN]);
     return true;
 }
 
-// i is what it hits, and x, y the open cell it comes from.
-function land(w, i, x, y) {
-    blast(w, x, y);
-    const { cells, width } = w, state = STATE_OF[cells[i]], cx = i % width;
+// A flash with glowing bits. It is over before the next strike may come.
+function blast(w, x, y, ux, uy, scale) {
+    show(w, x + 0.5 - ux, y + 0.5 - uy, x + 0.5, y + 0.5, FLASH * scale, 1, BURSTS, FLASH_TICKS);
+    embers(w, x, y, ux, uy, scale);
+}
+
+// Where it goes into wood. Returns false if it has to wait.
+function breaksIn(w, x, y, ux, uy, scale, falls) {
+    if (isTooSoon(w, x, y)) return false;
+    broke = [x, y];
+    if (!falls) w.struck.push([w.steps, x, y, NaN, NaN]); // the brush adds its strike itself
+    blast(w, x, y, ux, uy, scale);
+    splinter(w, x, y, scale > 0.5 ? 2 : 1);
+    return true;
+}
+
+// i is what it hits, and x, y the open cell it comes from. Returns the cell that is there after
+// that, or -1.
+function land(w, i, x, y, ux, uy, scale, flashes = true) {
+    flashes ? blast(w, x, y, ux, uy, scale) : embers(w, x, y, ux, uy, scale);
+    const { cells, width, height } = w, state = STATE_OF[cells[i]];
     if ((state === STATE.POWDER || state === STATE.LIQUID) && cells[i] !== TYPE.NANOBOT) {
-        crater(w, cx, (i / width) | 0);
-        for (let deep = 0; OPEN[cells[i]]; deep++) { i += width; if (i >= cells.length || deep > CRATER_DEEP) return; } // the bottom of it
+        const hx = i % width, hy = (i / width) | 0;
+        crater(w, hx, hy, ux, uy, scale);
+        for (let deep = 1; OPEN[cells[i]]; deep++) { // the bottom of it
+            const nx = Math.round(hx + ux * deep), ny = Math.round(hy + uy * deep);
+            if (deep > CRATER_DEEP || nx < 0 || nx >= width || ny < 0 || ny >= height) return -1;
+            i = ny * width + nx;
+        }
     }
-    if (cells[i] === TYPE.SAND) tube(w, i);
-    strike(w, i, FULL, STRIKE_JOULES, 1);
+    if (cells[i] === TYPE.SAND && scale > TUBES_FROM) tube(w, i, ux, uy);
+    return i;
 }
 
 // --- Sparks, which the fill draws ---

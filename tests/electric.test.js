@@ -265,7 +265,7 @@ test('a beam that starts just outside the grid ends, and changes nothing there',
 });
 
 test('no bolt gets through a wall one cell thick, not even between two corners', () => each((world, at) => {
-    for (const type of [STONE, GLASS, STEEL, WOOD]) {
+    for (const type of [STONE, GLASS, STEEL]) {
         const w = world(200, 100);
         // Stairs: every cell touches the next one only at a corner.
         for (let y = 0; y < 100; y++) box(w, 60 + (y % 20 < 10 ? y % 20 : 20 - y % 20), y, 1, 1, type);

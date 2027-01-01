@@ -80,23 +80,27 @@ const FLAMES = 0.3;          // share of the wood that is gone and leaves a flam
 
 const among = (w, [low, high]) => low + w.rand() * (high - low);
 
-// Glowing bits that fly off, only for show.
-export function embers(w, x, y) {
-    for (let n = among(w, EMBERS) | 0; n > 0; n--) {
-        const angle = -Math.PI * (0.08 + 0.84 * w.rand()), v = among(w, EMBER_SPEED);
-        w.flying.add(x + 0.5, y - 0.5, Math.cos(angle) * v, Math.sin(angle) * v, TYPE.FIRE | DUST, 0, 0, among(w, EMBER_TICKS));
+// Lightning comes in along ux, uy. scale says how strong it is, up to 1.
+
+// Glowing bits that fly back from where it lands, only for show.
+export function embers(w, x, y, ux, uy, scale) {
+    const back = Math.atan2(-uy, -ux);
+    for (let n = among(w, EMBERS) * scale | 0; n > 0; n--) {
+        const angle = back + (w.rand() * 2 - 1) * 1.32, v = among(w, EMBER_SPEED) * (0.5 + 0.5 * scale);
+        w.flying.add(x + 0.5 - ux, y + 0.5 - uy, Math.cos(angle) * v, Math.sin(angle) * v, TYPE.FIRE | DUST, 0, 0, among(w, EMBER_TICKS));
     }
 }
 
-// Powder and liquid fly up and away from a strike, as if pushed from below.
-export function crater(w, cx, cy) {
-    for (let y = Math.max(0, cy - DEEP); y < Math.min(w.height, cy + DEEP); y++) {
-        for (let x = Math.max(0, cx - CRATER); x <= Math.min(w.width - 1, cx + CRATER); x++) {
-            const far = ((x - cx) / (CRATER + 0.5)) ** 2 + ((y - cy) / DEEP) ** 2;
+// Powder and liquid fly out of it, as if pushed from behind.
+export function crater(w, cx, cy, ux, uy, scale) {
+    const wide = (CRATER + 0.5) * scale, deep = DEEP * Math.sqrt(scale), reach = Math.ceil(Math.max(wide, deep));
+    for (let y = Math.max(0, cy - reach); y <= Math.min(w.height - 1, cy + reach); y++) {
+        for (let x = Math.max(0, cx - reach); x <= Math.min(w.width - 1, cx + reach); x++) {
+            const dx = x - cx, dy = y - cy, far = ((dx * uy - dy * ux) / wide) ** 2 + ((dx * ux + dy * uy) / deep) ** 2;
             if (far >= 1) continue;
             const i = y * w.width + x, liquid = STATE_OF[w.cells[i]] === STATE.LIQUID;
             if (w.cells[i] === TYPE.NANOBOT || (liquid && w.rand() > SPLASH)) continue;
-            fling(w, i, x, y, cx, cy + DEEP, THROWS * (1 - 0.5 * far) * (liquid ? 0.7 : 1));
+            fling(w, i, x, y, cx + ux * DEEP, cy + uy * DEEP, THROWS * (0.5 + 0.5 * scale) * (1 - 0.5 * far) * (liquid ? 0.7 : 1));
         }
     }
 }

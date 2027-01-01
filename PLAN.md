@@ -149,6 +149,8 @@ What a tick of lightning costs there, in a world of 1720 x 650 cells, in ms, med
 | Jet at 100%, empty world | 0.05 / 0.13 | 0.05 / 0.17 |
 | Largest brush, any scene | | 0.001 / 0.15 |
 
+The jet's lightning has the blasts of the brush since that day too. That adds up to about 0.06 ms to the worst 1% of ticks and nothing to the median, and it changes what the jet destroys. Cells lost in 2 seconds at 30%, 60% and 80% force, before and after: wood 0, 0, 150 and 68, 257, 320; sand (mostly to glass tubes) 0, 1, 714 and 14, 45, 765; stone and steel the same as before.
+
 Known: "water puts out burning wood under water" depends on chance and fails here with the usual seeds, like on `speed`.
 
 ## How to run the timings

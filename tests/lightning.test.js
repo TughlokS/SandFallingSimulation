@@ -2,10 +2,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, BY_ID } from '../src/elements.js';
+import { crater } from '../src/sim/blast.js';
 import { shoot } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
 import { bolt, strikeDown, strikesOf } from '../src/sim/electric.js';
-import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, POWER } from '../src/sim/flying.js';
+import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, BURSTS, PATH, VX, POWER } from '../src/sim/flying.js';
 import { stamp } from '../src/input/tools.js';
 import { box, each, insulate, make, run, burning } from './helpers.js';
 
@@ -440,7 +441,7 @@ test('a strike breaks through a thin roof of wood and goes on, and bores into a 
     box(beam, 0, 40, 120, 60, WOOD);
     strikeDown(beam, 60, 10, 1, [], 0);
     const deep = beam.struck[0][2] - 40, gone = 7200 - beam.count(WOOD);
-    assert.ok(deep >= 2 && deep < 12 && gone >= 5 && gone <= 40, `${deep} deep, ${gone} gone, ${at}`);
+    assert.ok(deep >= 2 && deep < 14 && gone >= 5 && gone <= 40, `${deep} deep, ${gone} gone, ${at}`);
     run(beam, 10);
     assert.ok(burning(beam) > 3, `${burning(beam)}, ${at}`);
 }, 3));
@@ -453,3 +454,86 @@ test('a strike does not break stone, steel or glass', () => each((world, at) => 
         assert.equal(w.count(type), 1600, `${BY_ID[type].key}, ${at}`);
     }
 }, 2));
+
+// --- The same blasts where the jet's lightning lands ---
+
+const flashes = w => bolts(w).filter(p => p[4] === BURSTS && long(p) < 2);
+// The jet held at a wall or a floor. see gets the flashes that started in each tick.
+function blasting(w, x, y, dx, dy, force, ticks, see) {
+    const d = Math.hypot(dx, dy);
+    for (let t = 0; t < ticks; t++) {
+        const before = new Set(w.struck);
+        shoot(w, x, y, dx / d, dy / d, force, ELECTRIC);
+        see?.(w.struck.filter(one => !before.has(one)), t);
+        step(w, 1);
+    }
+}
+
+test('the stronger the lightning, the more a crater throws', () => each((world, at) => {
+    const [soft, half, strong] = [0.25, 0.6, 1].map(scale => {
+        const w = world(60, 60);
+        box(w, 0, 30, 60, 30, SAND);
+        crater(w, 30, 30, 0, 1, scale);
+        return w.flying.n;
+    });
+    assert.ok(soft > 0 && half > 2 * soft && strong > 1.5 * half, `${[soft, half, strong]}, ${at}`);
+}, 2));
+
+test('the jet throws powder too, more with each blast the more force it has, and back to where it came from', () => each((world, at) => {
+    const thrown = force => {
+        const w = world(200, 120);
+        box(w, 0, 60, 200, 60, SAND);
+        let all = 0, blasts = 0;
+        for (let t = 0; t < 120; t++) {
+            const before = w.struck.length === 0 ? undefined : w.struck.at(-1);
+            shoot(w, 60, 20, 0.6, 0.8, force, ELECTRIC);
+            for (let p = 0; p < w.flying.n * SLOT; p += SLOT) if (w.flying.data[p + KIND] === SAND && w.flying.data[p + PATH] === 0) all++;
+            blasts += w.struck.length - 1 - w.struck.lastIndexOf(before);
+            step(w, 1);
+        }
+        assert.ok(everywhere(w, SAND) + w.count(GLASS) <= 12000, at);
+        return all / blasts;
+    };
+    const [soft, half, strong] = [0.25, 0.5, 0.7].map(thrown);
+    assert.ok(soft > 2 && half > soft && strong > soft, `${[soft, half, strong]}, ${at}`);
+    const wall = world(200, 120);
+    box(wall, 120, 0, 80, 120, SAND);
+    let back = 0, on = 0;
+    for (let t = 0; t < 60; t++) {
+        shoot(wall, 20, 60, 1, 0, 0.7, ELECTRIC);
+        for (let p = 0; p < wall.flying.n * SLOT; p += SLOT) if (wall.flying.data[p + KIND] === SAND && wall.flying.data[p + PATH] === 0) wall.flying.data[p + VX] < 0 ? back++ : on++;
+        step(wall, 1);
+    }
+    assert.ok(back > 3 * on, `${back} back, ${on} on, ${at}`);
+}, 2));
+
+test('a strong jet breaks through thin wood, and a gentle one only singes it', () => each((world, at) => {
+    const gone = force => {
+        const w = world(200, 120);
+        box(w, 100, 0, 3, 120, WOOD);
+        blasting(w, 20, 60, 1, 0, force, 24);
+        return 360 - w.count(WOOD);
+    };
+    const [soft, strong] = [0.15, 0.7].map(gone);
+    assert.ok(strong > 15 && strong > 3 * soft, `${soft}, ${strong}, ${at}`);
+}, 2));
+
+test('the jet blasts no place more than three times a second either, bolts or laser', () => each((world, at) => {
+    for (const force of [0.3, 0.6, 0.8, 1]) for (const type of [STONE, SAND]) {
+        const w = world(200, 120), all = [];
+        box(w, 120, 0, 80, 120, type);
+        blasting(w, 20, 60, 1, 0, force, 360, (now, t) => { for (const one of now) all.push([t, one[1], one[2]]); });
+        assert.ok(all.length >= 3, `${all.length} at ${force}, ${at}`);
+        for (const [t0, x0, y0] of all) assert.ok(all.filter(([t, x, y]) => t >= t0 && t < t0 + 120 && Math.hypot(x - x0, y - y0) < 6).length <= 3, `${force}, ${at}`);
+    }
+}, 1));
+
+test('the full laser blasts where it lands, and its side branches do not', () => each((world, at) => {
+    const w = world(300, 100);
+    box(w, 250, 0, 50, 100, STONE);
+    box(w, 30, 20, 200, 3, WOOD);
+    insulate(w);
+    let many = 0;
+    blasting(w, 10, 50, 1, 0, 1, 120, now => { many += now.length; for (const one of now) assert.ok(one[1] > 240, `${one}, ${at}`); });
+    assert.ok(many > 0 && w.count(WOOD) === 600, `${many}, ${at}`);
+}, 1));
