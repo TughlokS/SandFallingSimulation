@@ -7,7 +7,8 @@
 import { TYPE, BY_ID, STATE, STATE_OF, LOSES } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
 import { LIT, RESTS } from '../sim/electric.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS, GROWS, FADES } from '../sim/flying.js';
+import { SPENT, X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS, GROWS, FADES, SHINES, LANDED, LAMP } from '../sim/flying.js';
+import { AFTERGLOW, LAMP_LASTS } from '../sim/light.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
 const DIAMOND = 13;      // cells between the bright spots in a rocket flame
@@ -26,6 +27,7 @@ export function drawStreaks(w, out, touched) {
     for (let p = 0; p < n * SLOT; p += SLOT) {
         const kind = d[p + KIND];
         if (kind === BOLT) { drawBolt(w, out, touched, d, p); continue; }
+        if ((kind & ~SPENT) === TYPE.LIGHT) { drawLight(w, out, touched, d, p); continue; }
         const type = kind & 31, dust = (kind & DUST) !== 0;
         const { shot, color } = BY_ID[type] ?? BY_ID[TYPE.STONE];
         const speed = Math.hypot(d[p + VX], d[p + VY]);
@@ -63,8 +65,8 @@ export function drawStreaks(w, out, touched) {
             const t = s / steps;
             const x = Math.floor(x0 + (x1 - x0) * t), y = Math.floor(y0 + (y1 - y0) * t);
             if (x < 0 || x >= width || y < 0 || y >= height) continue;
-            touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
             if (glow === 0) {
+                touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
                 // A grain with a short tail.
                 const a = steps === 1 ? 1 : 0.12 + 0.88 * t * t;
                 out.mix(x, y, r, g, b, STATE_OF[type] === STATE.GAS ? a * 0.5 : dust ? a * 0.8 : a);
@@ -77,11 +79,107 @@ export function drawStreaks(w, out, touched) {
             }
             light[0] = r * k * 0.55; light[1] = g * k * 0.55; light[2] = b * k * 0.55;
             out.glow(x, y, light[0], light[1], light[2]);
-            // The halo may reach into the next chunk.
-            const ex = x & 31, ey = y & 31, c = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS);
-            if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
-            if (ey === 0 && y > 0) touched[c - chunksX] = 1; else if (ey === 31 && y < height - 1) touched[c + chunksX] = 1;
+            touchAround(touched, x, y, width, height, chunksX);
         }
+    }
+}
+
+// Marks the chunk of a cell that glows, and the next one where the halo reaches into it.
+function touchAround(touched, x, y, width, height, chunksX) {
+    const ex = x & 31, ey = y & 31, c = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS);
+    touched[c] = 1;
+    if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
+    if (ey === 0 && y > 0) touched[c - chunksX] = 1; else if (ey === 31 && y < height - 1) touched[c + chunksX] = 1;
+}
+
+// --- Light ---
+
+// Soft beams instead of lines. Its color goes from a lamp's to daylight to a warm white with the
+// heat, and it has no branches, so that nobody takes it for lightning.
+const LAMPLIGHT = [255, 212, 138], DAY = [255, 244, 220], SUN = [255, 230, 184], HEART = [255, 244, 220];
+const WHITENS = [300, 1500], FILLS = [3000, 20000]; // degrees
+const BODY = 0.42;       // how bright one ray of a jet is at full strength. Where they overlap they add up to white
+const NARROW = 0.8, THIN = 1.7, EDGE = 1.6; // when there are many, cells from the middle of a ray to where it ends, and how many more at the full heat
+const SOFT = 1.9;        // how many gaps to the next ray that is, so the edge of the whole beam is soft
+const DIMS_BY = 9;       // cells between two rays at which the beam is half as bright
+const WIDEST = 11, MANY = 250; // the most cells of that, for so many particles in the air. With more, rays get thinner, as each costs time
+const RAY = 0.4, AROUND = 0.14; // brightness of a ray from the brush, and of what is beside it
+const TAIL = 90, SHORT = 20; // cells it is long, and at least when there are many
+const SPOT = 9, SMALL_SPOT = 7, LIT_UP = 0.2; // cells around where a jet or a ray of the brush lands, and how bright that is
+const GLINT = 4;         // the same for where it bounces off
+const LAMP_BRIGHT = 0.95, LAMP_WIDE = 20;
+const toward = (v, [from, to]) => Math.max(0, Math.min(1, (v - from) / (to - from)));
+
+function drawLight(w, out, touched, d, p) {
+    const x1 = d[p + X], y1 = d[p + Y], doing = Math.floor(d[p + SHADE]), gap = d[p + SHADE] - doing;
+    const white = toward(d[p + TEMP], WHITENS), full = toward(d[p + TEMP], FILLS);
+    const tint = c => { const day = LAMPLIGHT[c] + (DAY[c] - LAMPLIGHT[c]) * white; return day + (SUN[c] - day) * full; };
+    const r = tint(0), g = tint(1), b = tint(2);
+    if (doing === LAMP) {
+        const left = d[p + FUSE] / LAMP_LASTS, k = LAMP_BRIGHT * left * left;
+        return drawSpot(w, out, touched, x1, y1, LAMP_WIDE + d[p + LIFE] * 0.55, r * k, g * k, b * k);
+    }
+    const speed = Math.hypot(d[p + VX], d[p + VY]), path = d[p + PATH];
+    if (gap === 0) { // from the brush
+        const k = (0.2 + 0.8 * d[p + POWER]) * (doing === SHINES ? 1 : (d[p + FUSE] / AFTERGLOW) ** 2), tail = Math.max(SHORT, TAIL * Math.min(1, MANY / w.flying.lights)), long = Math.min(path, tail);
+        if (long > 0) drawRay(w, out, touched, x1 - d[p + VX] * long / speed, y1 - d[p + VY] * long / speed, x1, y1, k, long / tail, r, g, b);
+        if (doing === LANDED) drawSpot(w, out, touched, x1, y1, SMALL_SPOT, r * k * 0.4, g * k * 0.4, b * k * 0.4);
+        return;
+    }
+    const x0 = d[p + PX], y0 = d[p + PY], k = 0.1 + 0.9 * d[p + POWER];
+    const before = 0.1 + 0.9 * Math.min(1, d[p + POWER] / (1 - d[p + FUSE] % 1)); // a tick ago
+    drawBeam(w, out, touched, x0, y0, x1, y1, path, gap, full, before * BODY, k * BODY, r, g, b);
+    if (doing === LANDED) drawSpot(w, out, touched, x1, y1, SPOT * (1 + full), r * k * LIT_UP, g * k * LIT_UP, b * k * LIT_UP);
+    else if (doing === SHINES && path > 0 && Math.hypot(x1 - x0, y1 - y0) < speed * 0.99) drawSpot(w, out, touched, x1, y1, GLINT, r * k * LIT_UP, g * k * LIT_UP, b * k * LIT_UP);
+}
+
+// One ray of a jet. It gets wider on its way as the gap to the next one grows, and reaches
+// over its neighbors. So together they are one even beam with a soft edge.
+function drawBeam(w, out, touched, x0, y0, x1, y1, path, gap, full, k0, k1, r, g, b) {
+    const { width, height, chunksX, flying } = w, dx = x1 - x0, dy = y1 - y0, flat = Math.abs(dx) >= Math.abs(dy);
+    const from = flat ? x0 : y0, to = flat ? x1 : y1, length = Math.hypot(dx, dy), long = Math.abs(to - from);
+    if (long === 0) return;
+    const slant = length / long, crowd = Math.min(1, MANY / flying.lights), least = Math.max(NARROW, (THIN + EDGE * full) * Math.min(1, crowd * 2)) * slant, most = Math.max(least, WIDEST * crowd * crowd);
+    const low = Math.min(from, to), high = Math.max(from, to), end = flat ? width : height;
+    for (let a = Math.floor(low); a <= high && a < end; a++) { // every column, or row, that it crosses
+        const covers = Math.min(a + 1, high) - Math.max(a, low); // it shares the first and the last one with other pieces
+        const t = Math.max(0, Math.min(1, (a + 0.5 - from) / (to - from))), middle = flat ? y0 + dy * t : x0 + dx * t;
+        const apart = gap * (path - length * (1 - t)), half = Math.min(most, Math.max(least, SOFT * apart * slant)), k = covers * (k0 + (k1 - k0) * t) / (1 + apart / DIMS_BY);
+        const first = Math.max(0, Math.ceil(middle - half - 0.5)), last = Math.min((flat ? height : width) - 1, Math.floor(middle + half - 0.5));
+        if (first > last) continue;
+        const mark = c => { touched[((flat ? c : a) >> CHUNK_BITS) * chunksX + ((flat ? a : c) >> CHUNK_BITS)] = 1; };
+        mark(first);
+        mark(last); // less than a chunk further
+        for (let c = first; c <= last; c++) {
+            const share = (1 - Math.abs(c + 0.5 - middle) / half) * k;
+            if (flat) out.add(a, c, r * share, g * share, b * share); else out.add(c, a, r * share, g * share, b * share);
+        }
+    }
+}
+
+// A ray from the brush: a bright head, and a tail that gets dimmer. part is how much of the tail there is yet.
+function drawRay(w, out, touched, x0, y0, x1, y1, k, part, r, g, b) {
+    const { width, height, chunksX } = w, dx = x1 - x0, dy = y1 - y0, flat = Math.abs(dx) >= Math.abs(dy), steps = Math.max(1, Math.ceil(flat ? Math.abs(dx) : Math.abs(dy)));
+    for (let s = 1; s <= steps; s++) {
+        const t = s / steps, x = Math.floor(x0 + dx * t), y = Math.floor(y0 + dy * t), a = k * (1 - part * (1 - t));
+        for (let side = -1; side <= 1; side++) {
+            const px = flat ? x : x + side, py = flat ? y + side : y;
+            if (px < 0 || px >= width || py < 0 || py >= height) continue;
+            const around = a * AROUND, heart = side === 0 ? a * RAY : 0;
+            out.add(px, py, r * around + HEART[0] * heart, g * around + HEART[1] * heart, b * around + HEART[2] * heart);
+            touched[(py >> CHUNK_BITS) * chunksX + (px >> CHUNK_BITS)] = 1;
+        }
+    }
+}
+
+// A round, soft glow.
+function drawSpot(w, out, touched, cx, cy, wide, r, g, b) {
+    const { width, height, chunksX } = w, brightest = Math.max(r, g, b);
+    for (let y = Math.max(0, Math.floor(cy - wide)); y <= Math.min(height - 1, cy + wide); y++) for (let x = Math.max(0, Math.floor(cx - wide)); x <= Math.min(width - 1, cx + wide); x++) {
+        const near = 1 - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / wide, share = near * near;
+        if (near <= 0 || share * brightest < 1) continue;
+        out.add(x, y, r * share, g * share, b * share);
+        touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
     }
 }
 

@@ -30,7 +30,8 @@ export const colorOf = (type, shade) => PALETTE[type * SHADES + shade];
 // that it flickers through in the world.
 const FLICKERS = {
     [TYPE.FIRE]: [pack(255, 240, 110), pack(255, 110, 20), pack(255, 110, 20), pack(165, 30, 10)],
-    [TYPE.ELECTRIC]: [pack(240, 250, 255), pack(110, 200, 255), pack(80, 90, 230), pack(80, 90, 230)]
+    [TYPE.ELECTRIC]: [pack(240, 250, 255), pack(110, 200, 255), pack(80, 90, 230), pack(80, 90, 230)],
+    [TYPE.LIGHT]: [pack(255, 255, 255), pack(255, 250, 232), pack(255, 236, 190), pack(255, 222, 150)]
 };
 export const stillColor = (type, n) => FLICKERS[type]?.[n * 4 | 0] ?? colorOf(type, n * SHADES | 0);
 // Large hot areas are common, so lava and everything that glows also read from tables,

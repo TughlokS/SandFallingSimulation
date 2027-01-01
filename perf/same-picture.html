@@ -111,6 +111,8 @@ const SCENES = {
         box(w, 0, 200, 400, 240, T.SAND); box(w, 300, 60, 330, 200, T.STEEL);
     }, w => jet(e.id, 0.2 + 0.6 * (w.steps % 64 > 32))(w)]])),
     'flames at full force': [w => box(w, 0, 180, 400, 240, T.WOOD), jet(T.FIRE, 1)],
+    'light at full force in water': [w => box(w, 0, 120, 400, 240, T.WATER), w => shoot(w, 20, 20, 0.8, 0.6, 1, T.LIGHT)],
+    'light in a steel box': [w => { box(w, 50, 50, 300, 200, T.STEEL); box(w, 56, 56, 294, 194, T.EMPTY); }, w => { shoot(w, 200, 120, 0.8, 0.6, 0.7, T.LIGHT); stamp(w, 120, 90, 20, T.LIGHT); }],
     'lightning on steel': [w => box(w, 0, 120, 400, 240, T.STEEL), w => shoot(w, 200, 20, 0, 1, 0.65, T.ELECTRIC)],
     'lightning brush on water': [w => box(w, 0, 120, 400, 240, T.WATER), w => stamp(w, 200, 100, 9, T.ELECTRIC)],
     'swarm in flames': [w => { box(w, 100, 100, 300, 240, T.NANOBOT); box(w, 90, 90, 110, 100, T.FIRE); }, () => {}],

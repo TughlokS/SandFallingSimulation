@@ -104,6 +104,7 @@ export function sweep(w, bottom, top, from, to, way = 0) {
                         break;
                     case STATE.GAS: updateGas(w, i, x, y, c, type); break;
                     case STATE.FIRE: updateFire(w, i, x, y, c); break;
+                    case STATE.LIGHT: w.set(i, x, y, TYPE.EMPTY); break; // it never stays, see light.js
                     case STATE.SPARK: updateSpark(w, i, x, y, c); break;
                 }
             }
