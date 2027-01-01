@@ -61,7 +61,7 @@ export function setupCursor(game, stage) {
         const now = performance.now();
         if (now - readAt < READ_MS) return false;
         readAt = now;
-        const at = game.temperatureAt(atX, atY);
+        const at = game.tool === 'picker' ? game.pickableAt(atX, atY) : game.temperatureAt(atX, atY);
         // Beside a mouse, reading the empty air all the time would only be in the way.
         const text = at && (probing || at.type !== TYPE.EMPTY) ? describeCell(at) : '';
         if (text === reading.textContent) return false;

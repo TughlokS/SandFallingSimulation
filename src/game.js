@@ -9,13 +9,15 @@ import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
 import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
-import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
+import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
 const MAX_FRAME_MS = 100;      // after a pause or a hidden tab, don't try to catch up
 const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
 const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
 const COARSE_BELOW_MS = 3;
+// The picker takes the closest material within this many pixels.
+const PICKS_WITHIN = 10, FINGER_PICKS_WITHIN = 24;
 
 export class Game extends EventTarget {
     // kept: what toKeep was at the last visit, or {}
@@ -221,7 +223,7 @@ export class Game extends EventTarget {
     // --- Strokes. Positions are cells. ---
 
     beginStroke(x, y, shift) {
-        if (this.tool === 'picker') return this.pickAt(x, y);
+        if (this.tool === 'picker') return this.pickAt(x, y, PICKS_WITHIN);
         if (this.tool === 'fill') {
             if (!canFill(this.world, x, y, this.paintType)) return;
             this.undoHistory.record();
@@ -360,14 +362,23 @@ export class Game extends EventTarget {
         if (!at) return;
         this.probe = null;
         const { x, y } = this.cellAt(at.x, at.y);
-        if (picks) this.pickAt(x, y);
+        if (picks) this.pickAt(x, y, FINGER_PICKS_WITHIN);
     }
 
-    pickAt(x, y) {
-        const type = pick(this.world, x, y);
-        if (type === null) return;
-        if (type === TYPE.EMPTY) return this.setTool('eraser');
-        this.tools.choose(BY_ID[type].key, performance.now());
+    // reach is in pixels. Where there is nothing, everything stays as it was.
+    pickAt(x, y, reach) {
+        const at = nearest(this.world, x, y, this.cellsIn(reach));
+        if (!at) return this.dispatchEvent(new Event('nothingpicked'));
+        this.tools.choose(BY_ID[at.type].key, performance.now());
         this.setTool('brush');
+    }
+    cellsIn(pixels) { return Math.max(1, Math.round(pixels / this.cellSize)); }
+
+    // What the picker would take there, like temperatureAt.
+    pickableAt(clientX, clientY) {
+        const { x, y } = this.cellAt(clientX, clientY);
+        const at = nearest(this.world, x, y, this.cellsIn(this.probe ? FINGER_PICKS_WITHIN : PICKS_WITHIN));
+        if (!at) return thermometer(this.world, x, y);
+        return at.celsius === undefined ? thermometer(this.world, at.x, at.y) : { type: at.type, celsius: at.celsius, state: '' };
     }
 }
