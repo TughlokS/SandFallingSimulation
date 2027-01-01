@@ -1,6 +1,7 @@
 // Explosions. Loose things are thrown away from the middle, the rest burns or breaks.
 
 import { TYPE, STATE, STATE_OF, OPEN, CAP, HARD } from '../elements.js';
+import { DUST } from './flying.js';
 import { light } from './burning.js';
 import { shatter } from './glass.js';
 
@@ -67,3 +68,50 @@ export function fireball(w, cx, cy) {
         }
     });
 }
+
+// --- Where lightning strikes ---
+
+const CRATER = 4, DEEP = 3;  // cells to each side, and down
+const THROWS = 2.1;          // cells per tick, at most. Liquids splash less.
+const SPLASH = 0.45;         // share of a liquid that is thrown
+const EMBERS = [7, 13], EMBER_SPEED = [0.6, 2.2], EMBER_TICKS = [14, 40];
+const SPLITS = 0.4;          // chance for wood beside the hole to go too
+const FLAMES = 0.3;          // share of the wood that is gone and leaves a flame
+
+const among = (w, [low, high]) => low + w.rand() * (high - low);
+
+// Glowing bits that fly off, only for show.
+export function embers(w, x, y) {
+    for (let n = among(w, EMBERS) | 0; n > 0; n--) {
+        const angle = -Math.PI * (0.08 + 0.84 * w.rand()), v = among(w, EMBER_SPEED);
+        w.flying.add(x + 0.5, y - 0.5, Math.cos(angle) * v, Math.sin(angle) * v, TYPE.FIRE | DUST, 0, 0, among(w, EMBER_TICKS));
+    }
+}
+
+// Powder and liquid fly up and away from a strike, as if pushed from below.
+export function crater(w, cx, cy) {
+    for (let y = Math.max(0, cy - DEEP); y < Math.min(w.height, cy + DEEP); y++) {
+        for (let x = Math.max(0, cx - CRATER); x <= Math.min(w.width - 1, cx + CRATER); x++) {
+            const far = ((x - cx) / (CRATER + 0.5)) ** 2 + ((y - cy) / DEEP) ** 2;
+            if (far >= 1) continue;
+            const i = y * w.width + x, liquid = STATE_OF[w.cells[i]] === STATE.LIQUID;
+            if (w.cells[i] === TYPE.NANOBOT || (liquid && w.rand() > SPLASH)) continue;
+            fling(w, i, x, y, cx, cy + DEEP, THROWS * (1 - 0.5 * far) * (liquid ? 0.7 : 1));
+        }
+    }
+}
+
+// Lightning goes through a cell of wood. What is left around it catches fire.
+export function splinter(w, cx, cy, reach = 1) {
+    for (let y = Math.max(0, cy - reach); y <= Math.min(w.height - 1, cy + reach); y++) {
+        for (let x = Math.max(0, cx - reach); x <= Math.min(w.width - 1, cx + reach); x++) {
+            const i = y * w.width + x;
+            if (!isWood(w.cells[i])) continue;
+            if ((x !== cx || y !== cy) && w.rand() > SPLITS) { light(w, i, x, y); continue; }
+            const shade = w.shade[i], angle = w.rand() * Math.PI * 2, v = 0.5 + 1.3 * w.rand();
+            w.set(i, x, y, w.rand() < FLAMES ? TYPE.FIRE : TYPE.EMPTY);
+            if (w.rand() < 0.6) w.flying.add(x + 0.5, y + 0.5, Math.cos(angle) * v, Math.sin(angle) * v - 0.5, TYPE.WOOD | DUST, shade, 0, 20 + 30 * w.rand());
+        }
+    }
+}
+export const isWood = type => type === TYPE.WOOD || type === TYPE.WOOD_OILED;

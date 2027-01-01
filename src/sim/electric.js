@@ -4,12 +4,12 @@
 // lights up, takes some heat and passes on a little less than it got. A cell that is lit,
 // or was a moment ago, takes no other charge, so a front never turns back and always runs out.
 
-import { TYPE, OPEN, CAP, AMBIENT, MAX_TEMP, GONE_AT, LOSES, WIRE_HEAT } from '../elements.js';
+import { TYPE, STATE, STATE_OF, OPEN, CAP, AMBIENT, MAX_TEMP, GONE_AT, LOSES, WIRE_HEAT } from '../elements.js';
 import { MOST_LIT, LIT_COUNT, TURN, CHUNK, CHUNK_BITS } from './world.js';
 import { BOLT, ARC, BEAM, BURSTS, GROWS, FADES, PX, PY, POWER, PATH } from './flying.js';
 import { light } from './burning.js';
 import { settle } from './thermal.js';
-import { arm } from './blast.js';
+import { arm, embers, crater, splinter, isWood } from './blast.js';
 import { vaporize } from './impact.js';
 import { tube } from './glass.js';
 
@@ -146,6 +146,7 @@ function reaches(w, x, y, dx, dy, far) {
 // --- Their way ---
 
 let endX = 0, endY = 0; // where the last bolt ended
+let broke;              // and where it went into wood before that
 
 // A bolt from the jet. Each one has another amount of energy: most have little, a few a lot.
 // bend says how much it turns toward what conducts, and calm how straight it is, from 0 to 1.
@@ -165,7 +166,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
     const inside = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height;
     const full = left;
     let cx = Math.floor(x), cy = Math.floor(y), drift = 0, bright = shines, aim = angle;
-    let pull = 0, goalX = 0, goalY = 0, looksIn = 0; // pull is 0 while it has no goal
+    let pull = 0, goalX = 0, goalY = 0, looksIn = 0, bores = BORES, boring = false; // pull is 0 while it has no goal
     while (left > 0) {
         if (bend > 0 && pull === 0 && looksIn <= 0) {
             looksIn = LOOKS_EVERY * (0.7 + 0.6 * w.rand());
@@ -180,7 +181,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
             if (toX * toX + toY * toY < CLOSE * CLOSE) aim = way;
             else angle += Math.max(-most, Math.min(most, turn));
         }
-        aim += (w.rand() * 2 - 1) * ZIGZAGS * (1 - 0.6 * calm);
+        aim = boring ? angle : aim + (w.rand() * 2 - 1) * ZIGZAGS * (1 - 0.6 * calm); // straight on through wood
         const dx = Math.cos(aim) * length / steps, dy = Math.sin(aim) * length / steps;
         const fromX = x, fromY = y;
         let hits = -1, off = false;
@@ -190,17 +191,24 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
             if (falls) { x = Math.max(0.5, Math.min(width - 0.5, x)); y = Math.max(0.5, y); }
             const tx = Math.floor(x), ty = Math.floor(y);
             if (!inside(tx, ty)) off = true;
-            else if (!OPEN[cells[ty * width + tx]]) hits = ty * width + tx;
+            else if (falls && bores > 0 && isWood(cells[ty * width + tx])) {
+                if (bores === BORES && !breaksIn(w, tx, ty)) return false;
+                bores--;
+                boring = true;
+                splinter(w, tx, ty);
+                cx = tx;
+                cy = ty;
+            } else if (!OPEN[cells[ty * width + tx]]) hits = ty * width + tx;
             // Not between two corners either.
             else if (tx !== cx && ty !== cy && inside(cx, cy) && !OPEN[cells[cy * width + tx]] && !OPEN[cells[ty * width + cx]]) hits = cy * width + tx;
-            else { cx = tx; cy = ty; }
+            else { cx = tx; cy = ty; boring = false; }
         }
         const has = left / full;
         bright = shines * (TIP + (1 - TIP) * Math.sqrt(has));
         show(w, fromX, fromY, x, y, bright, gone / all);
         if (hits >= 0) {
             const metal = LOSES[cells[hits]] !== 0;
-            if (falls) { if (isTooSoon(w, x, y)) return false; land(w, hits); }
+            if (falls) { if (bores === BORES && isTooSoon(w, x, y)) return false; land(w, hits, cx, cy); }
             else strike(w, hits, strength * (0.4 + 0.6 * has), joules);
             if (!metal && inside(cx, cy)) crawl(w, cx, cy, aim, Math.min(CRAWLS, left * 0.5), strength * has, bright, gone / all);
             break;
@@ -458,48 +466,52 @@ function strike(w, i, strength, joules, lights = LIGHTS) {
 const WIDER = 10;          // cells more for each further bolt
 const MOST_STRIKES = 6;
 const WAITS = [48, 84];    // ticks from one strike to the next in the same part of the brush: at most 2.5 a second, see RESTS
-const FOLLOWS = [5, 40];   // ticks in which the other parts follow the first
+const FOLLOWS = [5, 13];   // ticks from one part to the next, in the order they start in
 const STRIKE_JOULES = 600;
 const WINDS = 1.3;         // about how much longer its way is than a straight line
 const FAR = 8;             // and at most, before it gives up
 const ABOVE = 25;          // cells above a material that the brush is inside of
+const CRATER_DEEP = 4;     // cells
+const BORES = 7;           // cells of wood it gets through
+const FLASH = 0.75, FLASH_TICKS = 5; // how bright it is where it lands
 
 export const strikesOf = size => Math.min(MOST_STRIKES, 1 + Math.floor(size / WIDER));
 
-// Light in the same place has to wait as long as a charge does, however fast somebody taps and
-// even if all bolts bend to one pole. World.struck has the last strikes: step, end and start.
+// However fast somebody taps, and even if all bolts bend to one pole, no place may flash more
+// than three times in any second, see RESTS. World.struck has the strikes of the last second:
+// step, end, start, and where it broke into wood.
+const SECOND = 120, MOST_FLASHES = 3;
 const NEAR_END = 12, NEAR_START = 5; // cells
 const AGAIN = [10, 20];    // ticks until a part that wasn't allowed to strike tries once more
-const waited = (w, since) => (w.steps - since) * w.ticks >= LIT + RESTS;
-const isTooSoon = (w, x, y) => w.struck.some(([, ex, ey]) => Math.hypot(ex - x, ey - y) < NEAR_END);
+const isRecent = (w, since) => (w.steps - since) * w.ticks < SECOND;
+const isNear = (at, x, y, cells) => at !== undefined && Math.hypot(at[0] - x, at[1] - y) < cells;
+const hasFlashed = (w, near) => { let n = 0; for (const one of w.struck) if (near(one)) n++; return n >= MOST_FLASHES; };
+const isTooSoon = (w, x, y) => hasFlashed(w, ([, ex, ey, , , wood]) => isNear([ex, ey], x, y, NEAR_END) || isNear(wood, x, y, NEAR_END));
 
 // For some ticks of a brush that is held: every part of it has a bolt of its own, and its own
 // time. waits has the ticks that are left for each part, and is empty at first, which makes
-// one of them strike at once. Like paint, nothing comes from parts outside of the world. Returns
-// true if anything struck.
-export function strikeDown(w, x, y, size, waits, ticks) {
+// one of them strike at once. done says which parts have struck, and with once those are
+// through: that is how a tap ends. Like paint, nothing comes from parts outside of the world.
+export function strikeDown(w, x, y, size, waits, ticks, done = [], once = false) {
     const many = strikesOf(size), part = size / many, left = x + 0.5 - size / 2;
     const isIn = k => left + (k + 0.5) * part > 0 && left + (k + 0.5) * part < w.width;
     if (waits.length === 0) {
-        for (let k = 0; k < many; k++) waits[k] = FOLLOWS[0] + w.rand() * (FOLLOWS[1] - FOLLOWS[0]);
-        let first = w.rand() * many | 0;
-        for (let k = 0; k < many && !isIn(first); k++) first = (first + 1) % many;
-        waits[first] = 0;
+        const order = Array.from({ length: many }, (_, k) => k).sort(() => w.rand() - 0.5).sort((a, b) => isIn(b) - isIn(a));
+        let at = 0;
+        for (const k of order) { waits[k] = at; at += FOLLOWS[0] + w.rand() * (FOLLOWS[1] - FOLLOWS[0]); }
     }
     waits.length = Math.min(waits.length, many); // the brush may get smaller or larger meanwhile
-    w.struck = w.struck.filter(([since]) => !waited(w, since));
-    let strikes = false;
+    w.struck = w.struck.filter(([since]) => isRecent(w, since));
     for (let k = 0; k < many; k++) {
         waits[k] = (waits[k] ?? FOLLOWS[1]) - ticks;
-        if (waits[k] > 0 || !isIn(k)) continue;
+        if (waits[k] > 0 || !isIn(k) || (once && done[k])) continue;
         const side = (k + 0.15 + 0.7 * w.rand()) * part - size / 2, high = Math.sqrt(Math.max(0, size * size / 4 - side * side));
         const from = y + 0.5 + (w.rand() - 0.5) * high;
         if (y + high < 0 || y - high >= w.height) continue;
-        const done = strikeFrom(w, x + 0.5 + side, from, many === 1 ? size + 1 : NEAR_START), [least, most] = done ? WAITS : AGAIN;
+        const struck = strikeFrom(w, x + 0.5 + side, from, many === 1 ? size + 1 : NEAR_START), [least, most] = struck ? WAITS : AGAIN;
         waits[k] = least + w.rand() * (most - least);
-        strikes ||= done;
+        if (struck) done[k] = true;
     }
-    return strikes;
 }
 
 // Returns false if it has to wait.
@@ -507,7 +519,8 @@ function strikeFrom(w, x, y, apart) {
     const { cells, width, height } = w, n = w.flying.n;
     x = Math.max(0.5, Math.min(width - 0.5, x));
     y = Math.max(0.5, Math.min(height - 0.5, y));
-    if (w.struck.some(([, , , sx, sy]) => Math.hypot(sx - x, sy - y) < apart)) return false;
+    if (hasFlashed(w, ([, , , sx, sy]) => isNear([sx, sy], x, y, apart))) return false;
+    broke = undefined;
     const startY = y, isOpen = cy => cy >= 0 && cy < height && OPEN[cells[cy * width + Math.floor(x)]] === 1;
     let top = Math.floor(y);
     if (!isOpen(top)) {
@@ -517,7 +530,7 @@ function strikeFrom(w, x, y, apart) {
             const i = Math.floor(y) * width + Math.floor(x);
             if (isTooSoon(w, x, y)) return false;
             burst(w, x, y);
-            land(w, i);
+            land(w, i, Math.floor(x), Math.floor(y));
             w.struck.push([w.steps, x, y, x, startY]);
             return true;
         }
@@ -531,7 +544,7 @@ function strikeFrom(w, x, y, apart) {
         w.flying.n = n; // nobody has seen it yet
         return false;
     }
-    w.struck.push([w.steps, endX, endY, x, startY]);
+    w.struck.push([w.steps, endX, endY, x, startY, broke]);
     return true;
 }
 
@@ -543,8 +556,30 @@ function burst(w, x, y) {
     }
 }
 
-function land(w, i) {
-    if (w.cells[i] === TYPE.SAND) tube(w, i);
+// A flash with glowing bits. It is over before the next strike may come.
+function blast(w, x, y) {
+    show(w, x + 0.5, y - 0.5, x + 0.5, y + 0.5, FLASH, 1, BURSTS, FLASH_TICKS);
+    embers(w, x, y);
+}
+
+// Where it goes into wood. Returns false if it has to wait.
+function breaksIn(w, x, y) {
+    if (isTooSoon(w, x, y)) return false;
+    broke = [x, y];
+    blast(w, x, y);
+    splinter(w, x, y, 2);
+    return true;
+}
+
+// i is what it hits, and x, y the open cell it comes from.
+function land(w, i, x, y) {
+    blast(w, x, y);
+    const { cells, width } = w, state = STATE_OF[cells[i]], cx = i % width;
+    if ((state === STATE.POWDER || state === STATE.LIQUID) && cells[i] !== TYPE.NANOBOT) {
+        crater(w, cx, (i / width) | 0);
+        for (let deep = 0; OPEN[cells[i]]; deep++) { i += width; if (i >= cells.length || deep > CRATER_DEEP) return; } // the bottom of it
+    }
+    if (cells[i] === TYPE.SAND) tube(w, i);
     strike(w, i, FULL, STRIKE_JOULES, 1);
 }
 

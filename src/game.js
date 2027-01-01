@@ -9,7 +9,7 @@ import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
 import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
-import { strikeDown } from './sim/electric.js';
+import { strikeDown, strikesOf } from './sim/electric.js';
 import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -19,7 +19,7 @@ const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as 
 const COARSE_BELOW_MS = 3;
 // The picker takes the closest material within this many pixels.
 const PICKS_WITHIN = 10, FINGER_PICKS_WITHIN = 24;
-const LATE = 90; // ticks after which a tap with lightning gives up
+const LATE = 90, MOST_LATE = 2; // ticks after which a tap with lightning gives up, and how many taps can still have strikes to come
 
 export class Game extends EventTarget {
     // kept: what toKeep was at the last visit, or {}
@@ -37,7 +37,7 @@ export class Game extends EventTarget {
         this.aim = null;       // the jet being aimed, see beginAim
         this.probe = null;     // where a finger holds the picker, in screen pixels
         this.lastForce = 0.5;
-        this.late = null;      // a tap with lightning that has yet to strike
+        this.late = [];        // taps with lightning that have yet to bring all their strikes
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
 
         const { columns, rows } = this.visibleCells();
@@ -191,6 +191,7 @@ export class Game extends EventTarget {
 
     stepBack() {
         this.endStroke();
+        this.late.length = 0;
         this.paused = true;
         this.playback.stepBack();
         this.changed();
@@ -208,13 +209,13 @@ export class Game extends EventTarget {
 
     // --- Edits ---
 
-    undo() { this.endStroke(); this.late = null; if (this.undoHistory.undo()) this.fit(); }
-    redo() { this.endStroke(); this.late = null; if (this.undoHistory.redo()) this.fit(); }
+    undo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.undo()) this.fit(); }
+    redo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.redo()) this.fit(); }
 
     clear() {
         if (this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
             this.endStroke();
-            this.late = null;
+            this.late.length = 0;
             this.undoHistory.record();
             this.world.clear();
         }
@@ -237,12 +238,11 @@ export class Game extends EventTarget {
             return this.changed();
         }
         if (!this.strikes) this.undoHistory.record();
-        this.late = null;
         const from = this.lastPoint;
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
         const waiting = shift && from !== null && from.tool === this.tool && !this.strikes;
-        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [], recorded: !this.strikes, struck: false };
+        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [], recorded: !this.strikes, struck: [] };
         if (this.strikes) { if (!this.paused) this.strike(0); } // at once, or a short tap could miss it
         else if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
@@ -272,7 +272,8 @@ export class Game extends EventTarget {
         const s = this.tools.stroke;
         if (!s) return;
         this.world.torch = null;
-        if (this.strikes && !s.struck && !this.paused) this.late = { x: s.x, y: s.y, size: this.size, waits: s.waits, ticks: LATE };
+        if (this.strikes && !this.paused) this.late.push({ x: s.x, y: s.y, size: this.size, waits: s.waits, struck: s.struck, ticks: LATE });
+        if (this.late.length > MOST_LATE) this.late.shift();
         if (s.waiting && !this.strikes) {
             const from = this.lastPoint;
             line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
@@ -291,17 +292,18 @@ export class Game extends EventTarget {
     strike(ticks) {
         const s = this.tools.stroke;
         this.recordOnce(s);
-        if (strikeDown(this.world, s.x, s.y, this.size, s.waits, ticks)) s.struck = true;
+        strikeDown(this.world, s.x, s.y, this.size, s.waits, ticks, s.struck);
         this.world.markEdits();
     }
 
-    // A tap right after a strike in the same place has to wait for it, see World.struck.
+    // Every part of the brush strikes once, also when it was only a tap.
     strikeLate(ticks) {
-        const s = this.late;
-        if (!s) return;
-        const { x, y, size, waits } = s;
-        s.ticks -= ticks;
-        if (strikeDown(this.world, x, y, size, waits, ticks) || s.ticks <= 0) this.late = null;
+        if (this.late.length === 0) return;
+        for (const s of this.late) {
+            s.ticks -= ticks;
+            strikeDown(this.world, s.x, s.y, s.size, s.waits, ticks, s.struck, true);
+        }
+        this.late = this.late.filter(s => s.ticks > 0 && s.struck.filter(Boolean).length < strikesOf(s.size));
         this.world.markEdits();
     }
 
