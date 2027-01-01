@@ -11,6 +11,7 @@ import { light } from './burning.js';
 import { settle } from './thermal.js';
 import { arm } from './blast.js';
 import { vaporize } from './impact.js';
+import { tube } from './glass.js';
 
 export const FULL = 1000;  // strength of the strongest bolt
 export const LIT = 24;     // ticks a cell stays lit
@@ -196,7 +197,8 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         show(w, fromX, fromY, x, y, bright, gone / all);
         if (hits >= 0) {
             const metal = LOSES[cells[hits]] !== 0;
-            strike(w, hits, strength * (0.4 + 0.6 * has), joules, falls ? 1 : LIGHTS);
+            if (falls) land(w, hits);
+            else strike(w, hits, strength * (0.4 + 0.6 * has), joules);
             if (!metal && inside(cx, cy)) crawl(w, cx, cy, aim, Math.min(CRAWLS, left * 0.5), strength * has, bright, gone / all);
             return;
         }
@@ -467,11 +469,16 @@ export function strikeDown(w, x, y, size, waits, ticks) {
     }
 }
 
+function land(w, i) {
+    if (w.cells[i] === TYPE.SAND) tube(w, i);
+    strike(w, i, FULL, STRIKE_JOULES, 1);
+}
+
 function strikeFrom(w, x, y) {
     x = Math.max(0.5, Math.min(w.width - 0.5, x));
     y = Math.max(0.5, Math.min(w.height - 0.5, y));
     const i = Math.floor(y) * w.width + Math.floor(x);
-    if (!OPEN[w.cells[i]]) return strike(w, i, FULL, STRIKE_JOULES, 1); // the brush is inside of something
+    if (!OPEN[w.cells[i]]) return land(w, i); // the brush is inside of something
     let down = 1;
     while (i + down * w.width < w.cells.length && OPEN[w.cells[i + down * w.width]]) down++;
     for (let k = 2; k > 0; k--) wander(w, x, y, w.rand() * Math.PI * 2, 2, 0.7, 0);

@@ -8,7 +8,7 @@ import { bolt, strikeDown, strikesOf } from '../src/sim/electric.js';
 import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, POWER } from '../src/sim/flying.js';
 import { box, each, insulate, make, run, burning } from './helpers.js';
 
-const { EMPTY, ELECTRIC, WOOD, OIL, NANOBOT, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL } = TYPE;
+const { EMPTY, ELECTRIC, WOOD, OIL, NANOBOT, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL, SAND, LAVA } = TYPE;
 
 // The pieces of lightning in the air, as [x0, y0, x1, y1, look, power].
 function bolts(w) {
@@ -240,3 +240,62 @@ test('a brush at the edge or partly outside still strikes, and it does not get s
         for (const p of bolts(w)) assert.ok(p.every(Number.isFinite));
     }
 });
+
+// --- Glass tubes in sand ---
+
+// The cells of one material, and how many groups that touch they are in.
+function groups(w, type) {
+    const seen = new Uint8Array(w.cells.length), out = [];
+    w.cells.forEach((t, i) => {
+        if (t !== type || seen[i]) return;
+        const group = [i];
+        seen[i] = 1;
+        for (const c of group) for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) {
+            const n = c + dy * w.width + dx;
+            if (w.cells[n] === type && !seen[n]) { seen[n] = 1; group.push(n); }
+        }
+        out.push(group);
+    });
+    return out;
+}
+
+test('a strike into dry sand leaves one thin tube of glass that goes down, and nothing is made or lost', () => each((world, at) => {
+    let forked = 0;
+    for (let k = 0; k < 12; k++) {
+        const w = world(80, 80);
+        box(w, 0, 40, 80, 40, SAND);
+        for (let t = 0; t < k; t++) w.rand();
+        strikeDown(w, 20 + 3 * k, 10, 5, [], 0);
+        run(w, 60);
+        const tubes = groups(w, GLASS);
+        assert.equal(tubes.length, 1, at);
+        const rows = tubes[0].map(i => Math.floor(i / 80)), deep = Math.max(...rows) - Math.min(...rows) + 1;
+        assert.ok(tubes[0].length >= 5 && tubes[0].length <= 15 && deep >= 4 && Math.min(...rows) <= 41, `${tubes[0].length} cells, ${deep} deep, ${at}`);
+        if (tubes[0].length > 1.3 * deep) forked++;
+        assert.equal(w.count(SAND) + w.count(GLASS), 3200, at);
+    }
+    assert.ok(forked > 1, `${forked}, ${at}`);
+}, 2));
+
+test('wet sand takes the charge instead, and no tube grows into it or into anything else', () => each((world, at) => {
+    const w = world(80, 80);
+    box(w, 0, 40, 80, 40, WET_SAND);
+    let lit = 0;
+    held(w, 40, 10, 5, 1, () => { lit = Math.max(lit, w.litCount); });
+    assert.ok(lit > 5 && w.count(GLASS) === 0, `${lit}, ${at}`);
+    const thin = world(80, 80);
+    box(thin, 0, 40, 80, 3, SAND);
+    box(thin, 0, 43, 80, 37, STONE);
+    held(thin, 40, 10, 5, 2);
+    assert.equal(thin.count(STONE), 80 * 37, at);
+}, 1));
+
+test('holding the brush over a beach does not turn it to glass', () => each((world, at) => {
+    const w = world(200, 120);
+    box(w, 0, 80, 200, 40, SAND);
+    let first = 0;
+    held(w, 100, 20, 50, 20, t => { if (t === 600) first = w.count(GLASS); });
+    const glass = w.count(GLASS), all = glass + w.count(SAND);
+    assert.ok(first > 10 && glass < 0.05 * 8000, `${first}, then ${glass}, ${at}`);
+    assert.ok(all + w.count(LAVA) === 8000 && w.count(LAVA) === 0, `${all} and ${w.count(LAVA)} lava, ${at}`);
+}, 1));
