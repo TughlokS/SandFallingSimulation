@@ -33,9 +33,9 @@ export function spreadFor(shot, force, setting) {
 // How far bolts have joined into one straight beam, 0 to 1. A narrow spread helps, and a
 // fan never does.
 const JOINS = [0.55, 0.88]; // force
-export function focusOf(force, setting) {
+export function focusOf(force, setting, to = JOINS[1]) {
     const narrow = Math.max(0, 1 - setting * 2), wide = Math.max(0, setting * 2 - 1);
-    const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (JOINS[1] - JOINS[0]) + 0.6 * narrow));
+    const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (to - JOINS[0]) + 0.6 * narrow));
     return t * t * (3 - 2 * t) * (1 - wide);
 }
 // How much loose bolts bend toward what conducts. At full force nothing turns them.
@@ -54,7 +54,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     let flow = between(shot.flow, power), focus = 0;
     if (shot.beam) {
         focus = focusOf(force, setting);
-        if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
+        if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, focusOf(force, setting, 1), beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
         flow *= 1 - focus; // the rest still goes its own way, closer and closer to the beam
     }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.

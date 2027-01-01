@@ -71,6 +71,7 @@ export class World {
         this.crew = null;     // the other cores that help, see crew.js
         this.rng = seed | 0 || 1;
         this.steps = 0;
+        this.struck = [];      // the last strikes of the brush, see strikeDown
         this.ticks = 1;       // ticks covered by the current step
         this.sinkAt = 0;      // the next free place in World.sinking
         this.reacting = true; // whether this step runs reactions

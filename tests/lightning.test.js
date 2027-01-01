@@ -6,6 +6,7 @@ import { shoot } from '../src/sim/jet.js';
 import { step } from '../src/sim/step.js';
 import { bolt, strikeDown, strikesOf } from '../src/sim/electric.js';
 import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, POWER } from '../src/sim/flying.js';
+import { stamp } from '../src/input/tools.js';
 import { box, each, insulate, make, run, burning } from './helpers.js';
 
 const { EMPTY, ELECTRIC, WOOD, OIL, NANOBOT, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL, SAND, LAVA } = TYPE;
@@ -185,15 +186,15 @@ test('a strike comes down from the brush to the ground at once, each in its own 
 test('strikes come one after the other, and no part of the brush strikes more than 2.5 times a second', () => each((world, at) => {
     const w = world(300, 100), waits = [];
     box(w, 0, 90, 300, 10, STONE);
-    const all = [], parts = [[], [], [], [], [], []];
+    const all = [], parts = [[], [], [], [], [], []], seen = new Set();
     for (let t = 0; t < 120 * 6; t++) {
-        const before = waits.slice();
         strikeDown(w, 150, 30, 50, waits, t === 0 ? 0 : 1);
-        for (let k = 0; k < 6; k++) if (before[k] === undefined ? waits[k] > 40 : waits[k] > before[k]) { parts[k].push(t); all.push(t); }
+        for (const one of w.struck) if (!seen.has(one)) { seen.add(one); parts[Math.floor((one[3] - 125.5) * 6 / 50)].push(t); all.push(t); }
         w.flying.clear();
+        w.steps++;
     }
     for (const part of parts) {
-        assert.ok(part.length >= 8, `${part.length}, ${at}`);
+        assert.ok(part.length >= 4, `${part.length}, ${at}`);
         for (let k = 1; k < part.length; k++) assert.ok(part[k] - part[k - 1] >= 48, `${part[k] - part[k - 1]}, ${at}`);
     }
     assert.ok(new Set(all.slice(0, 6)).size >= 4, `${all.slice(0, 6)}, ${at}`);
@@ -205,12 +206,13 @@ test('a steel pole takes the strikes around it, and gets a charge', () => each((
         insulate(w);
         box(w, 0, 150, 300, 10, STONE);
         if (pole) box(w, 170, 70, 3, 80, STEEL);
-        let hits = 0, lit = 0;
-        held(w, 130, 15, 5, 12, () => { if (touches(bolts(w), 167, 67, 176, 140)) hits++; lit = Math.max(lit, w.litCount); });
-        return [hits, lit];
+        const hits = new Set();
+        let lit = 0;
+        held(w, 130, 15, 5, 12, () => { for (const one of w.struck) if (one[1] > 168 && one[1] < 175 && one[2] < 148) hits.add(one); lit = Math.max(lit, w.litCount); });
+        return [hits.size, lit];
     };
     const [hits, lit] = near(true), [none] = near(false);
-    assert.ok(hits > 2 * none + 20 && lit > 50, `${hits} with it, ${none} without, ${lit} lit, ${at}`);
+    assert.ok(hits > 8 && none === 0 && lit > 50, `${hits} with it, ${none} without, ${lit} lit, ${at}`);
 }, 2));
 
 test('a strike lights wood and oil and sets off nano bots, and on metal it runs right in', () => each((world, at) => {
@@ -299,3 +301,91 @@ test('holding the brush over a beach does not turn it to glass', () => each((wor
     assert.ok(first > 10 && glass < 0.05 * 8000, `${first}, then ${glass}, ${at}`);
     assert.ok(all + w.count(LAVA) === 8000 && w.count(LAVA) === 0, `${all} and ${w.count(LAVA)} lava, ${at}`);
 }, 1));
+
+// --- What a review of all this found ---
+
+// The most strikes that land in one place in one second, and all there were.
+function busiest(w, seconds, hold) {
+    const ends = [], ticks = w.coarse ? 2 : 1;
+    for (let t = 0; t < seconds * 120; t += ticks) {
+        w.flying.clear();
+        hold(t, ticks);
+        if (w.flying.n > 0) ends.push([t, ...w.struck.at(-1).slice(1, 3)]);
+        step(w, ticks);
+    }
+    let most = 0;
+    for (const [t0, x0, y0] of ends) most = Math.max(most, ends.filter(([t, x, y]) => t >= t0 && t < t0 + 120 && Math.hypot(x - x0, y - y0) < 6).length);
+    return [most, ends.length];
+}
+
+test('no place flashes more than three times a second: not a pole under a large brush, nor at the edge, nor with quick taps', () => each((world, at) => {
+    const pole = world(300, 160), waits = [];
+    box(pole, 150, 60, 3, 100, STEEL);
+    const [onPole, all] = busiest(pole, 6, (t, ticks) => strikeDown(pole, 150, 20, 50, waits, t ? ticks : 0));
+    assert.ok(onPole <= 3 && all >= 10, `${onPole} on the pole, ${all} in all, ${at}`);
+    for (const x of [0, -200]) {
+        const edge = world(300, 160), waits = [];
+        box(edge, 0, 150, 300, 10, STONE);
+        const [most, all] = busiest(edge, 6, (t, ticks) => strikeDown(edge, x, 20, 50, waits, t ? ticks : 0));
+        assert.ok(most <= 3 && (x === 0 ? all > 5 : all === 0), `${most} of ${all} at ${x}, ${at}`);
+    }
+    for (const size of [1, 9]) {
+        const taps = world(300, 160);
+        box(taps, 0, 150, 300, 10, STONE);
+        const [most, all] = busiest(taps, 6, t => { if (t % 16 === 0) strikeDown(taps, 150, 20, size, [], 0); });
+        assert.ok(most <= 3 && all >= 6, `${most} of ${all} taps, size ${size}, ${at}`);
+    }
+}, 2));
+
+test('a tap on or inside of a material shows a strike too', () => each((world, at) => {
+    for (const type of [WOOD, STONE, SAND, GLASS, OIL, NANOBOT, STEEL]) for (const top of [0, 60]) {
+        const w = world(100, 120);
+        box(w, 0, top, 100, 120 - top, type);
+        strikeDown(w, 50, 90, 5, [], 0);
+        assert.ok(bolts(w).length >= 4, `${bolts(w).length} in ${BY_ID[type].key} from ${top}, ${at}`);
+    }
+}, 1));
+
+test('no glass hangs in the air where lightning struck falling sand', () => each((world, at) => {
+    const w = world(120, 120);
+    for (let k = 0; k < 14; k++) {
+        for (let t = 0; t < 30; t++) { stamp(w, 60, 20, 12, SAND); step(w, 1); }
+        for (const x of [55, 60, 65]) { strikeDown(w, x, 5, 1, [], 0); run(w, 2); }
+        run(w, 240);
+        for (const group of groups(w, GLASS)) assert.ok(group.some(i => i + w.width >= w.cells.length || w.cells[i + w.width] !== EMPTY && !group.includes(i + w.width)), `${group.length} cells, ${at}`);
+        w.clear();
+        w.struck.length = 0;
+    }
+}, 2));
+
+test('the beam keeps out of walls beside a narrow gap', () => each((world, at) => {
+    for (const force of [0.62, 0.66, 0.7, 0.8, 0.92]) {
+        const w = world(500, 100);
+        box(w, 200, 0, 100, 46, STEEL);
+        box(w, 200, 55, 100, 45, STEEL);
+        insulate(w);
+        for (let t = 0; t < 60; t++) {
+            w.flying.clear();
+            shoot(w, 10, 50.5, 1, 0, force, ELECTRIC);
+            for (const [x0, y0, x1, y1, look] of bolts(w)) if (look !== ARC) for (let s = 0, all = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))); s < all; s++) { // the cells that are drawn
+                const i = Math.floor(y0 + (y1 - y0) * s / all) * 500 + Math.floor(x0 + (x1 - x0) * s / all);
+                assert.notEqual(w.cells[i], STEEL, `${[x0, y0, x1, y1].map(Math.round)} at ${force}, ${at}`);
+            }
+            w.steps++;
+        }
+    }
+}, 1));
+
+test('the picture of the beam gets straight up to full force, and not before', () => each((world, at) => {
+    const [most, full] = [0.9, 1].map(force => strays(shot(world, force), 100));
+    assert.ok(most > 0.3 && full === 0, `${most} and ${full}, ${at}`);
+}, 1));
+
+test('the air never fills up with lightning on a wide screen', () => {
+    for (const force of [0.6, 0.72, 0.8, 0.85, 0.92, 1]) {
+        const w = make(1720, 650);
+        let most = 0;
+        for (let t = 0; t < 400; t++) { shoot(w, 100, 300, 0.97, 0.24, force, ELECTRIC); most = Math.max(most, w.flying.n); step(w, 1); }
+        assert.ok(most < 4500, `${most} at ${force}`);
+    }
+});

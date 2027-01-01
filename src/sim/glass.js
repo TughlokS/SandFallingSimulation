@@ -1,7 +1,7 @@
 // Glass breaks in one go: a crack runs through the pane and leaves sand behind.
 // Lightning that strikes sand does the opposite, and leaves a tube of glass in it.
 
-import { TYPE, FLAME_MAX } from '../elements.js';
+import { TYPE, OPEN, FLAME_MAX } from '../elements.js';
 import { DUST } from './flying.js';
 
 const RUNS_ON = 0.82; // chance that a crack reaches the next cell
@@ -45,19 +45,21 @@ const HOT = 300;           // degrees: still warm, but sand around it doesn't me
 // Only dry sand turns to glass, cell by cell, so nothing is made or lost.
 export function tube(w, i) {
     const { cells, life, width, height } = w, x = i % width, y = (i / width) | 0;
-    const dry = (cx, cy) => cx >= 0 && cx < width && cy < height && cells[cy * width + cx] === TYPE.SAND && life[cy * width + cx] === 0;
-    if (!dry(x, y)) return;
+    const dry = (cx, cy) => cx >= 0 && cx < width && cy < height && cells[cy * width + cx] === TYPE.SAND && life[cy * width + cx] === 0 && w.vy[cy * width + cx] === 0;
+    // Glass stays where it is, so in sand that still falls it would hang in the air.
+    if (!dry(x, y) || (y < height - 1 && (OPEN[cells[i + width]] || w.vy[i + width] !== 0))) return;
     for (let ny = Math.max(0, y - APART); ny <= Math.min(height - 1, y + APART); ny++) {
         for (let nx = Math.max(0, x - APART); nx <= Math.min(width - 1, x + APART); nx++) if (cells[ny * width + nx] === TYPE.GLASS) return;
     }
     let most = MOST;
     const grow = (cx, cy, side, left, forks) => {
-        for (; left > 0 && most > 0 && dry(cx, cy); left--) {
-            most--;
-            const n = cy * width + cx;
-            w.set(n, cx, cy, TYPE.GLASS, Math.max(HOT, Math.min(w.seen(n), FLAME_MAX[TYPE.SAND])));
+        for (; left > 0 && most > 0; left--) {
+            const n = cy * width + cx, sand = dry(cx, cy);
+            if (!sand && (cx < 0 || cx >= width || cy >= height || cells[n] !== TYPE.GLASS)) return; // it may cross its own fork
+            if (sand) most--;
+            if (sand) w.set(n, cx, cy, TYPE.GLASS, Math.max(HOT, Math.min(w.seen(n), FLAME_MAX[TYPE.SAND])));
             if (forks && w.rand() < FORKS) { const to = w.rand() < 0.5 ? -1 : 1; grow(cx + to, cy + 1, to, 2 + w.rand() * (FORK_LONG - 1) | 0, false); }
-            if (w.rand() < BENDS) cx += side || (w.rand() < 0.5 ? -1 : 1);
+            if (w.rand() < BENDS) cx = Math.max(0, Math.min(width - 1, cx + (side || (w.rand() < 0.5 ? -1 : 1))));
             cy++;
         }
     };

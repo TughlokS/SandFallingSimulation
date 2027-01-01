@@ -145,6 +145,8 @@ function reaches(w, x, y, dx, dy, far) {
 
 // --- Their way ---
 
+let endX = 0, endY = 0; // where the last bolt ended
+
 // A bolt from the jet. Each one has another amount of energy: most have little, a few a lot.
 // bend says how much it turns toward what conducts, and calm how straight it is, from 0 to 1.
 export function bolt(w, x, y, angle, reach, strength, joules, bend, calm = 0) {
@@ -156,7 +158,8 @@ export function bolt(w, x, y, angle, reach, strength, joules, bend, calm = 0) {
 // short pieces that point roughly the same way. Once it sees something that conducts, each of
 // them turns a little more toward that. It ends at the first thing that isn't open, or when its energy is used up.
 // left is the energy it still has, of all there was when it started, and gone the cells it
-// has behind it. One that falls from the brush doesn't end in the air or leave at the sides.
+// has behind it. One that falls from the brush doesn't end in the air or leave at the sides. Returns false if that
+// one must not strike yet.
 function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend, calm, falls = false) {
     const { cells, width, height } = w;
     const inside = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height;
@@ -169,7 +172,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
             if (w.rand() < MINDS && lookAround(w, x, y, angle, bend)) ({ x: goalX, y: goalY, pull } = goal);
         }
         drift = drift * COMES_BACK + (w.rand() * 2 - 1) * DRIFTS * (1 - calm);
-        const length = PIECE[0] + w.rand() * (PIECE[1] - PIECE[0]), steps = Math.ceil(length);
+        const length = (PIECE[0] + w.rand() * (PIECE[1] - PIECE[0])) * (1 + 0.8 * calm), steps = Math.ceil(length);
         aim = angle + drift;
         if (pull > 0) {
             const toX = goalX - x, toY = goalY - y, way = Math.atan2(toY, toX);
@@ -197,23 +200,26 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         show(w, fromX, fromY, x, y, bright, gone / all);
         if (hits >= 0) {
             const metal = LOSES[cells[hits]] !== 0;
-            if (falls) land(w, hits);
+            if (falls) { if (isTooSoon(w, x, y)) return false; land(w, hits); }
             else strike(w, hits, strength * (0.4 + 0.6 * has), joules);
             if (!metal && inside(cx, cy)) crawl(w, cx, cy, aim, Math.min(CRAWLS, left * 0.5), strength * has, bright, gone / all);
-            return;
+            break;
         }
-        if (off) return;
+        if (off) break;
         left -= length * (pull > 0 ? EASY : HARDER);
         gone += length;
         looksIn -= length;
         if (w.rand() < THREADS) wander(w, x, y, aside(w, aim), 1 + w.rand() * 4 | 0, bright * 0.55, gone / all);
-        if (left > PIECE[1] && w.rand() < FORKS * length / all) {
+        if (left > PIECE[1] && w.rand() < FORKS * (1 - 0.3 * calm) * length / all) {
             const share = SHARE[0] + w.rand() * (SHARE[1] - SHARE[0]);
             branch(w, x, y, aside(w, aim), all, (falls ? all : left) * share, gone, strength * share, joules * share, bright * 0.75, bend, calm);
             if (!falls) left *= 1 - share;
         }
     }
-    for (let k = 2 + w.rand() * 3 | 0; k > 0; k--) wander(w, x, y, aim + (w.rand() * 2 - 1) * 0.9, 1 + w.rand() * 3 | 0, bright, gone / all);
+    if (left <= 0) for (let k = 2 + w.rand() * 3 | 0; k > 0; k--) wander(w, x, y, aim + (w.rand() * 2 - 1) * 0.9, 1 + w.rand() * 3 | 0, bright, gone / all);
+    endX = x;
+    endY = y;
+    return true;
 }
 
 const aside = (w, angle) => angle + (w.rand() < 0.5 ? -1 : 1) * (0.35 + w.rand() * 0.65);
@@ -297,17 +303,18 @@ const RUNS_OFF = 0.5;      // share of its heat that a conductor carries away
 const STRANDS = 2;         // thin ones, besides the thick one
 const SWINGS = 24, SWING_LONG = 70; // cells to each side before they join, and from one side to the other
 const JAGS = 0.3;          // share of that which is small and jagged
-const STRAND_PIECE = 9;    // cells
-const HOLDS = 5;           // steps a strand keeps its shape
+const STRAND_PIECE = 9, MOST_PIECES = 110; // cells, and more where the way is so long that it takes too many
+const TURNS_INTO = 10;     // steps in which a strand goes over into its next shape
 const ENDS_IN = 45;        // cells in which it gets to the line, at both ends
 const ARC_EVERY = 90;      // cells of beam for each arc around it that starts in a tick
 const ARC_LONG = [12, 50], ARC_OUT = [3, 9]; // cells
-const SHOOT_EVERY = 360;   // cells of beam for each branch that leaves it for good, in a tick
+const SHOOT_EVERY = 360, MOST_SHOOT = 3; // cells of beam for each branch that leaves it for good in a tick, and how many at most
 const SHOOT_OUT = [0.25, 0.8], SHOOT_LONG = [25, 110]; // radians, and cells
 
 // A straight line to the first thing in the way. It turns what it can to vapor and goes on
-// behind it, until its heat is used up. focus says how much of a beam it is yet.
-export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees, frays) {
+// behind it, until its heat is used up. focus says how much of a beam it is yet, and
+// straight the same for its picture.
+export function beam(w, x, y, dx, dy, reach, strength, focus, straight, joules, degrees, frays) {
     const { cells, width, height } = w;
     const core = focus < 1 ? reach * (CORE + SWAYS * (Math.sin(w.steps * 0.13) + Math.sin(w.steps * 0.047 + 1))) : Infinity;
     let far = 0, hits = -1;
@@ -331,14 +338,14 @@ export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees, f
         far += 0.5;
     }
     const lands = hits >= 0;
-    if (focus === 1) { if (far > 0) show(w, x, y, x + dx * far, y + dy * far, 1, 1, lands ? BURSTS : BEAM, w.ticks + 1); } // until the next one is there
+    if (straight === 1) { if (far > 0) show(w, x, y, x + dx * far, y + dy * far, 1, 1, lands ? BURSTS : BEAM, w.ticks + 1); } // until the next one is there
     else {
-        strand(w, x, y, dx, dy, far, core, focus, 0, BEAM, lands);
-        for (let k = 1; k <= STRANDS; k++) strand(w, x, y, dx, dy, far, core, focus, k, ARC, lands);
+        strand(w, x, y, dx, dy, far, core, focus, straight, 0, BEAM, lands);
+        for (let k = 1; k <= STRANDS; k++) strand(w, x, y, dx, dy, far, core, focus, straight, k, ARC, lands);
     }
     if (far >= core) {
         const angle = Math.atan2(dy, dx), from = core * (SOLID + (1 - SOLID) * w.rand());
-        for (let k = 1 + 2 * w.rand() | 0; k > 0; k--) bolt(w, x + dx * from, y + dy * from, angle + (w.rand() * 2 - 1) * 0.25, (reach - core) * 1.5, strength, frays, 0);
+        for (let k = 1 + 2 * w.rand() | 0; k > 0; k--) bolt(w, x + dx * from, y + dy * from, angle + (w.rand() * 2 - 1) * 0.25, (reach - core) * 1.5, strength, frays, 0, focus);
     }
     arcs(w, x, y, dx, dy, far, focus);
     shootOff(w, x, y, dx, dy, far, focus);
@@ -361,23 +368,31 @@ function noise(a, b) {
 }
 
 // One of the lines that bolts join into. It swings around the straight one and is jagged, and
-// both fade as focus gets to 1. Every few steps it gets another shape, and not all at once.
-function strand(w, x, y, dx, dy, far, core, focus, which, look, lands) {
-    const swings = SWINGS * (1 - focus) * (which === 0 ? 0.6 : 1), shape = Math.floor(w.steps / HOLDS + which / (STRANDS + 1)) * (STRANDS + 1) + which;
-    const pieces = Math.max(1, Math.ceil(far / STRAND_PIECE)), shines = look === BEAM ? focus : 0.8 * Math.sqrt(focus) * (1 - focus ** 3); // the thin ones become part of it
-    const wide = (k, salt) => noise(shape * 8 + salt, k) * 2 - 1;
+// both fade as straight gets to 1. Its shape changes all the
+// time, but never at once, or the light would flicker.
+function strand(w, x, y, dx, dy, far, core, focus, straight, which, look, lands) {
+    const swings = SWINGS * (1 - straight) * (which === 0 ? 0.6 : 1);
+    const time = w.steps / TURNS_INTO + which / (STRANDS + 1), shape = Math.floor(time), next = time - shape;
+    const long = Math.max(STRAND_PIECE, far / MOST_PIECES), pieces = Math.max(1, Math.ceil(far / long)), shines = look === BEAM ? focus : 0.8 * Math.sqrt(focus) * (1 - straight ** 3); // the thin ones become part of it
+    const sideOf = (n, k, salt) => noise((n * (STRANDS + 1) + which) * 8 + salt, k) * 2 - 1;
+    const wide = (k, salt) => sideOf(shape, k, salt) * (1 - next) + sideOf(shape + 1, k, salt) * next;
     let px = x, py = y, before = 0;
     for (let k = 1; k <= pieces; k++) {
-        const along = Math.min(far, STRAND_PIECE * k), at = along / SWING_LONG, n = Math.floor(at), t = at - n, soft = t * t * (3 - 2 * t);
+        const along = Math.min(far, long * k), at = along / SWING_LONG, n = Math.floor(at), t = at - n, soft = t * t * (3 - 2 * t);
         const swing = wide(n, 1) * (1 - soft) + wide(n + 1, 1) * soft;
         const ends = Math.min(1, along / ENDS_IN, lands ? (far - along) / ENDS_IN : 1);
         let side = swings * ends * (swing * (1 - JAGS) + wide(k, 2) * JAGS);
         let nx = x + dx * along - dy * side, ny = y + dy * along + dx * side;
-        // Where there is no room for it, it goes along the line itself, which is free.
-        if (Math.abs(side) > 0.5 && !isClear(w, px, py, nx, ny)) { nx = x + dx * along; ny = y + dy * along; }
-        const thins = Math.max(0, along - core * SOLID) / (core * (1 - SOLID));
+        const thins = Math.max(0, along - core * SOLID) / (core * (1 - SOLID)), bright = shines * (1 - 0.75 * thins);
+        // Where there is no room for it, it goes back to the line itself, which is free, and along that.
+        if (!isClear(w, px, py, nx, ny)) {
+            const backX = x + dx * before, backY = y + dy * before;
+            if (Math.hypot(backX - px, backY - py) > 0.5 && isClear(w, px, py, backX, backY)) show(w, px, py, backX, backY, bright, 1, look, w.ticks + 1, before);
+            px = backX; py = backY;
+            nx = x + dx * along; ny = y + dy * along;
+        }
         const last = k === pieces && lands && look === BEAM;
-        if (look !== ARC || isClear(w, px, py, nx, ny)) show(w, px, py, nx, ny, shines * (1 - 0.75 * thins), 1, last ? BURSTS : look, w.ticks + 1, before);
+        show(w, px, py, nx, ny, bright, 1, last ? BURSTS : look, w.ticks + 1, before);
         px = nx;
         py = ny;
         before = along;
@@ -387,7 +402,7 @@ function strand(w, x, y, dx, dy, far, core, focus, which, look, lands) {
 // Branches that leave the beam to the sides and don't come back. Only for show.
 function shootOff(w, x, y, dx, dy, far, focus) {
     const angle = Math.atan2(dy, dx);
-    for (let n = Math.floor(far / SHOOT_EVERY + w.rand()); n > 0; n--) {
+    for (let n = Math.floor(Math.min(MOST_SHOOT, far / SHOOT_EVERY) + w.rand()); n > 0; n--) {
         const from = far * w.rand(), turn = SHOOT_OUT[0] + w.rand() * (SHOOT_OUT[1] - SHOOT_OUT[0]);
         const length = (SHOOT_LONG[0] + w.rand() ** 2 * (SHOOT_LONG[1] - SHOOT_LONG[0])) * focus;
         branch(w, x + dx * from, y + dy * from, angle + (w.rand() < 0.5 ? -turn : turn), length, length, 0, 0, 0, 0.75 * focus, 0, 0.5);
@@ -447,42 +462,90 @@ const FOLLOWS = [5, 40];   // ticks in which the other parts follow the first
 const STRIKE_JOULES = 600;
 const WINDS = 1.3;         // about how much longer its way is than a straight line
 const FAR = 8;             // and at most, before it gives up
+const ABOVE = 25;          // cells above a material that the brush is inside of
 
 export const strikesOf = size => Math.min(MOST_STRIKES, 1 + Math.floor(size / WIDER));
 
+// Light in the same place has to wait as long as a charge does, however fast somebody taps and
+// even if all bolts bend to one pole. World.struck has the last strikes: step, end and start.
+const NEAR_END = 12, NEAR_START = 5; // cells
+const AGAIN = [10, 20];    // ticks until a part that wasn't allowed to strike tries once more
+const waited = (w, since) => (w.steps - since) * w.ticks >= LIT + RESTS;
+const isTooSoon = (w, x, y) => w.struck.some(([, ex, ey]) => Math.hypot(ex - x, ey - y) < NEAR_END);
+
 // For some ticks of a brush that is held: every part of it has a bolt of its own, and its own
 // time. waits has the ticks that are left for each part, and is empty at first, which makes
-// one of them strike at once.
+// one of them strike at once. Like paint, nothing comes from parts outside of the world. Returns
+// true if anything struck.
 export function strikeDown(w, x, y, size, waits, ticks) {
-    const many = strikesOf(size), part = size / many;
+    const many = strikesOf(size), part = size / many, left = x + 0.5 - size / 2;
+    const isIn = k => left + (k + 0.5) * part > 0 && left + (k + 0.5) * part < w.width;
     if (waits.length === 0) {
         for (let k = 0; k < many; k++) waits[k] = FOLLOWS[0] + w.rand() * (FOLLOWS[1] - FOLLOWS[0]);
-        waits[w.rand() * many | 0] = 0;
+        let first = w.rand() * many | 0;
+        for (let k = 0; k < many && !isIn(first); k++) first = (first + 1) % many;
+        waits[first] = 0;
     }
     waits.length = Math.min(waits.length, many); // the brush may get smaller or larger meanwhile
+    w.struck = w.struck.filter(([since]) => !waited(w, since));
+    let strikes = false;
     for (let k = 0; k < many; k++) {
         waits[k] = (waits[k] ?? FOLLOWS[1]) - ticks;
-        if (waits[k] > 0) continue;
-        waits[k] = WAITS[0] + w.rand() * (WAITS[1] - WAITS[0]);
+        if (waits[k] > 0 || !isIn(k)) continue;
         const side = (k + 0.15 + 0.7 * w.rand()) * part - size / 2, high = Math.sqrt(Math.max(0, size * size / 4 - side * side));
-        strikeFrom(w, x + 0.5 + side, y + 0.5 + (w.rand() - 0.5) * high);
+        const from = y + 0.5 + (w.rand() - 0.5) * high;
+        if (y + high < 0 || y - high >= w.height) continue;
+        const done = strikeFrom(w, x + 0.5 + side, from, many === 1 ? size + 1 : NEAR_START), [least, most] = done ? WAITS : AGAIN;
+        waits[k] = least + w.rand() * (most - least);
+        strikes ||= done;
+    }
+    return strikes;
+}
+
+// Returns false if it has to wait.
+function strikeFrom(w, x, y, apart) {
+    const { cells, width, height } = w, n = w.flying.n;
+    x = Math.max(0.5, Math.min(width - 0.5, x));
+    y = Math.max(0.5, Math.min(height - 0.5, y));
+    if (w.struck.some(([, , , sx, sy]) => Math.hypot(sx - x, sy - y) < apart)) return false;
+    const startY = y, isOpen = cy => cy >= 0 && cy < height && OPEN[cells[cy * width + Math.floor(x)]] === 1;
+    let top = Math.floor(y);
+    if (!isOpen(top)) {
+        // The brush is inside of something, so the bolt comes down on that from above.
+        while (top >= 0 && !isOpen(top)) top--;
+        if (top < 0) {
+            const i = Math.floor(y) * width + Math.floor(x);
+            if (isTooSoon(w, x, y)) return false;
+            burst(w, x, y);
+            land(w, i);
+            w.struck.push([w.steps, x, y, x, startY]);
+            return true;
+        }
+        for (let k = ABOVE; k > 0 && isOpen(top - 1); k--) top--;
+        y = top + 0.5;
+    }
+    let down = 1;
+    while (isOpen(top + down)) down++;
+    for (let k = 2; k > 0; k--) wander(w, x, y, w.rand() * Math.PI * 2, 2, 0.7, 0);
+    if (!branch(w, x, y, Math.PI / 2, Math.max(PIECE[1], down * WINDS), down * FAR + 2 * NOTICES, 0, FULL, STRIKE_JOULES, 1, 1, 0, true)) {
+        w.flying.n = n; // nobody has seen it yet
+        return false;
+    }
+    w.struck.push([w.steps, endX, endY, x, startY]);
+    return true;
+}
+
+// Where there is no air at all.
+function burst(w, x, y) {
+    for (let k = 0; k < 6; k++) {
+        const angle = (k + w.rand()) * Math.PI / 3, far = 2 + 3 * w.rand();
+        show(w, x, y, x + Math.cos(angle) * far, y + Math.sin(angle) * far, 1, 0);
     }
 }
 
 function land(w, i) {
     if (w.cells[i] === TYPE.SAND) tube(w, i);
     strike(w, i, FULL, STRIKE_JOULES, 1);
-}
-
-function strikeFrom(w, x, y) {
-    x = Math.max(0.5, Math.min(w.width - 0.5, x));
-    y = Math.max(0.5, Math.min(w.height - 0.5, y));
-    const i = Math.floor(y) * w.width + Math.floor(x);
-    if (!OPEN[w.cells[i]]) return land(w, i); // the brush is inside of something
-    let down = 1;
-    while (i + down * w.width < w.cells.length && OPEN[w.cells[i + down * w.width]]) down++;
-    for (let k = 2; k > 0; k--) wander(w, x, y, w.rand() * Math.PI * 2, 2, 0.7, 0);
-    branch(w, x, y, Math.PI / 2, Math.max(PIECE[1], down * WINDS), down * FAR + 2 * NOTICES, 0, FULL, STRIKE_JOULES, 1, 1, 0, true);
 }
 
 // --- Sparks, which the fill draws ---
