@@ -153,6 +153,24 @@ The jet's lightning has the blasts of the brush since that day too. That adds up
 
 Known: "water puts out burning wood under water" depends on chance and fails here with the usual seeds, like on `speed`.
 
+## Light (2027-01-01, not a step of this plan)
+
+A new material, on its own branch from `speed`. Tughlok tried it and had it published on 2027-01-01 (pull request 23 into `speed`, then `speed` into `main`). `perf/behavior.mjs` against `speed` (5c9a95d) and `perf/behavior.mjs cores 4` find no difference, so the other materials act as before. The scenes of `perf/rules.mjs` take as long as before, within 6%, and `perf/same-picture.html` finds no difference between the two ways of drawing light.
+
+What two ticks at once cost in a world of 1720 x 650 cells on one core of a cloud machine, whole game, in ms, median and worst 5%:
+
+| | Light | Lightning |
+| --- | --- | --- |
+| Jet at 50% into deep water | 0.4 / 0.7 | 0.5 / 4.9 |
+| Jet at 100% into deep water | 5.8 / 9.5 | 11.8 / 20.2 |
+| Jet at 50% in a closed steel room | 2.0 / 4.0 | |
+
+Drawing it costs, without the graphics card, in ms for a picture, median: 2.1 for a wide open beam, 1.7 for the largest brush held down, and 5.4 for a closed steel room with 1,440 pieces. Lightning at 80% costs 1.2.
+
+The look changed after Tughlok's first try-out, as thin lines didn't read as light. A beam of up to about 80% doesn't flicker at all in `perf/flicker.html`. For the held brush that page shows far more than there is: its own checks take so long that up to six ticks pass between two pictures. At the usual two ticks, about one of 777 blocks is brighter for a single picture, from rays that pass by.
+
+Known: "water puts out burning wood under water" still fails with the usual seeds, as above.
+
 ## How to run the timings
 
 **On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, and `?cores=1` uses one core. Both also work in the game itself. `?cores=1,4,8` compares how long moving takes with each number of cores. With the card, `picture` only counts what the game's own thread spends.

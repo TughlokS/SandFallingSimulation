@@ -3,10 +3,12 @@
 import {
     TYPE, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, LOW_TO, HIGH_TO, LIFE_MIN, LIFE_RANGE, POROUS, DRY_AS, isDamp
 } from '../elements.js';
+import { radiate, release, isClear } from '../sim/light.js';
 import { X, Y, PX, PY, KIND, TEMP, SLOT, DUST, BOLT, SPENT } from '../sim/flying.js';
 
 const DRIES_FROM = 99; // degrees; water in it holds it at 100
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
+const LIGHT_EVERY = 40; // cells that the fill tool gives one particle of light
 const LOOSE_GAPS = 0.1; // share of cells left out so poured particles look natural
 
 // If a cell belongs to a circle of n cells wide. dx and dy count from the cell under the cursor.
@@ -18,6 +20,7 @@ export function inDab(n, dx, dy) {
 
 // Paint a circle exactly `size` cells wide.
 export function stamp(w, cx, cy, size, type) {
+    if (type === TYPE.LIGHT) return radiate(w, cx, cy, size); // it flies off and is never in a cell
     const n = Math.max(1, Math.round(size));
     const low = -((n - 1) >> 1), high = n >> 1;
     const state = STATE_OF[type];
@@ -58,7 +61,7 @@ export function line(w, x0, y0, size0, x1, y1, size1, type) {
 }
 
 export const canFill = (w, x, y, type) =>
-    x >= 0 && x < w.width && y >= 0 && y < w.height && w.cells[y * w.width + x] !== type;
+    x >= 0 && x < w.width && y >= 0 && y < w.height && (type === TYPE.LIGHT ? isClear(w.cells[y * w.width + x]) : w.cells[y * w.width + x] !== type);
 
 export function fill(w, x, y, type) {
     if (!canFill(w, x, y, type)) return;
@@ -79,9 +82,18 @@ export function fill(w, x, y, type) {
         if (cy < height - 1) push(i + width);
         if (cx > 0) push(i - 1);
         if (cx < width - 1) push(i + 1);
-        w.paint(i, cx, cy, type);
+        if (type !== TYPE.LIGHT) w.paint(i, cx, cy, type);
     }
+    if (type === TYPE.LIGHT) fillWithLight(w, queue, tail);
     w.markEdits();
+}
+
+// Loose light in `many` cells, spread out and flying to all sides.
+function fillWithLight(w, cells, many) {
+    for (let k = Math.ceil(many / LIGHT_EVERY); k > 0; k--) {
+        const i = cells[w.rand() * many | 0], angle = w.rand() * Math.PI * 2;
+        release(w, i % w.width + 0.5, ((i / w.width) | 0) + 0.5, Math.cos(angle), Math.sin(angle));
+    }
 }
 
 export function pick(w, x, y) {

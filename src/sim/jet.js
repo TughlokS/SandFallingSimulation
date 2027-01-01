@@ -1,9 +1,10 @@
 // The jet: how force turns into speed, spread and power, and what it can do.
 
-import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START, GONE_AT } from '../elements.js';
+import { TYPE, BY_ID, HARD, OPEN, SHADES, LIFE_MIN, LIFE_RANGE, START, GONE_AT, MAX_TEMP } from '../elements.js';
 import { fly1, dragAt, pullOn } from './flight.js';
 import { isFalling } from './impact.js';
 import { bolt, beam, FULL } from './electric.js';
+import { shootLight, lightHits } from './light.js';
 
 const CELLS_PER_METER = 100, TICKS_PER_SECOND = 120;
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
@@ -13,13 +14,17 @@ export const canShoot = type => !!BY_ID[type].shot;
 
 // Every step in force multiplies the speed, so both gentle and huge forces are easy
 // to aim for. Force goes from 0 to 1.
-export const speedFor = (shot, force) => Math.pow(shot.top, drive(shot, force));
+export const speedFor = (shot, force) => shot.light ? shot.top : Math.pow(shot.top, drive(shot, force));
 // What a force does inside the jet. A material with a limit never gets all of its power.
 const drive = (shot, force) => force * (shot.limit ?? 1);
 
 // How hot a jet is at this share of its top speed. Friction heat grows with the square of
 // the speed, as in real life, only much more of it, so that it matters.
 export const jetTemp = ({ hot, rub }, rate, own) => hot ? hot[0] + hot[1] * rate : own + rub * rate * rate;
+
+// Light gets hotter with the force itself: a little at first, and then all at once.
+export const lightTemp = ({ light: { hot: [cold, evenly, gains, curve] } }, force) => cold + evenly * force + gains * force ** curve;
+export const lightJoules = ({ light: { joules: [least, gains, curve] } }, force) => least + gains * force ** curve;
 
 // How far to each side a jet can turn, in radians. Each material has a spread of its own,
 // which gets narrower with more force. The setting goes from 0, a line, over 0.5, where it
@@ -52,6 +57,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const power = drive(shot, force);
     const width = between(shot.width, power), spread = spreadFor(shot, force, setting);
     let flow = between(shot.flow, power), focus = 0;
+    if (shot.light) return shootLight(w, x, y, dx, dy, flow, width, spread, lightJoules(shot, force), lightTemp(shot, force));
     if (shot.beam) {
         focus = focusOf(force, setting);
         if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, focusOf(force, setting, 1), beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
@@ -95,6 +101,10 @@ export function firstHit(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot } = BY_ID[type], speed = speedFor(shot, force), { cells, width, height } = w;
     const stops = (tx, ty) => !OPEN[cells[ty * width + tx]] && !isFalling(w, ty * width + tx, ty);
     let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y), coat = null, depth = 0;
+    if (shot.light) {
+        const at = lightHits(w, x, y, dx, dy);
+        return at && hottestNear(w, at.x, at.y);
+    }
     const coated = () => coat && hottestNear(w, coat.x, coat.y);
     const most = shot.reach ? reachOf(shot, force, focusOf(force, setting)) / speed : shot.fuse ? shot.fuse[1] : NO_LIMIT;
     for (let ticks = most; ticks > 0; ticks--) {
@@ -152,6 +162,10 @@ export function describe(type, force, setting = 0.5) {
             celsius: focus > 0 ? Math.round(beamTemp(shot, focus)) : null, // loose bolts have no one temperature
             effect: beamed >= GONE_AT[TYPE.STONE] ? 'Vaporizes stone' : joules >= MELTS ? 'Melts stone' : shot.gentle
         };
+    }
+    if (shot.light) {
+        const celsius = Math.round(lightTemp(shot, force)), joules = lightJoules(shot, force);
+        return { celsius, effect: celsius > MAX_TEMP ? 'Vaporizes stone' : joules * between(shot.flow, force) >= MELTS ? 'Melts stone' : shot.gentle };
     }
     const rate = speedFor(shot, force) / shot.top;
     const heat = heatAt(shot, rate), punch = punchAt(shot, rate);

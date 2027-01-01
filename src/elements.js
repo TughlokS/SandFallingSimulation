@@ -1,13 +1,13 @@
 // Every material is defined here once. The simulation, the renderer and the
 // menus all read this table, so a new element or color only changes this file.
 
-export const STATE = { AIR: 0, POWDER: 1, LIQUID: 2, GAS: 3, FIRE: 4, STATIC: 5, SPARK: 6 };
+export const STATE = { AIR: 0, POWDER: 1, LIQUID: 2, GAS: 3, FIRE: 4, STATIC: 5, SPARK: 6, LIGHT: 7 };
 
 export const TYPE = {
     EMPTY: 0, SAND: 1, WATER: 2, STONE: 3, FIRE: 4, WOOD: 5, SMOKE: 6, STEAM: 7,
     ACID: 8, OIL: 9, WOOD_OILED: 10, LAVA: 11, ASH: 12, NANOBOT: 13, GRAVEL: 14, GLASS: 15,
     WET_SAND: 16, SLUDGE: 17, ICE: 18, NITROGEN: 19,
-    STEEL: 20, MOLTEN_METAL: 21, ELECTRIC: 22 // ids stop at 31, see World.packCell
+    STEEL: 20, MOLTEN_METAL: 21, ELECTRIC: 22, LIGHT: 23 // ids stop at 31, see World.packCell
 };
 
 // aka: other words the search in the library finds it by. Its picture is icons/<key>.svg.
@@ -37,11 +37,16 @@ export const TYPE = {
 //   reach: cells a bolt gets, for electricity. It doesn't fly, it is there at once.
 //   beam: what bolts join into at high force, see focusOf in jet.js
 //     hot: [degrees when it starts to form, degrees gained when it is one line]      joules: per tick, once it is one line
+//   light: for light, see light.js. Its speed is the same at any force.
+//     hot: [degrees at no force, degrees gained evenly, degrees gained by force ** the last number]
+//     joules: [at no force, gained by force ** the last number], for one particle
 //   gentle: what it does when it is too weak to break anything
 //   wear: chance that a grain is ground to dust when it breaks something
 // acid: [strength it takes to dissolve one particle, chance per reaction].
 // wire: [strength a charge loses per cell, joules a full one of 1000 leaves in each]. Only
 // what has this conducts, see electric.js.
+// clear: [share of light lost in each cell, most radians it turns there], for what light goes through
+// mirror: [share of light kept in a bounce, the same when it glows], for what light bounces off
 // smother: how well it puts out flames it touches.
 // grain: how strongly the per-particle shade darkens the color.
 // heat: how it takes up, passes on and loses heat. Temperatures are in degrees Celsius.
@@ -114,13 +119,13 @@ export const ELEMENTS = [
         heat: { c: 1.4, k: 0.7, high: [850, 3060, TYPE.LAVA], flameMax: 800, gone: 16000 },
         soak: GRAVEL_SOAKS },
     { id: TYPE.WATER, key: 'water', label: 'Water', aka: 'rain', group: 'liquid', rarity: 1, color: [79, 164, 184], density: 5, state: STATE.LIQUID, maxFall: 100,
-        wire: [50, 16], hard: 1.5, shot: { top: 50, rub: 75, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, gentle: 'Puts out fire' },
+        clear: [0.01, 0], wire: [50, 16], hard: 1.5, shot: { top: 50, rub: 75, punch: 10, mass: 7, flow: [6, 9], width: [4, 1], spread: [0.22, 0.003], drag: 0.006, bounce: 0.25, gentle: 'Puts out fire' },
         heat: { c: 4.2, k: 0.6, stir: 3, low: [0, 80, TYPE.ICE], high: [100, 600, TYPE.STEAM], gone: 936 } },
     { id: TYPE.STONE, key: 'stone', label: 'Stone', aka: 'rock wall', group: 'static', rarity: 1, color: [76, 98, 138], density: 100, state: STATE.STATIC,
         acid: [6, 0.035], hard: 60,
         heat: { c: 2.2, k: 1.7, high: [850, 2400, TYPE.LAVA], cracks: [450, 0.01], flameMax: 800, gone: 23000 } },
     { id: TYPE.STEEL, key: 'steel', label: 'Steel', aka: 'metal iron', group: 'static', rarity: 3, color: [126, 138, 152], density: 100, state: STATE.STATIC, grain: 1.1,
-        wire: [1.4, 28], acid: [6, 0.02], hard: 180, brittle: [-50, 0.25], tough: true,
+        mirror: [0.92, 0.75], wire: [1.4, 28], acid: [6, 0.02], hard: 180, brittle: [-50, 0.25], tough: true,
         heat: { c: 3.9, k: 45, most: 600, hops: 6, air: 2, high: [1450, 2100, TYPE.MOLTEN_METAL], spares: METAL_SPARES, gone: 45000 } },
     { id: TYPE.WOOD, key: 'wood', label: 'Wood', aka: 'log tree', group: 'static', rarity: 1, color: [139, 90, 43], density: 100, state: STATE.STATIC,
         acid: [4, 0.07], hard: 18,
@@ -132,16 +137,19 @@ export const ELEMENTS = [
     { id: TYPE.ELECTRIC, key: 'electricity', label: 'Electricity', aka: 'lightning spark', group: 'special', rarity: 5, color: [140, 180, 255], density: -1, state: STATE.SPARK, life: [12, 30], glow: true,
         shot: { top: 50, reach: [14, 700], beam: { hot: [3000, 24800], joules: 300000 }, punch: 0, mass: 0, heat: [30, 2600], flow: [0.6, 2.4], width: [2, 1], spread: [0.35, 0.02], drag: 0, lift: 0, gentle: 'Runs through metal and water' },
         heat: { start: 3000 } },
-    { id: TYPE.SMOKE, key: 'smoke', label: 'Smoke', aka: 'cloud', group: 'gas', rarity: 1, color: [136, 136, 136], density: -2, state: STATE.GAS, life: [80, 120],
+    { id: TYPE.LIGHT, key: 'light', label: 'Light', aka: 'laser beam sun lamp ray', group: 'special', rarity: 5, color: [255, 244, 214], density: -1, state: STATE.LIGHT, glow: true,
+        shot: { top: 50, light: { hot: [200, 200, 29600, 15], joules: [4, 30000, 20] }, punch: 0, mass: 0, flow: [6, 6], width: [3, 2], spread: [0.1, 0.002], drag: 0, lift: 0, gentle: 'Warms what it hits' },
+        heat: { start: 200 } },
+    { id: TYPE.SMOKE, key: 'smoke', label: 'Smoke', aka: 'cloud', group: 'gas', rarity: 1, color: [136, 136, 136], density: -2, state: STATE.GAS, life: [80, 120], clear: [0.06, 0.1],
         shot: { top: 12, rub: 40, punch: 0, mass: 1.2, flow: [4, 10], width: [5, 4], spread: [0.4, 0.12], drag: 0.05, lift: -0.2, fuse: [12, 90] } },
-    { id: TYPE.STEAM, key: 'steam', label: 'Steam', aka: 'vapor cloud', group: 'gas', rarity: 2, color: [230, 230, 250], density: -1, state: STATE.GAS, life: [120, 300],
+    { id: TYPE.STEAM, key: 'steam', label: 'Steam', aka: 'vapor cloud', group: 'gas', rarity: 2, color: [230, 230, 250], density: -1, state: STATE.GAS, life: [120, 300], clear: [0.03, 0.14],
         shot: { top: 24, hot: [110, 70], punch: 5, mass: 4, heat: [25, 300], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: -0.2, fuse: [12, 90], gentle: 'Drifts' },
         heat: { start: 105, gas: { rate: 0.2, stops: 95, most: 20, cost: 0.35 } } },
-    { id: TYPE.NITROGEN, key: 'nitrogen', label: 'Nitrogen', aka: 'freeze snow', group: 'gas', rarity: 3, color: [150, 225, 246], density: 1, state: STATE.GAS, life: [160, 250], smother: 0.6,
+    { id: TYPE.NITROGEN, key: 'nitrogen', label: 'Nitrogen', aka: 'freeze snow', group: 'gas', rarity: 3, color: [150, 225, 246], density: 1, state: STATE.GAS, life: [160, 250], clear: [0.03, 0.08], smother: 0.6,
         shot: { top: 26, hot: [-190, 40], punch: 1.5, mass: 3, heat: [20, 500], flow: [5, 11], width: [4, 2], spread: [0.36, 0.05], drag: 0.03, lift: 0.15, fuse: [12, 90], gentle: 'Freezes water' },
         heat: { start: -190, gas: { rate: 0.2, stops: -150, most: 20, cost: 0.35 } } },
     { id: TYPE.ACID, key: 'acid', label: 'Acid', aka: 'corrosive', group: 'liquid', rarity: 3, color: [50, 205, 50], density: 6, state: STATE.LIQUID, maxFall: 96, glow: true, life: [8, 8],
-        wire: [30, 16], hard: 1.5, shot: { top: 44, rub: 70, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, gentle: 'Dissolves slowly' },
+        clear: [0.014, 0], wire: [30, 16], hard: 1.5, shot: { top: 44, rub: 70, punch: 9, mass: 7, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.01], drag: 0.006, bounce: 0.2, gentle: 'Dissolves slowly' },
         heat: { c: 3.9, k: 0.55, stir: 3, high: [110, 600, TYPE.STEAM], gone: 950 } },
     { id: TYPE.OIL, key: 'oil', label: 'Oil', aka: 'fuel', group: 'liquid', rarity: 2, color: [51, 51, 51], density: 2, state: STATE.LIQUID, maxFall: 80,
         acid: [3, 0.015], hard: 1.2, shot: { top: 40, rub: 130, punch: 5, mass: 6, flow: [5, 9], width: [4, 1.5], spread: [0.22, 0.015], drag: 0.006, bounce: 0.2, gentle: 'Soaks wood' },
@@ -154,7 +162,7 @@ export const ELEMENTS = [
         wire: [40, 12], hard: 7, shot: { top: 26, rub: 250, punch: 16, mass: 16, heat: [200, 7000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
         heat: { start: 1250, c: 3.5, k: 0.6, stir: 5, air: 0.3, low: [850, 2400, TYPE.STONE], gone: 23000 } },
     { id: TYPE.MOLTEN_METAL, key: 'molten-metal', label: 'Molten Metal', aka: 'liquid steel', group: 'liquid', rarity: 4, color: [255, 176, 64], density: 70, state: STATE.LIQUID, maxFall: 70, glow: true,
-        wire: [2, 20], hard: 9, shot: { top: 26, rub: 200, punch: 18, mass: 18, heat: [250, 8000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
+        mirror: [0.75, 0.75], wire: [2, 20], hard: 9, shot: { top: 26, rub: 200, punch: 18, mass: 18, heat: [250, 8000], flow: [3, 7], width: [5, 3], spread: [0.2, 0.02], drag: 0.002, bounce: 0.1, blast: 0.2, gentle: 'Sets wood on fire' },
         heat: { start: 1600, c: 5.5, k: 30, stir: 1, air: 0.3, low: [1450, 2100, TYPE.STEEL], spares: METAL_SPARES, gone: 45000 } },
     { id: TYPE.ASH, key: 'ash', label: 'Ash', byproduct: true, aka: 'dust', group: 'powder', rarity: 1, color: [160, 160, 160], density: 3, state: STATE.POWDER, maxFall: 12,
         hard: 0.6, shot: { top: 16, rub: 80, punch: 0.8, mass: 2, flow: [5, 12], width: [5, 4], spread: [0.4, 0.1], drag: 0.03, lift: 0.3, bounce: 0.1 },
@@ -164,7 +172,7 @@ export const ELEMENTS = [
         acid: [4, 0.08], hard: 5, shot: { top: 36, rub: 130, punch: 10, mass: 8, flow: [1, 2], width: [4, 2], spread: [0.3, 0.02], drag: 0.04, lift: 0, fuse: [20, 70], bounce: 0.2, gentle: 'Eats what it hits' },
         heat: { c: 2.0, k: 5.0, reacts: 200 } },
     { id: TYPE.GLASS, key: 'glass', label: 'Glass', aka: 'window', group: 'static', rarity: 2, color: [178, 206, 204], density: 100, state: STATE.STATIC, grain: 0.6, glint: 50,
-        hard: 9,
+        clear: [0.006, 0], hard: 9,
         heat: { c: 2.0, k: 1.0, high: [1400, 1470, TYPE.LAVA], cracks: [100, 0.1], flameMax: 1300, gone: 20000 } },
     { id: TYPE.WET_SAND, key: 'wet-sand', label: 'Wet Sand', byproduct: true, aka: 'mud castle', group: 'powder', rarity: 2, color: [158, 122, 66], density: 11, state: STATE.POWDER, maxFall: 106, life: [-84, -84],
         wire: [80, 28], acid: [8, 0.015], smother: 0.3, hard: 3, shot: { top: 24, rub: 75, punch: 8, wear: 0.5, mass: 11, flow: [5, 11], width: [5, 4], spread: [0.24, 0.04], drag: 0.003, bounce: 0.05, gentle: 'Smothers fire' },
@@ -174,7 +182,7 @@ export const ELEMENTS = [
         wire: [70, 24], smother: 0.4, hard: 2.5, shot: { top: 20, rub: 70, punch: 3, mass: 12, flow: [5, 10], width: [5, 4], spread: [0.26, 0.05], drag: 0.008, bounce: 0, gentle: 'Smothers fire' },
         heat: { c: 3.2, k: 1.2, stir: 2, gone: 3500 },
         soak: ASH_SOAKS },
-    { id: TYPE.ICE, key: 'ice', label: 'Ice', aka: 'frozen', group: 'static', rarity: 2, color: [150, 205, 240], density: 100, state: STATE.STATIC, hard: 7,
+    { id: TYPE.ICE, key: 'ice', label: 'Ice', aka: 'frozen', group: 'static', rarity: 2, color: [150, 205, 240], density: 100, state: STATE.STATIC, clear: [0.02, 0.05], hard: 7,
         heat: { start: -80, c: 1.9, k: 2.2, high: [0, 80, TYPE.WATER], gone: 1150 } }
 ];
 
@@ -317,6 +325,8 @@ export const BRITTLE_AT = new Float32Array(size).fill(-Infinity), BRITTLE = new 
 export const ACID_COST = new Uint8Array(size); // 0: acid leaves it alone
 export const ACID_RATE = new Float32Array(size);
 export const SMOTHER = new Float32Array(size);
+// How light gets on with it, see light.js. 0 for what is neither clear nor a mirror.
+export const DIMS = new Float32Array(size), SCATTERS = new Float32Array(size), MIRRORS = new Float32Array(size), MIRRORS_HOT = new Float32Array(size);
 export const LOSES = new Float32Array(size), WIRE_HEAT = new Float32Array(size); // 0: does not conduct
 for (const e of ELEMENTS) {
     HARD[e.id] = e.hard ?? 0;
@@ -324,6 +334,8 @@ for (const e of ELEMENTS) {
     TOUGH[e.id] = e.tough ? 1 : 0;
     [ACID_COST[e.id], ACID_RATE[e.id]] = e.acid ?? [0, 0];
     SMOTHER[e.id] = e.smother ?? 0;
+    if (e.clear) [DIMS[e.id], SCATTERS[e.id]] = e.clear;
+    if (e.mirror) [MIRRORS[e.id], MIRRORS_HOT[e.id]] = e.mirror;
     if (e.wire) [LOSES[e.id], WIRE_HEAT[e.id]] = e.wire;
 }
 

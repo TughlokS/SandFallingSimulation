@@ -54,9 +54,24 @@ function strikes(size) {
     };
 }
 
+// Light flies away from the brush to all sides, as short rays. Larger ones send out more.
+const RAYS = [8, 24], RAY_LONG = 0.4, RAY_LEAST = 7; // for the smallest and the largest size, share of the way out, cells
+function rays(size) {
+    const all = Math.max(RAY_LEAST, size + (size + 1) % 2), middle = all >> 1, many = Math.round(RAYS[0] + (RAYS[1] - RAYS[0]) * Math.min(1, size / 50));
+    return {
+        width: all, height: all,
+        covers(x, y) {
+            const dx = x - middle, dy = y - middle, far = Math.hypot(dx, dy) / (middle + 0.5), turn = (Math.atan2(dy, dx) / (2 * Math.PI) + 1) * many, ray = Math.round(turn);
+            if (far > 1) return false;
+            const starts = (1 - RAY_LONG) * noise(ray % many, 5);
+            return Math.abs(turn - ray) * 2 * Math.PI / many * far * middle < 0.6 && far >= starts && far < starts + RAY_LONG;
+        }
+    };
+}
+
 const PICTURES = {
     // One press of the brush, before anything falls.
-    brush: (size, cell, { id }) => id === TYPE.ELECTRIC ? strikes(size) : round(size, (x, y) => inDab(size, x, y)),
+    brush: (size, cell, { id }) => id === TYPE.ELECTRIC ? strikes(size) : id === TYPE.LIGHT ? rays(size) : round(size, (x, y) => inDab(size, x, y)),
     // The hole it leaves.
     eraser(size, cell) {
         // An even rim keeps the hole in the middle.

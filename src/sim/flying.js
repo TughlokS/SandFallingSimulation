@@ -14,6 +14,11 @@ export const PATH = 11;        // cells flown so far
 export const TEMP = 12;        // its temperature
 export const SLOT = 13;
 
+// Light uses two of them for itself: LIFE for the joules it carries at full strength, and
+// SHADE for what it is doing (one of the four below) plus, as a fraction, the angle between
+// two rays of its jet in radians, or 0 for loose light. Drawing needs that, see streaks.js.
+export const SHINES = 0, LANDED = 1, LEFT = 2, LAMP = 3; // flies, hit something, left the picture, or stands where the brush is
+
 export const DUST = 32;  // only for show: vanishes when it lands
 export const BOLT = TYPE.ELECTRIC | DUST; // a piece of lightning, from PX, PY to X, Y
 export const ARC = 0, BEAM = 1, BURSTS = 2; // the SHADE of a bolt: thin, straight and thick, or that with a flash at its end
@@ -28,6 +33,8 @@ export class Flying {
     constructor(memory, count) {
         this.data = memory.take(Float32Array, MAX_FLYING * SLOT);
         this.count = count;
+        this.lights = 0; // how many of them are light, counted in every tick
+        this.shots = 0;  // how often a jet of light has shot since the last tick
         this.version = 0; // goes up whenever anything changes
     }
 
@@ -63,7 +70,7 @@ export class Flying {
 
     clear() {
         if (this.n > 0) this.version++;
-        this.n = 0;
+        this.n = this.lights = 0;
     }
 
     // null when nothing is flying.
