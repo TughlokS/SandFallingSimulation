@@ -296,6 +296,9 @@ export class CardRenderer {
         const { width, height } = w;
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.picture);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+        // The browser empties the screen at the first thing drawn in every frame, and copying doesn't
+        // count. Without this, light on a scene at rest came first, and wiped the scene away.
+        gl.clear(gl.COLOR_BUFFER_BIT);
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
         if (light.count > 0) {
             gl.useProgram(this.lighting.program);

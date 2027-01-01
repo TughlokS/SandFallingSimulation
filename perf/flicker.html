@@ -59,6 +59,7 @@ const SCENES = {
     'jet of lightning at steel': [w => { box(w, 0, 0.7, 1, 1, 'water'); box(w, 0.8, 0.1, 0.85, 1, 'steel'); }, jet('electricity', 0.7)],
     'jet of sand at stone': [w => { box(w, 0, 0.8, 1, 1, 'sand'); box(w, 0.7, 0.2, 0.8, 0.8, 'stone'); }, jet('sand', 0.8)],
     'jet of fire at wood': [w => { box(w, 0, 0.8, 1, 1, 'water'); box(w, 0.6, 0.2, 0.8, 0.8, 'wood'); }, jet('fire', 0.9)],
+    'jet over a scene at rest': [w => { box(w, 0, 0.6, 1, 0.8, 'stone'); box(w, 0, 0.8, 1, 1, 'sand'); }, w => { if (w.steps % 120 < 40) jet('fire', 0.9, 0.2, 0)(w); }],
     'heat view, lava into water': [w => { box(w, 0, 0.6, 1, 1, 'water'); box(w, 0.2, 0.1, 0.8, 0.4, 'lava', 0.9); }, null, true],
     'brush over falling water': [w => box(w, 0, 0, 1, 1, 'water', 0.6), w => stamp(w, (0.5 + 0.4 * Math.sin(w.steps / 20)) * w.width | 0, w.height * 0.3 | 0, 20, id('sand'))]
 };
@@ -170,6 +171,7 @@ function watch(game, name, cores, act, heat) {
         game.frame = function (now) {
             same(); // since the last picture
             frame.call(game, now);
+            same(); // while it was drawn
             sum = sumOf(w);
             if (++result.pictures < PICTURES) return;
             delete game.advance; delete game.frame; delete renderer.draw; delete gl.flush;
