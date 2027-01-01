@@ -221,6 +221,7 @@ button kbd {
     pointer-events: none;
 }
 .bubble canvas { flex-shrink: 0; image-rendering: crisp-edges; image-rendering: pixelated; }
+.bubble canvas.dark { filter: drop-shadow(0 0 1px #8d949f) drop-shadow(0 0 1px #8d949f); }
 .bubble small { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--panel); font-size: 12px; }
 .bubble small:empty { display: none; }
 

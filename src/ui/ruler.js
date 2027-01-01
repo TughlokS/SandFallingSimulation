@@ -1,15 +1,16 @@
 // The slider of every setting: marks that glide past a fixed line, and a bubble beside it
-// with sand at the size it will have in the world.
+// with the material in hand at the size it will have in the world.
 
-import { TYPE, SHADES } from '../elements.js';
-import { colorOf } from '../render/renderer.js';
+import { BY_ID } from '../elements.js';
+import { stillColor } from '../render/colors.js';
 import { positionOf, valueAt, pictureOf, noise } from './ruler-shapes.js';
 
 const TRAVEL = 360, MARKS = 40;       // pixels from one end to the other, and the marks on them
 const LONG = 18, SHORT = 10;          // pixels
 const GLIDE_MS = 45;
 const GAP = 10, MARGIN = 8;           // pixels from the bubble to the ruler, and to the edge of the screen
-const BUBBLE = 44, AROUND = 18;       // pixels: its smallest size, and the room around the sand
+const BUBBLE = 44, AROUND = 18;       // pixels: its smallest size, and the room around what is in it
+const DARK = 220;                     // red, green and blue together. Darker materials get a light edge.
 const FILLS = 0.7;                    // a bubble never gets larger than this share of the screen
 const TAP_PX = 4, DOUBLE_TAP_MS = 350;
 
@@ -19,8 +20,9 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 // host: the element it goes into, which is hidden while the ruler is
 // lies: says if the ruler lies across, or stands up
 // cellSize: says how large a cell is on the screen
+// material: says what is in hand, from elements.js
 // change: gets the new value
-export function createRuler({ host, lies, cellSize, change }) {
+export function createRuler({ host, lies, cellSize, material, change }) {
     host.insertAdjacentHTML('beforeend', `
         <div class="ruler">
             <div class="words" aria-hidden="true"><span></span><b></b></div>
@@ -75,7 +77,8 @@ export function createRuler({ host, lies, cellSize, change }) {
         raf = requestAnimationFrame(settle);
     }
 
-    function drawSand(share, cell, { width, height, covers }) {
+    function drawGrains(share, cell, { type, width, height, covers }) {
+        canvas.classList.toggle('dark', BY_ID[type].color.reduce((sum, v) => sum + v) < DARK);
         canvas.width = width;
         canvas.height = height;
         canvas.style.width = `${width * cell * share}px`;
@@ -83,15 +86,15 @@ export function createRuler({ host, lies, cellSize, change }) {
         const image = ctx.createImageData(width, height), pixels = new Int32Array(image.data.buffer);
         const midX = width >> 1, midY = height >> 1;
         for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i++) {
-            if (covers(x, y)) pixels[i] = colorOf(TYPE.SAND, noise(x - midX, y - midY) * SHADES | 0);
+            if (covers(x, y)) pixels[i] = stillColor(type, noise(x - midX, y - midY));
         }
         ctx.putImageData(image, 0, 0);
     }
 
     // Left of a ruler that stands up, and above one that lies across, or below it where there
-    // is more room. Sand that would fill the screen is drawn smaller, and says so.
+    // is more room. What would fill the screen is drawn smaller, and says so.
     function drawBubble() {
-        const cell = cellSize(), picture = pictureOf(tool, value, cell);
+        const cell = cellSize(), picture = pictureOf(tool, value, cell, material());
         const wide = picture.width * cell, high = picture.height * cell;
         const needs = (tool === 'jet' ? Math.hypot(wide, high) : Math.max(wide, high)) + AROUND;
         const box = ruler.getBoundingClientRect(), from = host.getBoundingClientRect(), across = lies();
@@ -100,7 +103,7 @@ export function createRuler({ host, lies, cellSize, change }) {
         const room = Math.min(across ? Math.max(above, below) : box.left - GAP - MARGIN, Math.min(innerWidth, innerHeight) * FILLS);
         const share = Math.min(1, Math.max(1, room - AROUND) / (needs - AROUND));
         const size = Math.max(BUBBLE, (needs - AROUND) * share + AROUND);
-        drawSand(share, cell, picture);
+        drawGrains(share, cell, picture);
         scale.textContent = share < 0.995 ? `${Math.round(share * 100)}%` : '';
         const inside = (v, screen) => clamp(v, MARGIN, Math.max(MARGIN, screen - size - MARGIN));
         const x = across ? inside(host.dataset.bubble === 'start' ? box.left : box.left + (box.width - size) / 2, innerWidth) : box.left - GAP - size;

@@ -32,6 +32,7 @@ game.addEventListener('cleared', () => {
     void canvas.offsetWidth; // restart the animation
     canvas.classList.add('shake');
 });
+game.addEventListener('nothingpicked', () => showHint('Nothing to pick here'));
 game.changed();
 
 window.game = game; // handy in the browser console

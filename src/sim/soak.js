@@ -33,14 +33,24 @@ const happens = (w, p, every) => w.rand() < (every === 1 ? p : p * (2 - p));
 
 // One tick of soaking. Huge worlds make half the visits, and do twice as much in each.
 export function seep(w) {
-    const { seeping, chunksX, chunkCount } = w, { every } = w.heatRates;
+    const { seeping, chunkCount } = w, { every } = w.heatRates;
     const tick = w.soakTick++ / every;
     if (tick % 1 !== 0) return;
     const group = tick % GROUPS;
-    for (let c = 0; c < chunkCount; c++) {
-        if (seeping[c] === 0) continue;
-        const cx = c % chunksX, cy = (c / chunksX) | 0;
-        if (((cx & 3) | (cy & 1) << 2) === group && !visit(w, cx, cy, every)) seeping[c] = 0;
+    if (w.crew !== null) {
+        let due = 0;
+        for (let c = 0; c < chunkCount; c++) due += seeping[c];
+        if (w.crew.pays(due / GROUPS)) return w.crew.seep(group);
+    }
+    for (let cy = group >> 2; cy < w.chunksY; cy += 2) seepRow(w, group, cy);
+}
+
+// The chunks of one group in a row of chunks. No two rows of a group touch, so cores can share them out.
+export function seepRow(w, group, cy) {
+    const { seeping, chunksX } = w, { every } = w.heatRates;
+    for (let cx = group & 3; cx < chunksX; cx += 4) {
+        const c = cy * chunksX + cx;
+        if (seeping[c] !== 0 && !visit(w, cx, cy, every)) seeping[c] = 0;
     }
 }
 
@@ -110,11 +120,12 @@ export const take = (w, liquid, units) => count(w.taken, countOf(liquid), units)
 // Units that came out of a cell. Returns true when they make a particle.
 const giveBack = (w, liquid, units) => count(w.given, countOf(liquid), units);
 
-function count(total, k, units) {
-    total[k] += units;
-    if (total[k] < DROP) return false;
-    total[k] -= DROP;
-    return true;
+// Adds units up until they make a particle. Several cores may do this at once.
+export function count(total, k, units) {
+    for (;;) {
+        const had = Atomics.load(total, k), full = had + units >= DROP;
+        if (Atomics.compareExchange(total, k, had, full ? had + units - DROP : had + units) === had) return full;
+    }
 }
 
 // Take up liquid that lies on or beside it, from above first.
@@ -149,9 +160,9 @@ function drink(w, i, x, y, type, every) {
 // Water on top of an oily grain gets in, and the oil floats up through it.
 function floatOut(w, i, x, y, above) {
     const units = unitsIn(w.life[i]);
-    w.taken[0] += units;
+    Atomics.add(w.taken, 0, units);
     if (giveBack(w, IN_OIL, units)) {
-        w.taken[0] -= DROP;
+        Atomics.sub(w.taken, 0, DROP);
         w.set(above, x, y - 1, TYPE.OIL);
     }
     store(w, i, x, y, IN_WATER, units);
@@ -273,7 +284,7 @@ export function sift(w, i, x, y, c, type) {
     for (let n = i - width, k = 2 * levels, passed = 0; k > 0 && n >= 0 && (cells[n] === coarse || cells[n] === type); k--, n -= width) {
         if (cells[n] === coarse && ++passed === levels) return false;
     }
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (w.rand() >= TRICKLES * w.ticks) return false;
     w.move(i, x, y, i + width, x, y + 1);
     return true;

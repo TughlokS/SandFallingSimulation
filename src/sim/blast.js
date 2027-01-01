@@ -1,6 +1,7 @@
 // Explosions. Loose things are thrown away from the middle, the rest burns or breaks.
 
 import { TYPE, STATE, STATE_OF, OPEN, CAP, HARD } from '../elements.js';
+import { DUST } from './flying.js';
 import { light } from './burning.js';
 import { shatter } from './glass.js';
 
@@ -14,9 +15,9 @@ export function fling(w, i, x, y, cx, cy, speed) {
     if (f.full || STATE_OF[type] === STATE.STATIC || OPEN[type]) return false;
     const dx = x - cx + w.rand() - 0.5, dy = y - cy + w.rand() - 0.5, d = Math.hypot(dx, dy) || 1;
     const v = speed * (0.35 + 0.65 * w.rand());
-    const shade = w.shade[i], life = w.life[i], temp = w.temp[i];
+    // Another core may have taken the last place just now.
+    if (f.add(x + 0.5, y + 0.5, dx / d * v, dy / d * v - speed * 0.3, type, w.shade[i], w.life[i], NO_LIMIT, w.temp[i]) < 0) return false;
     w.set(i, x, y, TYPE.EMPTY);
-    f.add(x + 0.5, y + 0.5, dx / d * v, dy / d * v - speed * 0.3, type, shade, life, NO_LIMIT, temp);
     return true;
 }
 
@@ -67,3 +68,54 @@ export function fireball(w, cx, cy) {
         }
     });
 }
+
+// --- Where lightning strikes ---
+
+const CRATER = 4, DEEP = 3;  // cells to each side, and down
+const THROWS = 2.1;          // cells per tick, at most. Liquids splash less.
+const SPLASH = 0.45;         // share of a liquid that is thrown
+const EMBERS = [7, 13], EMBER_SPEED = [0.6, 2.2], EMBER_TICKS = [14, 40];
+const SPLITS = 0.4;          // chance for wood beside the hole to go too
+const FLAMES = 0.3;          // share of the wood that is gone and leaves a flame
+
+const among = (w, [low, high]) => low + w.rand() * (high - low);
+
+// Lightning comes in along ux, uy. scale says how strong it is, up to 1.
+
+// Glowing bits that fly back from where it lands, only for show.
+export function embers(w, x, y, ux, uy, scale) {
+    const back = Math.atan2(-uy, -ux);
+    for (let n = among(w, EMBERS) * scale | 0; n > 0; n--) {
+        const angle = back + (w.rand() * 2 - 1) * 1.32, v = among(w, EMBER_SPEED) * (0.5 + 0.5 * scale);
+        w.flying.add(x + 0.5 - ux, y + 0.5 - uy, Math.cos(angle) * v, Math.sin(angle) * v, TYPE.FIRE | DUST, 0, 0, among(w, EMBER_TICKS));
+    }
+}
+
+// Powder and liquid fly out of it, as if pushed from behind.
+export function crater(w, cx, cy, ux, uy, scale) {
+    const wide = (CRATER + 0.5) * scale, deep = DEEP * Math.sqrt(scale), reach = Math.ceil(Math.max(wide, deep));
+    for (let y = Math.max(0, cy - reach); y <= Math.min(w.height - 1, cy + reach); y++) {
+        for (let x = Math.max(0, cx - reach); x <= Math.min(w.width - 1, cx + reach); x++) {
+            const dx = x - cx, dy = y - cy, far = ((dx * uy - dy * ux) / wide) ** 2 + ((dx * ux + dy * uy) / deep) ** 2;
+            if (far >= 1) continue;
+            const i = y * w.width + x, liquid = STATE_OF[w.cells[i]] === STATE.LIQUID;
+            if (w.cells[i] === TYPE.NANOBOT || (liquid && w.rand() > SPLASH)) continue;
+            fling(w, i, x, y, cx + ux * DEEP, cy + uy * DEEP, THROWS * (0.5 + 0.5 * scale) * (1 - 0.5 * far) * (liquid ? 0.7 : 1));
+        }
+    }
+}
+
+// Lightning goes through a cell of wood. What is left around it catches fire.
+export function splinter(w, cx, cy, reach = 1) {
+    for (let y = Math.max(0, cy - reach); y <= Math.min(w.height - 1, cy + reach); y++) {
+        for (let x = Math.max(0, cx - reach); x <= Math.min(w.width - 1, cx + reach); x++) {
+            const i = y * w.width + x;
+            if (!isWood(w.cells[i])) continue;
+            if ((x !== cx || y !== cy) && w.rand() > SPLITS) { light(w, i, x, y); continue; }
+            const shade = w.shade[i], angle = w.rand() * Math.PI * 2, v = 0.5 + 1.3 * w.rand();
+            w.set(i, x, y, w.rand() < FLAMES ? TYPE.FIRE : TYPE.EMPTY);
+            if (w.rand() < 0.6) w.flying.add(x + 0.5, y + 0.5, Math.cos(angle) * v, Math.sin(angle) * v - 0.5, TYPE.WOOD | DUST, shade, 0, 20 + 30 * w.rand());
+        }
+    }
+}
+export const isWood = type => type === TYPE.WOOD || type === TYPE.WOOD_OILED;

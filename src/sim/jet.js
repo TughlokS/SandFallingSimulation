@@ -13,7 +13,9 @@ export const canShoot = type => !!BY_ID[type].shot;
 
 // Every step in force multiplies the speed, so both gentle and huge forces are easy
 // to aim for. Force goes from 0 to 1.
-export const speedFor = (shot, force) => Math.pow(shot.top, force);
+export const speedFor = (shot, force) => Math.pow(shot.top, drive(shot, force));
+// What a force does inside the jet. A material with a limit never gets all of its power.
+const drive = (shot, force) => force * (shot.limit ?? 1);
 
 // How hot a jet is at this share of its top speed. Friction heat grows with the square of
 // the speed, as in real life, only much more of it, so that it matters.
@@ -24,18 +26,20 @@ export const jetTemp = ({ hot, rub }, rate, own) => hot ? hot[0] + hot[1] * rate
 // is left alone, to 1, a fan.
 const WIDEST = 0.8;
 export function spreadFor(shot, force, setting) {
-    const own = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - force) ** 1.5;
+    const own = shot.spread[1] + (shot.spread[0] - shot.spread[1]) * (1 - drive(shot, force)) ** 1.5;
     return setting <= 0.5 ? own * setting * 2 : own + (WIDEST - own) * (setting * 2 - 1) ** 2;
 }
 
 // How far bolts have joined into one straight beam, 0 to 1. A narrow spread helps, and a
 // fan never does.
 const JOINS = [0.55, 0.88]; // force
-export function focusOf(force, setting) {
+export function focusOf(force, setting, to = JOINS[1]) {
     const narrow = Math.max(0, 1 - setting * 2), wide = Math.max(0, setting * 2 - 1);
-    const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (JOINS[1] - JOINS[0]) + 0.6 * narrow));
+    const t = Math.max(0, Math.min(1, (force - JOINS[0]) / (to - JOINS[0]) + 0.6 * narrow));
     return t * t * (3 - 2 * t) * (1 - wide);
 }
+// How much loose bolts bend toward what conducts. At full force nothing turns them.
+const bendOf = force => 1 - force * force;
 // In cells. The more bolts have joined, the further they get together, and one line has no end.
 const reachOf = (shot, force, focus) => focus === 1 ? Infinity : between(shot.reach, force) * (1 + 1.5 * focus ** 3);
 const beamHeat = (shot, focus) => shot.beam.joules * focus ** 3;
@@ -45,23 +49,24 @@ const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
 export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const { shot, life } = BY_ID[type];
     const speed = speedFor(shot, force);
-    const width = between(shot.width, force), spread = spreadFor(shot, force, setting);
-    let flow = between(shot.flow, force);
+    const power = drive(shot, force);
+    const width = between(shot.width, power), spread = spreadFor(shot, force, setting);
+    let flow = between(shot.flow, power), focus = 0;
     if (shot.beam) {
-        const focus = focusOf(force, setting);
-        if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
-        flow *= 1 - focus; // the rest still goes its own way
+        focus = focusOf(force, setting);
+        if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, focusOf(force, setting, 1), beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
+        flow *= 1 - focus; // the rest still goes its own way, closer and closer to the beam
     }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.
     const temp = shot.hot ? START[type] : jetTemp(shot, speed / shot.top, START[type]);
     for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
-        const turn = (w.rand() + w.rand() - 1) * spread; // most particles stay near the middle
+        const turn = (w.rand() + w.rand() - 1) * spread * (1 - 0.7 * focus); // most particles stay near the middle
         const v = speed * (0.93 + 0.14 * w.rand());
         const cos = Math.cos(turn) * v, sin = Math.sin(turn) * v;
         const side = (w.rand() - 0.5) * (width - 1);
         // A wide jet at the edge of the screen must not start outside it.
         const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
-        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force)); continue; }
+        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force), bendOf(force), focus); continue; }
         const p = w.flying.add(px, py, dx * cos - dy * sin, dx * sin + dy * cos, type,
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
             shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT, temp);
@@ -155,7 +160,7 @@ export function describe(type, force, setting = 0.5) {
     if (shot.hot?.[0] < 0) effect = shot.gentle;
     else if (type === TYPE.STEAM) effect = wood > 0.04 ? 'Strips wood' : shot.mass * rate > 0.6 ? 'Blows piles away' : shot.gentle;
     else if (heat >= VAPORIZES) effect = 'Vaporizes stone';
-    else if (heat * between(shot.flow, force) >= MELTS) effect = 'Melts stone';
+    else if (heat * between(shot.flow, drive(shot, force)) >= MELTS) effect = 'Melts stone';
     else if (heat > 0) effect = shot.gentle;
     else if (stone > 0.05) effect = 'Cuts stone';
     else if (stone > 0) effect = 'Wears stone down';

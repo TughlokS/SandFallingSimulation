@@ -1,6 +1,6 @@
 # Falling Sand
 
-A sandbox in the browser where every grain has its own temperature. Draw with 22 materials, then heat them, freeze them, soak them, blow them up or cut them with lightning, and see what they do to each other.
+A sandbox in the browser where every grain has its own temperature. Draw with 18 materials, then heat them, freeze them, soak them, blow them up or cut them with lightning, and see what they do to each other.
 
 **[Play it](https://tughloks.github.io/SandFallingSimulation/)**, on a computer or a phone. There is nothing to install.
 
@@ -22,9 +22,11 @@ There is no goal and no score. You get an empty world, a floor, and materials th
 | --- | --- |
 | Special | <img src="icons/fire.svg" width="20" alt=""> Fire &nbsp; <img src="icons/electricity.svg" width="20" alt=""> Electricity &nbsp; <img src="icons/nanobot.svg" width="20" alt=""> Nano Bot |
 | Gases | <img src="icons/smoke.svg" width="20" alt=""> Smoke &nbsp; <img src="icons/steam.svg" width="20" alt=""> Steam &nbsp; <img src="icons/nitrogen.svg" width="20" alt=""> Nitrogen |
-| Liquids | <img src="icons/water.svg" width="20" alt=""> Water &nbsp; <img src="icons/acid.svg" width="20" alt=""> Acid &nbsp; <img src="icons/oil.svg" width="20" alt=""> Oil &nbsp; <img src="icons/lava.svg" width="20" alt=""> Lava &nbsp; <img src="icons/molten-metal.svg" width="20" alt=""> Molten Metal &nbsp; <img src="icons/sludge.svg" width="20" alt=""> Sludge |
-| Powders | <img src="icons/sand.svg" width="20" alt=""> Sand &nbsp; <img src="icons/gravel.svg" width="20" alt=""> Gravel &nbsp; <img src="icons/ash.svg" width="20" alt=""> Ash &nbsp; <img src="icons/wet-sand.svg" width="20" alt=""> Wet Sand |
-| Solids | <img src="icons/stone.svg" width="20" alt=""> Stone &nbsp; <img src="icons/steel.svg" width="20" alt=""> Steel &nbsp; <img src="icons/wood.svg" width="20" alt=""> Wood &nbsp; <img src="icons/wood-oiled.svg" width="20" alt=""> Oiled Wood &nbsp; <img src="icons/glass.svg" width="20" alt=""> Glass &nbsp; <img src="icons/ice.svg" width="20" alt=""> Ice |
+| Liquids | <img src="icons/water.svg" width="20" alt=""> Water &nbsp; <img src="icons/acid.svg" width="20" alt=""> Acid &nbsp; <img src="icons/oil.svg" width="20" alt=""> Oil &nbsp; <img src="icons/lava.svg" width="20" alt=""> Lava &nbsp; <img src="icons/molten-metal.svg" width="20" alt=""> Molten Metal |
+| Powders | <img src="icons/sand.svg" width="20" alt=""> Sand &nbsp; <img src="icons/gravel.svg" width="20" alt=""> Gravel |
+| Solids | <img src="icons/stone.svg" width="20" alt=""> Stone &nbsp; <img src="icons/steel.svg" width="20" alt=""> Steel &nbsp; <img src="icons/wood.svg" width="20" alt=""> Wood &nbsp; <img src="icons/glass.svg" width="20" alt=""> Glass &nbsp; <img src="icons/ice.svg" width="20" alt=""> Ice |
+
+Four more only form by themselves: ash, wet sand, sludge and oiled wood. The picker can take them from the world.
 
 The library has a search and filters for what is hot, cold, burns, conducts, soaks or can be shot.
 
@@ -71,10 +73,10 @@ On a phone, one finger draws. Hold the material button, slide to a material and 
 | Fire | Lights oil at once and dry wood after about a second. Damp wood has to dry first. Makes stone, gravel and glass glow. Dries wet sand and sludge, and boils acid. Steam, sand and mud choke it. |
 | Hot stone and gravel | Light wood and oil, and boil water. Can crack when water hits them. |
 | Lava | Starts at 1,250 °C and turns to stone as it cools, faster in water. Melts sand into glass and lights what burns, swallows ash. Some of it turns to gravel in water. |
-| Steel | Carries heat and electricity far. Too tough for sand and water jets, and an explosion only heats it. A strong fire jet melts it into Molten Metal at 1,450 °C. Below -50 °C it is brittle. Acid and nano bots eat it slowly. |
+| Steel | Carries heat and electricity far. Too tough for sand and water jets, and an explosion only heats it. A strong fire jet melts it into Molten Metal at 1,450 °C. No steam jet breaks it, unless it is below -50 °C and brittle. Acid and nano bots eat it slowly. |
 | Molten Metal | Starts at 1,600 °C, sinks through lava, and turns back into steel as it cools, at once in water. Turns sand to glass and lights what burns, but melts no stone or glass (`spares`). |
 | Nitrogen | A heavy gas at -190 °C that flows along the ground. Freezes water, puts out fire, turns steam to water and lava to stone, and cracks glass and hot stone. |
-| Electricity | Lightning from the jet, sparks from the brush. Goes for steel and liquids and runs on through them: far through steel, a little through acid, lava, water and mud. Lights wood and oil, sets off nano bots, and at high force turns sand to glass and melts stone. Every bolt has its own energy: it dims, forks and ends in threads as it spends it, and crawls along a wall it hits. From about 55% force on, the bolts join into one straight beam that frays at its end. At full force it has no end in the air, is as hot as the air in real lightning, 27,800 °C, and cuts even steel by turning it to vapor. A narrow spread joins them sooner, a wide one never. |
+| Electricity | Lightning from the jet, or strikes that come down from the brush: one at a time for a small brush, up to six for the largest, each in its own moment. Where one lands, powder and water fly away, and it breaks through up to seven cells of wood and sets the rest on fire. Bolts bend toward steel and liquids, more the better those conduct and the gentler the jet is, and run on through them: far through steel, a little through acid, lava, water and mud. Lights wood and oil, sets off nano bots, and at high force turns sand to glass and melts stone. Every bolt has its own energy: it dims, forks and ends in threads as it spends it, and crawls along a wall it hits. A strike into dry sand leaves a thin tube of glass. The jet's bolts and its laser do the same where they land, with small blasts at low force and the brush's full ones near the top. From about 55% force on, the bolts get straighter and closer bit by bit, until they are one beam with branches that shoot out of it. At full force it has no end in the air, is as hot as the air in real lightning, 27,800 °C, and cuts even steel by turning it to vapor. A narrow spread joins them sooner, a wide one never. |
 | Acid | Eats most things except glass. Water dilutes it until it is harmless, ash neutralizes it, heat boils it into fumes. |
 | Sand | Smothers burning oil and wood. Trickles a few levels into gravel and ash. Sand and stone grind each other down in a jet. |
 | Gravel | Lets water and oil through. A wall of it leaks, and a wall of sand does not. |

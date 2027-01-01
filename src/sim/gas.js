@@ -11,16 +11,24 @@ const RAIN_HEAT = 60;     // degrees
 const CLOUD = 5;          // gas cells around it that make a cloud
 const SINKS = 0.45, SPREADS = 0.5, LIFTS = 0.06; // chances per tick for a gas that is heavier than air
 
+const SURFACES = CAP.reduce((all, cap, type) => cap !== 0 ? all | 1 << type : all, 0); // kinds it may condense on
+
 // Steam slowly fades into the air. It only turns back into water on something cool,
 // such as a stone roof, where droplets form and drip down.
 export function updateGas(w, i, x, y, c, type) {
     const { life, width } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     let rise = 0.7, wander = 0.3;
+    // Nothing around but more of the same, so all it can do is age.
+    const around = w.kindsAround(x, y, c);
+    if (around === 1 << type && y > 0) {
+        if (w.reacting && --life[i] <= 0) w.set(i, x, y, TYPE.EMPTY);
+        return;
+    }
     if (type === TYPE.STEAM) {
         if (y === 0) return w.set(i, x, y, TYPE.EMPTY); // drifts out of view
-        if (w.reacting && (life[i] < SPENT || w.rand() < CONDENSE) && touchesCool(w, i, x)) return w.set(i, x, y, TYPE.WATER, DROPLET);
-        if (w.reacting && w.rand() < RAINS && inDirtyCloud(w, i, x, y)) {
+        if (w.reacting && around & SURFACES && (life[i] < SPENT || w.rand() < CONDENSE) && touchesCool(w, i, x)) return w.set(i, x, y, TYPE.WATER, DROPLET);
+        if (w.reacting && around & 1 << TYPE.SMOKE && w.rand() < RAINS && inDirtyCloud(w, i, x, y)) {
             w.set(i, x, y, TYPE.ACID, RAIN_HEAT);
             life[i] = RAIN_STRENGTH;
             return;
@@ -57,12 +65,14 @@ function inDirtyCloud(w, i, x, y) {
     return smoke >= 2 && gas > CLOUD;
 }
 
-// A heavy gas pours down and spreads along the floor like fog. Returns the new position.
+// Most gas is deep in a cloud, so both of these look for a free cell before they take a
+// random number. A heavy gas pours down and spreads along the floor like fog. Returns the
+// new position.
 function sink(w, i, x, y, type) {
-    if (y < w.height - 1 && w.rand() < SINKS && lighter(w, i + w.width, type)) return pour(w, i, x, y, x, y + 1);
+    if (y < w.height - 1 && lighter(w, i + w.width, type) && w.rand() < SINKS) return pour(w, i, x, y, x, y + 1);
     const nx = w.rand() < 0.5 ? x + 1 : x - 1;
-    if (nx >= 0 && nx < w.width && w.rand() < SPREADS && lighter(w, i + nx - x, type)) return pour(w, i, x, y, nx, y);
-    if (y > 0 && w.rand() < LIFTS && lighter(w, i - w.width, type)) return pour(w, i, x, y, x, y - 1);
+    if (nx >= 0 && nx < w.width && lighter(w, i + nx - x, type) && w.rand() < SPREADS) return pour(w, i, x, y, nx, y);
+    if (y > 0 && lighter(w, i - w.width, type) && w.rand() < LIFTS) return pour(w, i, x, y, x, y - 1);
     return i;
 }
 const lighter = (w, n, type) => OPEN[w.cells[n]] === 1 && DENSITY[w.cells[n]] < DENSITY[type];
@@ -75,24 +85,25 @@ function pour(w, i, x, y, nx, ny) {
     return n;
 }
 
+const isFree = t => t === TYPE.EMPTY || t === TYPE.FIRE;
+
 // Rise or wander by one cell. Returns the new position.
 function drift(w, i, x, y, type, rise, wander) {
     const { cells, width } = w;
-    if (y > 0 && w.rand() < rise) {
+    if (y > 0) {
         const t = cells[i - width], s = STATE_OF[t];
-        if (s === STATE.AIR || s === STATE.FIRE || s === STATE.LIQUID ||
-            (s === STATE.GAS && DENSITY[t] > DENSITY[type])) {
+        if (t !== type && (s === STATE.AIR || s === STATE.FIRE || s === STATE.LIQUID ||
+            (s === STATE.GAS && DENSITY[t] > DENSITY[type])) && w.rand() < rise) {
             w.move(i, x, y, i - width, x, y - 1);
             return i - width;
         }
     }
-    const dx = w.rand() < 0.5 ? 1 : -1, nx = x + dx;
-    if (nx >= 0 && nx < width && w.rand() < wander) {
-        const t = cells[i + dx];
-        if (t === TYPE.EMPTY || t === TYPE.FIRE) {
-            w.move(i, x, y, i + dx, nx, y);
-            return i + dx;
-        }
+    const left = x > 0 && isFree(cells[i - 1]), right = x < width - 1 && isFree(cells[i + 1]);
+    if (!left && !right) return i;
+    const dx = w.rand() < 0.5 ? 1 : -1;
+    if ((dx < 0 ? left : right) && w.rand() < wander) {
+        w.move(i, x, y, i + dx, x + dx, y);
+        return i + dx;
     }
     return i;
 }

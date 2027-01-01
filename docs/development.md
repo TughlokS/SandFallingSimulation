@@ -12,41 +12,57 @@ How to run and test the game is in the [README](../README.md).
 | `src/remember.js` | Keeps sizes, the cell size and the material in the browser for the next visit |
 | `src/sim/world.js` | The grid, the 32x32 chunks, snapshots and resizing |
 | `src/sim/step.js` | One physics step. The other files in `sim/` hold the rules for each kind of element. |
+| `src/sim/crew.js`, `crew-worker.js` | Several cores for one world: who does which row, and what the helpers run |
 | `src/sim/motion.js` | Gravity, falling speed and landing |
 | `src/sim/thermal.js` | Temperature: how heat flows, and what melts, freezes, boils or lights |
 | `src/sim/soak.js` | Water and oil inside sand, gravel, ash and wood, and grains that trickle into coarser ones |
 | `src/sim/burning.js`, `acid.js`, `mud.js`, `glass.js`, `blast.js` | The other reactions: fire, acid, how wet sand and sludge move, breaking glass, explosions |
 | `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
-| `src/sim/electric.js` | Lightning, sparks, and charge that runs through what conducts |
+| `src/sim/electric.js` | Lightning from the jet and the brush, sparks, and charge that runs through what conducts |
 | `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
-| `src/render/renderer.js` | Draws the chunks that changed |
+| `src/render/card-renderer.js` | Draws the chunks that changed with the graphics card |
+| `src/render/renderer.js` | The same without one, for browsers that have none |
+| `src/render/colors.js` | The color of every cell, as tables that both ways of drawing read |
 | `src/render/streaks.js` | Draws what is in the air as streaks, flames and beams |
 | `src/input/` | Pointer, keyboard and drawing tools |
-| `src/history/` | Undo and redo, and frame-by-frame playback |
+| `src/history/` | Undo and redo, and frame-by-frame playback. After a change to `save.c`, run `sh src/history/build.sh` (needs clang and wasm-ld). |
 | `src/ui/toolbar.js`, `tips.js` | The dock: tools, playback and More, and the names that pop up |
 | `src/ui/library.js`, `library-search.js` | The library of materials, and what its search and filters find |
 | `src/ui/material-card.js`, `card-facts.js` | The cards about a material, and what they say |
 | `src/ui/ruler.js`, `ruler-shapes.js` | The slider of every setting and the bubble with sand beside it, and what they show |
 | `src/ui/slide-menu.js` | Hold, slide and let go, or tap: how the library and More open |
 | `src/ui/` | Also the cursor, the panel a right click opens, and the aiming band with its pill |
+| `serve.py`, `_headers` | The server for your computer, and the headers for Cloudflare |
 | `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
 
 ## Rules worth knowing
 
-- A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table.
-- Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
+- How a cell gets its color is written twice: in `colors.js` and `paint` for drawing without a graphics card, and in the shader in `card-renderer.js`. Change both, then open `/perf/same-picture.html` with the server running. It compares them cell by cell. `?draw=plain` in the address of the game picks the way without the card.
+- A new material needs its entry in `src/elements.js`, with a `rarity` for its card, and a picture in `icons/`. The library, its search and its filters read the rest from the table. With `byproduct` it only forms by itself: the library leaves it out, and the picker still takes it.
+- Physics always runs 120 ticks a second, whatever the monitor's refresh rate. When a tick takes too long, one step covers two ticks. What sinks in a liquid then gets its second try after everything had its first (`sinksOn` in `motion.js`). Reactions such as burning run 60 times a second either way, and only when `w.reacting` is true.
 - Gravity is 900 cells per second squared. With a cell as one centimeter, that is close to real life. `World.vy` holds falling speeds and `World.vx` the sideways speed of liquids, in sixteenths of a cell per tick.
-- A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.nextAwake[c] = 1`, or it may never run again.
-- Change cells through `World.set`, `World.move` or `World.paint`, which wake the right chunks.
+- A chunk sleeps when nothing in it can change. A rule that waits on chance must keep its chunk awake with `w.stayAwake(c)`, or it may never run again.
+- In wide worlds several cores work on one step. The page's thread calls them in for the big loops and waits, so code outside a step needs to know nothing of it. A rule that runs inside a step has to keep to this:
+  - Reach at most 64 cells to the side (`BEHIND` in `crew.js` is twice that and a bit). Heat, soaking and the check of pool edges are shared out by rows of chunks instead, so they may reach at most into the chunk beside theirs. What gets further waits with `World.putOff`.
+  - A counter or list for the whole world lives in `World.counts` or another shared array, and goes up with `Atomics`. A plain field of `World` is a copy of its own in every core.
+  - Read a mark before writing it, as `World.stayAwake` does. Writing what is already there makes the other cores wait, and that cost half the gain.
+  - After a change to a rule, run `node perf/cores.mjs 4` and `node perf/behavior.mjs cores 4`. `?cores=1` in the address of the game uses one core.
+- Several cores need the headers in `serve.py` and `_headers`. With them the browser blocks everything from other sites that doesn't agree to it, so keep fonts, pictures and scripts in this folder. GitHub Pages can't send headers, so the game runs on one core there, and so it does in worlds narrower than 512 cells.
+- A chunk with only lava, or only molten metal, sleeps too when none of it can flow. Its heat goes on, and `step` still sets `redraw` for it so that it shimmers. `redraw` without `changed` means that no particle moved.
+- `World.kinds` has a bit for every material that is in a chunk. Nano bots and gas read it with `World.kindsAround`, so they only look around when there is something to find. It may name what is gone, but it must never leave out what is there. Whatever writes to `cells` directly has to add to it, or call `World.takeStock` for the chunk. `tests/idle.test.js` checks that.
+- Change cells through `World.set`, `World.move` or `World.paint`, which wake the right chunks and keep `World.kinds` up to date.
 - Shot and thrown particles are not in the grid. They live in `World.flying`, check every cell on their way, and go back into the grid when they land. That is what allows speeds of 50 cells per tick.
-- How a material behaves when shot is all in its `shot` entry in `src/elements.js`, and `hard` says how well it stands up to being hit. Impact and heat grow with the square of the speed. A jet gets hot from friction (`rub`), with much more heat than in real life. What has no `shot` entry is solid, and the brush draws it while the jet is on.
+- How a material behaves when shot is all in its `shot` entry in `src/elements.js`, and `hard` says how well it stands up to being hit. Impact and heat grow with the square of the speed. A jet gets hot from friction (`rub`), with much more heat than in real life. What has no `shot` entry is solid, and the brush draws it while the jet is on. `limit` is the share of the full power that 100% force gives: fire stays at 0.85, and a 1 there brings its full power back. `tough` keeps hot gas from wearing a material down, unless it is brittle.
 - `World.temp` holds the temperature of every cell in °C. The room is 20 °C, air always is, and heat runs 120 times faster than in real life. Nothing changes the moment it is hot enough: it stays at its melting or boiling point until it has taken up the heat for the change. The stored temperature runs past that point to keep count, and `World.seen` gives the real one.
 - Heat in steel also jumps six cells at once (`hops`), or a bar would warm up far too slowly.
 - `World.charge` counts down after a charge ran through a cell. First the cell is lit, then it stays dark for a while (`RESTS`), and until the end it takes no other charge, so every charge runs out. Keep both together above 40 ticks: large areas that flash more than three times a second can set off seizures. It lasts a moment, so undo and playback don't keep it. What conducts, and how well, is in the `wire` entry.
+- Lightning is made on the page's own thread, outside of a step, by the jet (`shoot`) and the brush (`strikeDown`). About every 40 cells a bolt looks for a conductor within 120, reading `World.kinds` first, so an empty world costs next to nothing. What it then turns by is `TURNS`, times how well that conducts, times what the force leaves of it. The line that bolts join into burns along a straight way (`focus` in `beam`), and only its picture swings until full force (`straight`). Branches that leave it have no strength, so they burn nothing. For the same reason as `RESTS`, no more than three strikes in any second start or land close to each other, whatever part of the brush or tap they come from: `World.struck` remembers them, on the page's thread only. The blasts of the jet count toward the same limit (`mayBlast`), so most of its bolts land without one. On metal they have no flash, only glowing bits, because the charge already makes the whole piece flash as often as is safe. A tap is a stroke that ends early: `Game.late` has the taps whose strikes are still to come. Where lightning lands, `crater` throws powder and liquid, and `splinter` breaks wood on its way.
+- A jet adds its pieces of lightning to `World.flying`, which has room for 6,000. At 60% force on a wide screen they take about 3,600. What finds no room isn't drawn, so look at that number after changes to bolts.
 - Only chunks marked in `World.warm` pass heat on, 30 times a second each. Set a cell's temperature through `World.set`, or call `World.markWarm` after writing to `temp`. How a material takes heat is in its `heat` entry in `src/elements.js`.
 - What sand, gravel, ash and wood have soaked up is in `World.life`: 0 is dry, below 0 is water down to -256, and further down is oil. 240 units make one particle. Write it with `store` in `src/sim/soak.js`, which also turns sand into wet sand and so on. How much a material holds and how many levels a liquid sinks is in its `soak` entry. Chunks marked in `World.seeping` are visited 15 times a second.
 - For everything else `World.life` is the time left for fire, gas, nano bots and burning wood or oil, and the strength from 1 to 8 for acid. Below 0, oil was just put out and a nano bot's fuse is lit. An oily grain that burns has its oil above 256.
 - A jet or an explosion that heats something adds joules, and never makes it hotter than itself. A cell that turns into something else may lose heat, but never gains any.
 - Reactions run on chance, so tests repeat them with several random seeds. `SEED=1 npm test` tries others.
-- Undo stores the scene from just before each action, so it also takes back whatever moved since then.
+- Undo stores the scene from just before each action, so it also takes back whatever moved since then. Its copies share the chunks that didn't change in between, so whatever changes a cell has to mark its chunk in `World.nextAwake`, `changed` or `warm`. Where one of those marks is cleared without a copy, set `World.copied` to 0.
+- Rewind saves with WebAssembly and has the same rule in JavaScript, `Playback.saveSlowly`. Change both together with `World.packCell`.

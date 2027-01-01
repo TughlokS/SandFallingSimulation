@@ -21,20 +21,25 @@ export const GROWS = 6, FADES = 6; // ticks a bolt takes to get to its end, and 
 export const SPENT = 64; // already landed, drawn once more so its streak reaches the wall
 
 const MAX_FLYING = 6000;
+export const FLYING_BYTES = MAX_FLYING * SLOT * 4;
 
 export class Flying {
-    constructor() {
-        this.data = new Float32Array(MAX_FLYING * SLOT);
-        this.n = 0;
+    // memory: see World. count holds how many there are.
+    constructor(memory, count) {
+        this.data = memory.take(Float32Array, MAX_FLYING * SLOT);
+        this.count = count;
         this.version = 0; // goes up whenever anything changes
     }
 
-    get full() { return this.n === MAX_FLYING; }
+    get n() { return this.count[0]; }
+    set n(n) { this.count[0] = n; }
+
+    get full() { return this.n >= MAX_FLYING; }
 
     // Returns the slot of the new particle, or -1 when there is no room.
     add(x, y, vx, vy, kind, shade, life, fuse, temp = START[kind & 31]) {
-        if (this.n === MAX_FLYING) return -1;
-        const p = this.n++ * SLOT, d = this.data;
+        const place = Atomics.add(this.count, 0, 1), p = place * SLOT, d = this.data; // two cores may add at once
+        if (place >= MAX_FLYING) { Atomics.sub(this.count, 0, 1); return -1; }
         d[p + X] = d[p + PX] = x;
         d[p + Y] = d[p + PY] = y;
         d[p + VX] = vx;

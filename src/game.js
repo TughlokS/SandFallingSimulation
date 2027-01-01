@@ -2,19 +2,24 @@
 
 import { World } from './sim/world.js';
 import { step } from './sim/step.js';
-import { Renderer } from './render/renderer.js';
+import { Crew, coresFor, browserHelper } from './sim/crew.js';
+import { createRenderer } from './render/card-renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
 import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
-import { stamp, line, fill, canFill, pick, thermometer } from './input/tools.js';
+import { strikeDown, strikesOf } from './sim/electric.js';
+import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
 const MAX_FRAME_MS = 100;      // after a pause or a hidden tab, don't try to catch up
 const STEP_BUDGET_MS = 12;     // on slow devices, slow down instead of freezing
 const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as one step
 const COARSE_BELOW_MS = 3;
+// The picker takes the closest material within this many pixels.
+const PICKS_WITHIN = 10, FINGER_PICKS_WITHIN = 24;
+const LATE = 90, MOST_LATE = 2; // ticks after which a tap with lightning gives up, and how many taps can still have strikes to come
 
 export class Game extends EventTarget {
     // kept: what toKeep was at the last visit, or {}
@@ -32,11 +37,14 @@ export class Game extends EventTarget {
         this.aim = null;       // the jet being aimed, see beginAim
         this.probe = null;     // where a finger holds the picker, in screen pixels
         this.lastForce = 0.5;
+        this.late = [];        // taps with lightning that have yet to bring all their strikes
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
 
         const { columns, rows } = this.visibleCells();
-        this.world = new World(columns, rows, (Math.random() * 0x7fffffff) | 0);
-        this.renderer = new Renderer(canvas, this.world);
+        const cores = coresFor(new URLSearchParams(location.search).get('cores')); // ?cores=1 turns the others off
+        this.world = new World(columns, rows, (Math.random() * 0x7fffffff) | 0, cores > 1);
+        if (cores > 1) new Crew(this.world, cores - 1, browserHelper);
+        this.renderer = createRenderer(canvas, this.world);
         this.undoHistory = new UndoHistory(this.world);
         this.playback = new Playback(this.world);
         this.placeCanvas();
@@ -70,7 +78,7 @@ export class Game extends EventTarget {
             // The small allowance absorbs rounding, so 1/60 s is always two ticks.
             while (this.owed >= stepMs - 0.01) {
                 this.owed -= stepMs;
-                this.pourWhileHeld();
+                this.pourWhileHeld(ticks);
                 this.shootWhileHeld(ticks);
                 this.advance(ticks);
                 const time = performance.now();
@@ -183,6 +191,7 @@ export class Game extends EventTarget {
 
     stepBack() {
         this.endStroke();
+        this.late.length = 0;
         this.paused = true;
         this.playback.stepBack();
         this.changed();
@@ -200,12 +209,13 @@ export class Game extends EventTarget {
 
     // --- Edits ---
 
-    undo() { this.endStroke(); if (this.undoHistory.undo()) this.fit(); }
-    redo() { this.endStroke(); if (this.undoHistory.redo()) this.fit(); }
+    undo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.undo()) this.fit(); }
+    redo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.redo()) this.fit(); }
 
     clear() {
         if (this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
             this.endStroke();
+            this.late.length = 0;
             this.undoHistory.record();
             this.world.clear();
         }
@@ -213,25 +223,28 @@ export class Game extends EventTarget {
         this.dispatchEvent(new Event('cleared'));
     }
 
+    // Lightning isn't painted, it strikes down from the brush.
+    get strikes() { return this.tool === 'brush' && this.paintType === TYPE.ELECTRIC; }
     get paintType() { return this.tool === 'eraser' ? TYPE.EMPTY : BY_KEY[this.element].id; }
 
     // --- Strokes. Positions are cells. ---
 
     beginStroke(x, y, shift) {
-        if (this.tool === 'picker') return this.pickAt(x, y);
+        if (this.tool === 'picker') return this.pickAt(x, y, PICKS_WITHIN);
         if (this.tool === 'fill') {
             if (!canFill(this.world, x, y, this.paintType)) return;
             this.undoHistory.record();
             fill(this.world, x, y, this.paintType);
             return this.changed();
         }
-        this.undoHistory.record();
+        if (!this.strikes) this.undoHistory.record();
         const from = this.lastPoint;
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
-        const waiting = shift && from !== null && from.tool === this.tool;
-        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
-        if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
+        const waiting = shift && from !== null && from.tool === this.tool && !this.strikes;
+        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [], recorded: !this.strikes, struck: [] };
+        if (this.strikes) { if (!this.paused) this.strike(0); } // at once, or a short tap could miss it
+        else if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
     }
 
@@ -250,7 +263,7 @@ export class Game extends EventTarget {
         }
         s.waiting = false;
         if (x === s.x && y === s.y && s.moved) return;
-        line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType);
+        if (!this.strikes) { this.recordOnce(s); line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType); }
         s.x = x; s.y = y; s.moved = true;
     }
 
@@ -259,7 +272,9 @@ export class Game extends EventTarget {
         const s = this.tools.stroke;
         if (!s) return;
         this.world.torch = null;
-        if (s.waiting) {
+        if (this.strikes && !this.paused) this.late.push({ x: s.x, y: s.y, size: this.size, waits: s.waits, struck: s.struck, ticks: LATE });
+        if (this.late.length > MOST_LATE) this.late.shift();
+        if (s.waiting && !this.strikes) {
             const from = this.lastPoint;
             line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
         }
@@ -268,11 +283,38 @@ export class Game extends EventTarget {
         this.changed();
     }
 
-    pourWhileHeld() {
+    // Nothing strikes while the game is paused, so a stroke with lightning may change nothing.
+    recordOnce(s) {
+        if (!s.recorded) this.undoHistory.record();
+        s.recorded = true;
+    }
+
+    strike(ticks) {
+        const s = this.tools.stroke;
+        this.recordOnce(s);
+        strikeDown(this.world, s.x, s.y, this.size, s.waits, ticks, s.struck);
+        this.world.markEdits();
+    }
+
+    // Every part of the brush strikes once, also when it was only a tap.
+    strikeLate(ticks) {
+        if (this.late.length === 0) return;
+        for (const s of this.late) {
+            s.ticks -= ticks;
+            strikeDown(this.world, s.x, s.y, s.size, s.waits, ticks, s.struck, true);
+        }
+        this.late = this.late.filter(s => s.ticks > 0 && s.struck.filter(Boolean).length < strikesOf(s.size));
+        this.world.markEdits();
+    }
+
+    pourWhileHeld(ticks) {
+        this.strikeLate(ticks);
         const s = this.tools.stroke;
         if (!s || s.waiting) return;
         s.size = this.size;
         this.world.torch = this.paintType === TYPE.FIRE ? s : null;
+        if (this.strikes) return this.strike(ticks);
+        this.recordOnce(s);
         stamp(this.world, s.x, s.y, this.size, this.paintType);
     }
 
@@ -357,14 +399,23 @@ export class Game extends EventTarget {
         if (!at) return;
         this.probe = null;
         const { x, y } = this.cellAt(at.x, at.y);
-        if (picks) this.pickAt(x, y);
+        if (picks) this.pickAt(x, y, FINGER_PICKS_WITHIN);
     }
 
-    pickAt(x, y) {
-        const type = pick(this.world, x, y);
-        if (type === null) return;
-        if (type === TYPE.EMPTY) return this.setTool('eraser');
-        this.tools.choose(BY_ID[type].key, performance.now());
+    // reach is in pixels. Where there is nothing, everything stays as it was.
+    pickAt(x, y, reach) {
+        const at = nearest(this.world, x, y, this.cellsIn(reach));
+        if (!at) return this.dispatchEvent(new Event('nothingpicked'));
+        this.tools.choose(BY_ID[at.type].key, performance.now());
         this.setTool('brush');
+    }
+    cellsIn(pixels) { return Math.max(1, Math.round(pixels / this.cellSize)); }
+
+    // What the picker would take there, like temperatureAt.
+    pickableAt(clientX, clientY) {
+        const { x, y } = this.cellAt(clientX, clientY);
+        const at = nearest(this.world, x, y, this.cellsIn(this.probe ? FINGER_PICKS_WITHIN : PICKS_WITHIN));
+        if (!at) return thermometer(this.world, x, y);
+        return at.celsius === undefined ? thermometer(this.world, at.x, at.y) : { type: at.type, celsius: at.celsius, state: '' };
     }
 }

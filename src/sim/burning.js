@@ -116,7 +116,7 @@ function lick(w, n, x, y, degrees) {
 
 export function updateFire(w, i, x, y, c) {
     const { cells, life, width } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (w.reacting) {
         let choked = 0;
         if (y > 0) choked += touchFire(w, i - width, x, y - 1);
@@ -220,7 +220,7 @@ function goesOut(w, i, x, y) {
 
 export function updateBurningWood(w, i, x, y, c) {
     const { cells, life, temp, width } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     if (goesOut(w, i, x, y)) return;
     life[i]--;
     if (w.rand() < 0.3) emitFlame(w, i, x, y);
@@ -247,7 +247,7 @@ export function updateBurningWood(w, i, x, y, c) {
 // Returns true when the oil burned up or went out. Burning oil still flows otherwise.
 export function burnOil(w, i, x, y, c) {
     const { cells, life, temp, width } = w;
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     // Water falling onto burning oil makes it explode. Oil floating on water is safe.
     if (y > 0 && cells[i - width] === TYPE.WATER && w.rand() < 0.3) { fireball(w, x, y); return true; }
     let smother = 0;

@@ -3,6 +3,7 @@
 import {
     TYPE, STATE, STATE_OF, OPEN, START, BURNS, LOW, HIGH, LOW_TO, HIGH_TO, LIFE_MIN, LIFE_RANGE, POROUS, DRY_AS, isDamp
 } from '../elements.js';
+import { X, Y, PX, PY, KIND, TEMP, SLOT, DUST, BOLT, SPENT } from '../sim/flying.js';
 
 const DRIES_FROM = 99; // degrees; water in it holds it at 100
 const POUR_SPEED = 16; // particles leave the brush already falling, like from a jug
@@ -63,7 +64,7 @@ export function fill(w, x, y, type) {
     if (!canFill(w, x, y, type)) return;
     const { cells, width, height, visited, queue } = w;
     const target = cells[y * width + x];
-    const mark = ++w.visitMark;
+    const mark = w.nextMark();
     let head = 0, tail = 0;
     const push = n => {
         if (cells[n] !== target || visited[n] === mark) return;
@@ -86,6 +87,36 @@ export function fill(w, x, y, type) {
 export function pick(w, x, y) {
     if (x < 0 || x >= w.width || y < 0 || y >= w.height) return null;
     return w.cells[y * w.width + x];
+}
+
+// The material closest to a place, as { type, x, y, celsius }, or null when there is none within
+// `reach` cells. Loose things leave gaps, so an exact hit would often miss them. What was shot
+// counts too. celsius is only there for that, because it isn't in a cell.
+export function nearest(w, x, y, reach) {
+    const here = pick(w, x, y);
+    if (here) return { type: here, x, y };
+    let best = null, least = reach * reach + 0.5;
+    for (let ny = Math.max(0, y - reach); ny <= Math.min(w.height - 1, y + reach); ny++) {
+        for (let nx = Math.max(0, x - reach); nx <= Math.min(w.width - 1, x + reach); nx++) {
+            const type = w.cells[ny * w.width + nx], far = (nx - x) ** 2 + (ny - y) ** 2;
+            if (type === TYPE.EMPTY || far >= least) continue;
+            least = far;
+            best = { type, x: nx, y: ny };
+        }
+    }
+    const { data: d, n } = w.flying;
+    for (let p = 0; p < n * SLOT; p += SLOT) {
+        const kind = d[p + KIND], bolt = (kind & ~SPENT) === BOLT;
+        if ((kind & DUST) && !bolt) continue;
+        // A fast one is drawn as a line from where it was a tick ago.
+        const fromX = d[p + PX], fromY = d[p + PY], dx = d[p + X] - fromX, dy = d[p + Y] - fromY;
+        const along = Math.max(0, Math.min(1, ((x + 0.5 - fromX) * dx + (y + 0.5 - fromY) * dy) / (dx * dx + dy * dy || 1)));
+        const atX = fromX + dx * along, atY = fromY + dy * along, far = (atX - x - 0.5) ** 2 + (atY - y - 0.5) ** 2;
+        if (far >= least) continue;
+        least = far;
+        best = { type: kind & 31, x: Math.floor(atX), y: Math.floor(atY), celsius: Math.round(d[p + TEMP]) };
+    }
+    return best;
 }
 
 // What a cell is, how hot, and what the heat is doing to it. celsius is a whole number.

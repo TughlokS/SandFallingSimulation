@@ -3,7 +3,7 @@ import { sticks } from './mud.js';
 import { sift } from './soak.js';
 import { shatter } from './glass.js';
 import { SMOTHERED } from './burning.js';
-import { fall, slideWay, speedBelow, FALLING } from './motion.js';
+import { fall, slideWay, speedBelow, sinksOn, FALLING } from './motion.js';
 
 const DISPLACE_RANGE = 8;
 const MAX_SLIDE = 4;     // most cells a landing particle slides in one step
@@ -32,11 +32,11 @@ export function updatePowder(w, i, x, y, c, type) {
         const way = slideWay(w, i, x, type);
         if (way === 0 || (type === TYPE.WET_SAND && sticks(w, i, x, y, way))) break;
         const wet = !OPEN[cells[i + width + way]];
-        if (wet && w.rand() < WATER_DRAG) { w.nextAwake[c] = 1; return; }
+        if (wet && w.rand() < WATER_DRAG) { w.stayAwake(c); sinksOn(w, i, type); return; }
         w.move(i, x, y, i + width + way, x + way, y + 1);
         i += width + way; x += way; y++;
         slid = true;
-        if (wet) break;
+        if (wet) { sinksOn(w, i, type); break; }
     }
     if (slid) {
         vy[i] = (vy[i] * 3) >> 2;
@@ -46,11 +46,12 @@ export function updatePowder(w, i, x, y, c, type) {
     if (y === w.height - 1 || sift(w, i, x, y, c, type)) return;
     const below = cells[i + width];
     if (STATE_OF[below] !== STATE.LIQUID || DENSITY[below] >= DENSITY[type]) return;
-    w.nextAwake[c] = 1;
-    if (w.rand() < WATER_DRAG / w.ticks) return;
+    w.stayAwake(c);
+    if (w.rand() < WATER_DRAG) return sinksOn(w, i, type);
     // Sand coats the oil it sinks through, so that won't burn for a while.
     if (below === TYPE.OIL && SMOTHER[type] > 0 && !isOily(w.life[i])) w.life[i + width] = SMOTHERED;
     sink(w, i, x, y, i + width);
+    sinksOn(w, i + width, type);
 }
 
 // Sink into a lighter liquid. The liquid goes to the nearest gap beside it, then

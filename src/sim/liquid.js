@@ -1,9 +1,10 @@
 import { TYPE, STATE, STATE_OF, DENSITY, OPEN } from '../elements.js';
-import { fall, slideWay, speedBelow, cellsFor, FALLING, UNIT } from './motion.js';
+import { fall, slideWay, speedBelow, cellsFor, sinksOn, FALLING, UNIT } from './motion.js';
 import { burnOil } from './burning.js';
 import { sift } from './soak.js';
 import { reactAcid } from './acid.js';
 import { DUST } from './flying.js';
+import { CHUNK } from './world.js';
 
 const PUSH = 2;        // sideways speed gained per tick toward a lower spot
 const MAX_FLOW = 72;   // top sideways speed, 4.5 cells a tick
@@ -23,13 +24,13 @@ export function updateLiquid(w, i, x, y, c, type) {
             reactWater(w, i, x, y);
         } else if (type === TYPE.OIL) {
             if (w.life[i] > 0) { if (burnOil(w, i, x, y, c)) return; }
-            else if (w.life[i] < 0) { w.life[i]++; w.nextAwake[c] = 1; } // just put out
+            else if (w.life[i] < 0) { w.life[i]++; w.stayAwake(c); } // just put out
         } else if (reactAcid(w, i, x, y, c)) return;
     }
     flow(w, i, x, y, c, type);
 }
 
-function flow(w, i, x, y, c, type) {
+export function flow(w, i, x, y, c, type) {
     const { cells, vx, vy, width } = w;
     // Most liquid rests deep inside a pool and has nowhere to go.
     if (vx[i] === 0 && vy[i] === 0 && y > 0 && y < w.height - 1 && x > 0 && x < width - 1 &&
@@ -55,20 +56,22 @@ function flow(w, i, x, y, c, type) {
     // Sink through lighter liquids and lighter powders, so ash floats.
     const under = cells[i + width];
     if (STATE_OF[under] !== STATE.STATIC && DENSITY[under] < DENSITY[type]) {
-        w.nextAwake[c] = 1;
-        if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
+        w.stayAwake(c);
+        sinkThrough(w, i, x, y, type);
         return;
     }
 
     if (isTop(w, i, y) && squeeze(w, i, x, y, type, PRESSURE)) return;
     const way = slideWay(w, i, x, type);
     if (way !== 0) {
-        if (!OPEN[cells[i + width + way]] && w.rand() < MIX_DRAG / w.ticks) { w.nextAwake[c] = 1; return; }
+        const wet = !OPEN[cells[i + width + way]];
+        if (wet && w.rand() < MIX_DRAG) { w.stayAwake(c); sinksOn(w, i, type); return; }
         w.move(i, x, y, i + width + way, x + way, y + 1);
         const to = i + width + way;
         vx[to] = clampFlow(vx[to] + way * PUSH * w.ticks);
         vy[to] = Math.min(impact, UNIT);
         w.liquidFlowed = true;
+        if (wet) sinksOn(w, to, type);
         return;
     }
 
@@ -78,6 +81,12 @@ function flow(w, i, x, y, c, type) {
     if (dl === 0 && dr === 0) return glide(w, i, x, c, 0);
     glide(w, i, x, c, dl === dr ? Math.sign(vx[i]) || (w.rand() < 0.5 ? -1 : 1)
         : dr === 0 || (dl !== 0 && dl < dr) ? -1 : 1);
+}
+
+function sinkThrough(w, i, x, y, type) {
+    if (w.rand() < MIX_DRAG) return sinksOn(w, i, type);
+    w.move(i, x, y, i + w.width, x, y + 1);
+    sinksOn(w, i + w.width, type);
 }
 
 // Nothing rests on this cell. A stream may still be falling onto it.
@@ -136,7 +145,7 @@ function glide(w, i, x, c, pull) {
             if (v < 4 && v > -4) { vx[i] = 0; return; }
         }
     }
-    w.nextAwake[c] = 1;
+    w.stayAwake(c);
     slip(w, i, x, v);
 }
 
@@ -175,9 +184,9 @@ function slip(w, i, x, v) {
 
 // A lower spot can open up far from water that is already asleep, so while any
 // liquid is still flowing, the edges of every pool are checked now and then.
-export function wakePoolEdges(w) {
+export function wakePoolEdges(w, from = 0, to = w.height) {
     const { cells, width, height } = w;
-    for (let y = 0; y < height - 1; y++) {
+    for (let y = from; y < Math.min(to, height - 1); y++) {
         for (let x = 0, i = y * width; x < width; x++, i++) {
             if (!THIN[cells[i]]) continue;
             if ((x > 0 && OPEN[cells[i - 1]]) || (x < width - 1 && OPEN[cells[i + 1]])) {
@@ -230,20 +239,24 @@ const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 const ENTERS = Array.from(DENSITY, own => OPEN.map((open, t) => open || (STATE_OF[t] === STATE.LIQUID && DENSITY[t] < own) ? 1 : 0));
 
 export function updateLava(w, i, x, y, c, type) {
-    w.nextAwake[c] = 1;
     const { cells, temp, vy, width, height } = w;
-    // Most lava is deep inside a pool, where it has nowhere to go.
-    if (vy[i] === 0 && y > 0 && y < height - 1 && x > 0 && x < width - 1 && cells[i - width] === type &&
-        cells[i + width] === type && cells[i - 1] === type && cells[i + 1] === type && vy[i + width] === 0) return;
+    // Most lava is deep inside a pool, where it has nowhere to go. A chunk with nothing else in
+    // it sleeps, and only its heat goes on.
+    if (vy[i] === 0 && (y === 0 || cells[i - width] === type) && (y === height - 1 || (cells[i + width] === type && vy[i + width] === 0)) &&
+        (x === 0 || cells[i - 1] === type) && (x === width - 1 || cells[i + 1] === type)) return;
+    w.stayAwake(c);
     if (w.reacting) spit(w, i, x, y);
-    if (fall(w, i, x, y, c, type) === FALLING) return;
+    const start = i, falling = fall(w, i, x, y, c, type) === FALLING;
     i = w.landed;
+    if (!falling) vy[i] = speedBelow(w, i);
+    // It gains speed before it moves. The rest of the pool above follows, also when that chunk sleeps.
+    if (vy[start] !== 0 && y > 0 && y % CHUNK === 0 && cells[start - width] === type) w.stayAwake(c - w.chunksX);
+    if (falling) return;
     y = (i / width) | 0;
-    vy[i] = speedBelow(w, i);
     const heat = clamp01((temp[i] - STIFF) / (RUNNY - STIFF)), enters = ENTERS[type];
     if (sift(w, i, x, y, c, type)) return;
     if (y < height - 1 && enters[cells[i + width]]) {
-        if (w.rand() >= MIX_DRAG / w.ticks) w.move(i, x, y, i + width, x, y + 1);
+        sinkThrough(w, i, x, y, type);
         return;
     }
     if (isTop(w, i, y) && squeeze(w, i, x, y, type, LAVA_PRESSURE * heat)) return;
@@ -257,7 +270,9 @@ export function updateLava(w, i, x, y, c, type) {
             if (nx < 0 || nx >= width) continue;
             if (k < 2) {
                 if (y === height - 1 || !enters[cells[i + width + dx]]) continue;
+                const wet = !OPEN[cells[i + width + dx]];
                 w.move(i, x, y, i + width + dx, nx, y + 1);
+                if (wet && t === 0) sinksOn(w, i + width + dx, type);
             } else {
                 if (!OPEN[cells[i + dx]]) continue;
                 w.move(i, x, y, i + dx, nx, y);
