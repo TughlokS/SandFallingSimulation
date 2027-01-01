@@ -153,6 +153,8 @@ npm test
 
 In any browser, http://localhost:8000/perf/same-picture.html draws scenes with and without the graphics card and compares every cell. Run it after every change to colors or streaks.
 
+http://localhost:8000/perf/flicker.html plays the game itself on one core and on five, and looks at every picture in a row: whether it is right, whether anything changed after a step was over, and whether several cores give the same pictures as one. `late` and `stale` have to be 0. It takes about 10 minutes, or less with `?only=jet`. Keep the tab in front, because browsers pause it otherwise. Run it after every change to how pictures get to the screen, or to `src/sim/crew.js`.
+
 Cloud machines are noisy: the same code can differ by half between runs. That is why `rules.mjs` takes the best of three processes.
 
 If a target can't be checked on Tughlok's PC in the session, write the cloud numbers down as such and leave the item at "waiting for Tughlok's test".
@@ -213,6 +215,7 @@ Give a WebGL2 shader the raw arrays (`cells`, `shade`, `life`, `temp`) and let i
 **What was built (2026-12-31).** `src/render/card-renderer.js` colors on the card, `renderer.js` is the way without it, and both read the tables in `colors.js`. Without WebGL2 or a real graphics card, the game picks the old way by itself.
 
 - **Check:** `perf/same-picture.html` finds the same picture on the RTX 4060: every material, shade, life and temperature at random, all jets, lightning, a burning swarm and the heat view.
+- **Flash, found and fixed on 2026-12-31:** with everything at rest, a jet or lightning turned the scene black for single pictures, 98 times in four short shots on Tughlok's PC. Chrome empties the screen at the first thing drawn in a frame, and that came after the scene was already copied there. `same-picture.html` can't see it, because it draws twice in one frame. `flicker.html` can.
 - **Target:** 1 ms is met in five of nine scenes. The others took 1.4 to 2.0 ms on a day when the PC took up to twice as long for the same work as in the first table. At that table's speed they would be at about 1 ms.
 - **Without the card** nothing got slower. It draws the same pixels as before, except for flying nano bots: a color ran over 255, so some of them turned blue. They are pink now both ways.
 - **What was slow at first:** without `gl.flush()` at the end, each frame waited for the one before it, 1 ms or more. Tables exported one by one from `colors.js` made the old way up to a quarter slower, so they are in one object.
@@ -281,7 +284,8 @@ The trial leaves out what has to be shared between cores: the list `w.sinking` o
 - **One core** does cell for cell the same as `bd88b0f` in 60 random scenes, and every scene takes at most 5% longer, on a cloud machine. Two things made it up to 15% slower at first: a call for every row instead of one for all, and bots that asked the shared counter for charge.
 - **What was slow at first:** writing a mark that was already there, such as `nextAwake[c] = 1`, made every other core wait. Checking first took four cloud cores from about 1.5 times as fast as one to about 3 times. Use `World.stayAwake`.
 - **Headers:** `serve.py` and `_headers` send them, and Cloudflare does, as seen on Tughlok's PC. Everything the site loads is its own, so nothing is blocked: page, fonts, icons and helpers all load, checked in Chrome. Without the headers the game starts as before, with one core. Anything loaded from another site later has to agree to it, or it is blocked.
-- **Drawing:** the graphics card reads the shared memory in Chrome. Where a browser refuses, `card-renderer.js` copies first. `same-picture.html` finds the same picture both ways (`?copies`), on a software renderer.
+- **Drawing:** the graphics card reads the shared memory in Chrome. Where a browser refuses, `card-renderer.js` copies first. `same-picture.html` finds the same picture both ways (`?copies`), on a software renderer and, for shared memory, on the RTX 4060.
+- **Flicker:** none from the cores. `perf/flicker.html` ran 23 scenes on Tughlok's PC on 2026-12-31, 240 pictures each on one core and on five. Every picture was right, and nothing changed after a step was over. Side by side, the 18 scenes where nothing soaks in or boils look the same picture for picture, but for single cells of falling molten metal that are off by 1 of 255 from rounding. In the other five, chance goes its own way, but flicker as much.
 - **Chance:** "water puts out burning wood under water" fails with the usual random numbers, as before on `speed`. With seeds 100 to 131 it fails 12 times in both versions.
 - **Found on the way, not changed:** packed sand comes loose much later with one tick a step than with two. After 0.6 s it is 41 cells down with one, and 101 with two. It was so before step 4. But several cores make the game use one tick a step more often, so a full screen of packed sand can fall slower than it did on one core. Changing that is for Tughlok to decide.
 - **For the other steps:** compiled rules have to work on one piece of a row at a time, in memory that threads share (see 5a).
@@ -417,6 +421,7 @@ Good to know:
 | `perf/trials/smarter-rules.patch` | 2a. `git apply` it on `7fc2e94` |
 | `perf/trials/several-cores.patch` | 2a and 4, on `7fc2e94`. Both are built now, and 4 in another way, so only of use for `browser.cjs`. Adds `cores/`: `times.mjs nanobot:1,sand:.8` for timings, `same.mjs` to compare one core with four, and `browser.cjs` for a real browser, with `isolated.py` as its server |
 | `perf/same-picture.html` | Compares the picture with and without the graphics card |
+| `perf/flicker.html` | Looks at every picture of the game for flicker, on one core and several |
 | `perf/trials/grains.c`, `grains.mjs`, `grains-cores.mjs` | Steps 5a and 5d: falling sand and wandering bots, on one core and several |
 | `perf/trials/build.sh` | Compiles the C files, with clang and wasm-ld |
 
