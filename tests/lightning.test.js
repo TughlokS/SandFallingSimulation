@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { TYPE, BY_ID } from '../src/elements.js';
 import { shoot } from '../src/sim/jet.js';
 import { bolt } from '../src/sim/electric.js';
-import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, POWER } from '../src/sim/flying.js';
-import { box, each, between } from './helpers.js';
+import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, POWER } from '../src/sim/flying.js';
+import { box, each, insulate } from './helpers.js';
 
-const { EMPTY, ELECTRIC, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL } = TYPE;
+const { EMPTY, ELECTRIC, WOOD, NANOBOT, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL } = TYPE;
 
 // The pieces of lightning in the air, as [x0, y0, x1, y1, look, power].
 function bolts(w) {
@@ -84,4 +84,73 @@ test('bolts do not bend toward metal behind a wall', () => each((world, at) => {
     const steel = ends(STEEL), nothing = ends(EMPTY);
     assert.ok(Math.abs(steel - nothing) < 45, `${steel} at the wall with steel behind it, ${nothing} without, ${at}`);
     assert.ok(open > 100, `${open}, ${at}`);
+}, 1));
+
+// --- From bolts to one laser ---
+
+// Shot to the right along the middle for a while: the pieces that are in the air then.
+function shot(world, force, { width = 600, high = 200, ticks = 24 } = {}) {
+    const w = world(width, high), all = [];
+    for (let t = 0; t < ticks; t++) {
+        w.flying.clear();
+        shoot(w, 10, high / 2, 1, 0, force, ELECTRIC);
+        all.push(...bolts(w));
+        w.steps++;
+    }
+    return all;
+}
+const long = ([x0, y0, x1, y1]) => Math.hypot(x1 - x0, y1 - y0);
+// How far from a straight line the light of the thick pieces is, on average.
+function strays(pieces, middle) {
+    let sum = 0, all = 0;
+    for (const p of pieces) if (p[4] !== ARC && p[2] > 60) { sum += Math.abs(p[3] - middle) * long(p) * p[5]; all += long(p) * p[5]; }
+    return sum / all;
+}
+
+test('no straight line shows up between the bolts: what they join into is jagged and gets straight bit by bit', () => each((world, at) => {
+    let last = Infinity;
+    for (const force of [0.6, 0.66, 0.72, 0.78, 0.84]) {
+        const pieces = shot(world, force), thick = pieces.filter(p => p[4] !== ARC);
+        assert.ok(thick.length > 0 && thick.every(p => long(p) < 14), `${Math.max(...thick.map(long))} at ${force}, ${at}`);
+        const now = strays(pieces, 100);
+        assert.ok(now < last && now > 0.05, `${now} after ${last} at ${force}, ${at}`);
+        last = now;
+    }
+    assert.equal(strays(shot(world, 1), 100), 0);
+}, 1));
+
+test('loose bolts zigzag less, the more have joined', () => each((world, at) => {
+    const wide = force => { const ends = shot(world, force, { ticks: 200 }).filter(p => p[4] === ARC && p[2] > 150 && p[2] < 250).map(p => Math.abs(p[3] - 100)); return ends.reduce((a, b) => a + b, 0) / ends.length; };
+    const [few, half, most] = [0.55, 0.65, 0.75].map(wide); // later the branches that leave it for good are most of them
+    assert.ok(few > 1.15 * half && half > 1.15 * most, `${[few, half, most]}, ${at}`);
+}, 1));
+
+test('the light grows evenly from bolts to laser', () => each((world, at) => {
+    const light = force => shot(world, force, { ticks: 120 }).reduce((sum, p) => sum + long(p) * p[5] * (p[4] === ARC ? 0.3 : 1), 0) / 120;
+    let before = light(0.52);
+    for (let force = 0.56; force < 0.93; force += 0.04) {
+        const now = light(force);
+        assert.ok(now > 0.7 * before && now < 2 * before, `${now} after ${before} at ${force}, ${at}`);
+        before = now;
+    }
+}, 1));
+
+test('at full force some branches still shoot off to the sides, and run forward', () => each((world, at) => {
+    const around = shot(world, 1, { ticks: 120 }).filter(p => p[4] === ARC);
+    const away = around.filter(p => Math.abs(p[3] - 100) > 14);
+    assert.ok(away.length > 60, `${away.length} pieces far from it, ${at}`);
+    assert.ok(away.filter(p => p[2] > p[0]).length > 0.8 * away.length, at);
+}, 1));
+
+test('the branches that leave the laser are only light: they burn, charge and set off nothing', () => each((world, at) => {
+    for (const type of [WOOD, STEEL, NANOBOT]) {
+        const w = world(300, 100);
+        box(w, 30, 10, 250, 4, type);
+        box(w, 30, 86, 250, 4, type);
+        insulate(w);
+        for (let t = 0; t < 120; t++) { shoot(w, 10, 50, 1, 0, 1, ELECTRIC); w.flying.clear(); }
+        assert.ok(w.temp.every((c, i) => w.cells[i] !== type || c <= 20), `${type}, ${at}`);
+        assert.equal(w.litCount, 0, `${type}, ${at}`);
+        assert.equal(w.cells.filter(c => c === type).length, 2000, `${type}, ${at}`);
+    }
 }, 1));

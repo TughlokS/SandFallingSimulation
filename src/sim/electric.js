@@ -6,7 +6,7 @@
 
 import { TYPE, OPEN, CAP, AMBIENT, MAX_TEMP, GONE_AT, LOSES, WIRE_HEAT } from '../elements.js';
 import { MOST_LIT, LIT_COUNT, TURN, CHUNK, CHUNK_BITS } from './world.js';
-import { BOLT, ARC, BEAM, BURSTS, GROWS, FADES, PX, PY, POWER } from './flying.js';
+import { BOLT, ARC, BEAM, BURSTS, GROWS, FADES, PX, PY, POWER, PATH } from './flying.js';
 import { light } from './burning.js';
 import { settle } from './thermal.js';
 import { arm } from './blast.js';
@@ -145,10 +145,10 @@ function reaches(w, x, y, dx, dy, far) {
 // --- Their way ---
 
 // A bolt from the jet. Each one has another amount of energy: most have little, a few a lot.
-// bend says how much it turns toward what conducts, from 0 to 1.
-export function bolt(w, x, y, angle, reach, strength, joules, bend) {
+// bend says how much it turns toward what conducts, and calm how straight it is, from 0 to 1.
+export function bolt(w, x, y, angle, reach, strength, joules, bend, calm = 0) {
     const energy = reach * Math.max(SHORTEST, Math.min(LONGEST, -Math.log(1 - w.rand()) * USUAL + SHORTEST));
-    branch(w, x, y, angle, energy, energy, 0, strength, joules, DIMMEST + (1 - DIMMEST) * strength / FULL, bend);
+    branch(w, x, y, angle, energy, energy, 0, strength, joules, DIMMEST + (1 - DIMMEST) * strength / FULL, bend, calm);
 }
 
 // It gets where it goes at once, only the picture of it takes some ticks. It is made of
@@ -156,7 +156,7 @@ export function bolt(w, x, y, angle, reach, strength, joules, bend) {
 // them turns a little more toward that. It ends at the first thing that isn't open, or when its energy is used up.
 // left is the energy it still has, of all there was when it started, and gone the cells it
 // has behind it.
-function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend) {
+function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend, calm) {
     const { cells, width, height } = w;
     const inside = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height;
     const full = left;
@@ -167,7 +167,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend)
             looksIn = LOOKS_EVERY * (0.7 + 0.6 * w.rand());
             if (w.rand() < MINDS && lookAround(w, x, y, angle, bend)) ({ x: goalX, y: goalY, pull } = goal);
         }
-        drift = drift * COMES_BACK + (w.rand() * 2 - 1) * DRIFTS;
+        drift = drift * COMES_BACK + (w.rand() * 2 - 1) * DRIFTS * (1 - calm);
         const length = PIECE[0] + w.rand() * (PIECE[1] - PIECE[0]), steps = Math.ceil(length);
         aim = angle + drift;
         if (pull > 0) {
@@ -176,7 +176,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend)
             if (toX * toX + toY * toY < CLOSE * CLOSE) aim = way;
             else angle += Math.max(-most, Math.min(most, turn));
         }
-        aim += (w.rand() * 2 - 1) * ZIGZAGS;
+        aim += (w.rand() * 2 - 1) * ZIGZAGS * (1 - 0.6 * calm);
         const dx = Math.cos(aim) * length / steps, dy = Math.sin(aim) * length / steps;
         const fromX = x, fromY = y;
         let hits = -1, off = false;
@@ -206,7 +206,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend)
         if (w.rand() < THREADS) wander(w, x, y, aside(w, aim), 1 + w.rand() * 4 | 0, bright * 0.55, gone / all);
         if (left > PIECE[1] && w.rand() < FORKS * length / all) {
             const share = SHARE[0] + w.rand() * (SHARE[1] - SHARE[0]);
-            branch(w, x, y, aside(w, aim), all, left * share, gone, strength * share, joules * share, bright * 0.75, bend);
+            branch(w, x, y, aside(w, aim), all, left * share, gone, strength * share, joules * share, bright * 0.75, bend, calm);
             left *= 1 - share;
         }
     }
@@ -246,13 +246,15 @@ function crawl(w, x, y, angle, far, strength, shines, when) {
 }
 
 // Only for show, see fly in flight.js. when is how far along its bolt a piece is, see
-// brightness in streaks.js.
-function show(w, x0, y0, x1, y1, shines, when, look = ARC, ticks = GROWS + FADES) {
+// brightness in streaks.js. along is
+// how many cells of its line are behind it, for a beam in pieces.
+function show(w, x0, y0, x1, y1, shines, when, look = ARC, ticks = GROWS + FADES, along = 0) {
     const p = w.flying.add(x1, y1, x1 - x0, y1 - y0, BOLT, look, Math.min(1, when), ticks), d = w.flying.data;
     if (p < 0) return;
     d[p + PX] = x0;
     d[p + PY] = y0;
     d[p + POWER] = shines;
+    d[p + PATH] = along;
 }
 
 // Can something that is only for show go there in a straight line? Not through two corners either.
@@ -285,11 +287,20 @@ function wander(w, x, y, angle, pieces, shines, when, ticks) {
 // --- The beam that bolts join into at high force ---
 
 const CORE = 0.7, SWAYS = 0.03; // share of the reach that is one line, and how much its end moves to each side
-const SOLID = 0.55, THINS = 6; // share of that line before it gets thinner, and the steps in which it does
+const SOLID = 0.55;        // share of that line before it gets thinner
 const SPOTS = 3;           // cells a tick it heats
 const RUNS_OFF = 0.5;      // share of its heat that a conductor carries away
-const ARC_EVERY = 45;      // cells of beam for each arc around it that starts in a tick
+// The picture of it, while bolts join: strands that swing around the line, less and less.
+const STRANDS = 2;         // thin ones, besides the thick one
+const SWINGS = 24, SWING_LONG = 70; // cells to each side before they join, and from one side to the other
+const JAGS = 0.3;          // share of that which is small and jagged
+const STRAND_PIECE = 9;    // cells
+const HOLDS = 5;           // steps a strand keeps its shape
+const ENDS_IN = 45;        // cells in which it gets to the line, at both ends
+const ARC_EVERY = 90;      // cells of beam for each arc around it that starts in a tick
 const ARC_LONG = [12, 50], ARC_OUT = [3, 9]; // cells
+const SHOOT_EVERY = 360;   // cells of beam for each branch that leaves it for good, in a tick
+const SHOOT_OUT = [0.25, 0.8], SHOOT_LONG = [25, 110]; // radians, and cells
 
 // A straight line to the first thing in the way. It turns what it can to vapor and goes on
 // behind it, until its heat is used up. focus says how much of a beam it is yet.
@@ -316,18 +327,18 @@ export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees, f
         cy = ty;
         far += 0.5;
     }
-    const thins = Math.min(far, core * SOLID); // from here on
-    if (far > 0) show(w, x, y, x + dx * thins, y + dy * thins, focus, 1, hits >= 0 && thins === far ? BURSTS : BEAM, w.ticks + 1); // until the next one is there
-    if (far > thins) for (let k = 0; k < THINS; k++) {
-        const a = thins + (far - thins) * k / THINS, b = thins + (far - thins) * (k + 1) / THINS;
-        const shines = focus * (1 - 0.75 * (b - thins) / (core - thins));
-        show(w, x + dx * a, y + dy * a, x + dx * b, y + dy * b, shines, 1, hits >= 0 && k === THINS - 1 ? BURSTS : BEAM, w.ticks + 1);
+    const lands = hits >= 0;
+    if (focus === 1) { if (far > 0) show(w, x, y, x + dx * far, y + dy * far, 1, 1, lands ? BURSTS : BEAM, w.ticks + 1); } // until the next one is there
+    else {
+        strand(w, x, y, dx, dy, far, core, focus, 0, BEAM, lands);
+        for (let k = 1; k <= STRANDS; k++) strand(w, x, y, dx, dy, far, core, focus, k, ARC, lands);
     }
     if (far >= core) {
         const angle = Math.atan2(dy, dx), from = core * (SOLID + (1 - SOLID) * w.rand());
         for (let k = 1 + 2 * w.rand() | 0; k > 0; k--) bolt(w, x + dx * from, y + dy * from, angle + (w.rand() * 2 - 1) * 0.25, (reach - core) * 1.5, strength, frays, 0);
     }
     arcs(w, x, y, dx, dy, far, focus);
+    shootOff(w, x, y, dx, dy, far, focus);
     if (hits < 0) return;
     const hx = hits % width, hy = (hits / width) | 0;
     for (let k = 0; k < SPOTS; k++) {
@@ -337,6 +348,47 @@ export function beam(w, x, y, dx, dy, reach, strength, focus, joules, degrees, f
     }
     // Sparks fly back from where it lands.
     if (w.rand() < 0.5 * focus) wander(w, x + dx * (far - 1), y + dy * (far - 1), Math.atan2(-dy, -dx) + (w.rand() * 2 - 1) * 1.3, 2 + w.rand() * 3 | 0, 0.8 * focus, 1, SHOWS);
+}
+
+// From 0 to 1, always the same for the same numbers.
+function noise(a, b) {
+    let n = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0;
+    n = Math.imul(n ^ n >>> 13, 1274126177);
+    return ((n ^ n >>> 16) >>> 0) / 2 ** 32;
+}
+
+// One of the lines that bolts join into. It swings around the straight one and is jagged, and
+// both fade as focus gets to 1. Every few steps it gets another shape, and not all at once.
+function strand(w, x, y, dx, dy, far, core, focus, which, look, lands) {
+    const swings = SWINGS * (1 - focus) * (which === 0 ? 0.6 : 1), shape = Math.floor(w.steps / HOLDS + which / (STRANDS + 1)) * (STRANDS + 1) + which;
+    const pieces = Math.max(1, Math.ceil(far / STRAND_PIECE)), shines = look === BEAM ? focus : 0.8 * Math.sqrt(focus) * (1 - focus ** 3); // the thin ones become part of it
+    const wide = (k, salt) => noise(shape * 8 + salt, k) * 2 - 1;
+    let px = x, py = y, before = 0;
+    for (let k = 1; k <= pieces; k++) {
+        const along = Math.min(far, STRAND_PIECE * k), at = along / SWING_LONG, n = Math.floor(at), t = at - n, soft = t * t * (3 - 2 * t);
+        const swing = wide(n, 1) * (1 - soft) + wide(n + 1, 1) * soft;
+        const ends = Math.min(1, along / ENDS_IN, lands ? (far - along) / ENDS_IN : 1);
+        let side = swings * ends * (swing * (1 - JAGS) + wide(k, 2) * JAGS);
+        let nx = x + dx * along - dy * side, ny = y + dy * along + dx * side;
+        // Where there is no room for it, it goes along the line itself, which is free.
+        if (Math.abs(side) > 0.5 && !isClear(w, px, py, nx, ny)) { nx = x + dx * along; ny = y + dy * along; }
+        const thins = Math.max(0, along - core * SOLID) / (core * (1 - SOLID));
+        const last = k === pieces && lands && look === BEAM;
+        if (look !== ARC || isClear(w, px, py, nx, ny)) show(w, px, py, nx, ny, shines * (1 - 0.75 * thins), 1, last ? BURSTS : look, w.ticks + 1, before);
+        px = nx;
+        py = ny;
+        before = along;
+    }
+}
+
+// Branches that leave the beam to the sides and don't come back. Only for show.
+function shootOff(w, x, y, dx, dy, far, focus) {
+    const angle = Math.atan2(dy, dx);
+    for (let n = Math.floor(far / SHOOT_EVERY + w.rand()); n > 0; n--) {
+        const from = far * w.rand(), turn = SHOOT_OUT[0] + w.rand() * (SHOOT_OUT[1] - SHOOT_OUT[0]);
+        const length = (SHOOT_LONG[0] + w.rand() ** 2 * (SHOOT_LONG[1] - SHOOT_LONG[0])) * focus;
+        branch(w, x + dx * from, y + dy * from, angle + (w.rand() < 0.5 ? -turn : turn), length, length, 0, 0, 0, 0.75 * focus, 0, 0.5);
+    }
 }
 
 // Like strike, but it also heats what conducts, and nothing gets hotter than the beam.
@@ -370,7 +422,9 @@ function arcs(w, x, y, dx, dy, far, focus) {
     }
 }
 
+// A bolt without strength is only for show.
 function strike(w, i, strength, joules) {
+    if (strength === 0) return;
     const type = w.cells[i], x = i % w.width, y = (i / w.width) | 0;
     if (type === TYPE.NANOBOT) return arm(w, i, x, y);
     if (LOSES[type] !== 0) return zap(w, i, strength); // or it takes none yet

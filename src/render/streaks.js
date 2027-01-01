@@ -90,6 +90,7 @@ export function drawStreaks(w, out, touched) {
 // Light it adds at each distance from its middle: white, then sky blue, then violet.
 const ARC_LIGHT = [[190, 225, 255], [48, 84, 175], [20, 30, 98], [9, 9, 48]];
 const BEAM_LIGHT = [[255, 255, 255], [175, 230, 255], [70, 135, 255], [40, 74, 210], [25, 36, 145], [14, 16, 86], [6, 6, 40]];
+const WEAK = [130, 185, 255]; // the middle of a beam that only starts to join, which turns white
 const BURST = 8; // cells around the end of a beam
 const FAINT = 4; // light that nobody would see
 
@@ -111,6 +112,8 @@ function drawBolt(w, out, touched, d, p) {
     if (power === 0) return;
     let wide = profile.length - 1;
     while (wide > 0 && profile[wide][2] * power * power < FAINT) wide--;
+    const middle = look === ARC ? profile[0] : WEAK.map(c => c + (255 - c) * power);
+    const along = d[p + PATH];
     const shine = (x, y, light, k) => {
         if (x < 0 || x >= width || y < 0 || y >= height) return;
         out.add(x, y, light[0] * k, light[1] * k, light[2] * k);
@@ -119,8 +122,8 @@ function drawBolt(w, out, touched, d, p) {
     for (let s = 0; s < steps; s++) {
         const x = Math.floor(x0 + dx * s / steps), y = Math.floor(y0 + dy * s / steps);
         // Light races along the beam in waves of two lengths. Its middle stays the same.
-        const wave = look === ARC ? 1 : 0.75 + 0.2 * Math.sin(s * 0.31 - w.steps * 0.9) + 0.15 * Math.sin(s * 0.083 - w.steps * 0.37);
-        shine(x, y, profile[0], power);
+        const wave = look === ARC ? 1 : 0.75 + 0.2 * Math.sin((along + s) * 0.31 - w.steps * 0.9) + 0.15 * Math.sin((along + s) * 0.083 - w.steps * 0.37);
+        shine(x, y, middle, power);
         for (let k = 1; k <= wide; k++) {
             const light = profile[k], much = power * power * wave; // a weak one is thin
             if (lengthwise) { shine(x, y - k, light, much); shine(x, y + k, light, much); }

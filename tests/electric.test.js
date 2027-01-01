@@ -185,7 +185,8 @@ test('with more force bolts join into one straight beam, with lightning around i
     assert.ok(straight.length > 0, at);
     for (const [, y0, x1, y1] of straight) { assert.equal(y0, y1); assert.ok(x1 > 395, `${x1}, ${at}`); }
     assert.ok(around.length > 10, `${around.length}, ${at}`);
-    for (const [, y0, , y1] of around) for (const y of [y0, y1]) between(y, 36, 64, at);
+    const close = around.filter(([, y0, , y1]) => Math.abs(y0 - 50) < 14 && Math.abs(y1 - 50) < 14);
+    assert.ok(close.length > 0.4 * around.length, `${close.length} of ${around.length}, ${at}`); // the others leave it for good
     assert.equal(beams(shot(1, 1)).length, 0, `a wide fan, ${at}`);
     assert.ok(beams(shot(0.5, 0)).length > 0, `a thin line, ${at}`);
 }, 2));

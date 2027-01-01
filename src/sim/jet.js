@@ -51,22 +51,22 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
     const speed = speedFor(shot, force);
     const power = drive(shot, force);
     const width = between(shot.width, power), spread = spreadFor(shot, force, setting);
-    let flow = between(shot.flow, power);
+    let flow = between(shot.flow, power), focus = 0;
     if (shot.beam) {
-        const focus = focusOf(force, setting);
+        focus = focusOf(force, setting);
         if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));
-        flow *= 1 - focus; // the rest still goes its own way
+        flow *= 1 - focus; // the rest still goes its own way, closer and closer to the beam
     }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.
     const temp = shot.hot ? START[type] : jetTemp(shot, speed / shot.top, START[type]);
     for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
-        const turn = (w.rand() + w.rand() - 1) * spread; // most particles stay near the middle
+        const turn = (w.rand() + w.rand() - 1) * spread * (1 - 0.7 * focus); // most particles stay near the middle
         const v = speed * (0.93 + 0.14 * w.rand());
         const cos = Math.cos(turn) * v, sin = Math.sin(turn) * v;
         const side = (w.rand() - 0.5) * (width - 1);
         // A wide jet at the edge of the screen must not start outside it.
         const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
-        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force), bendOf(force)); continue; }
+        if (shot.reach) { bolt(w, px, py, Math.atan2(dy, dx) + turn, between(shot.reach, force), chargeOf(force), heatAt(shot, force), bendOf(force), focus); continue; }
         const p = w.flying.add(px, py, dx * cos - dy * sin, dx * sin + dy * cos, type,
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
             shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT, temp);
