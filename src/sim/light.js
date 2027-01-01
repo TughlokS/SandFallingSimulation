@@ -25,6 +25,7 @@ const LIGHTS_FROM = 500; // degrees from which it lights fuel like a flame does
 const MOST_OF_GAP = 0.8; // one hit gets a cell no closer than this to the heat of the light
 const SPARKS = 0.15;     // chance of glowing bits where it cuts
 const GLOWS = 500;       // degrees from which a mirror gets worse
+const TOO_STRONG = [MAX_TEMP, 27500]; // degrees of light between which metal reflects less and less, down to nothing. The jet has the second at 99.5%
 const CHARGES = 8;       // cells around a nano bot that weak light recharges too, by one hit of so many
 
 export const isClear = type => OPEN[type] !== 0 || DIMS[type] !== 0;
@@ -110,6 +111,7 @@ export function shine(w, p) {
         return;
     }
     if (d[p + FUSE] > LASTS) { d[p + FUSE] = LASTS; return; } // waits, see shootLight
+    const reflects = Math.max(0, Math.min(1, (TOO_STRONG[1] - degrees) / (TOO_STRONG[1] - TOO_STRONG[0])));
     let power = d[p + POWER], alive = true, ends = 0, bounced = false;
     d[p + PX] = x;
     d[p + PY] = y;
@@ -140,9 +142,9 @@ export function shine(w, p) {
                     vy = before * sin + vy * cos;
                 }
             }
-        } else if (MIRRORS[there] !== 0) {
+        } else if (MIRRORS[there] !== 0 && reflects > 0) {
             const glows = Math.max(0, Math.min(1, (w.temp[j] - GLOWS) / (HIGH[TYPE.STEEL] - GLOWS)));
-            const keeps = MIRRORS[there] + (MIRRORS_HOT[there] - MIRRORS[there]) * glows;
+            const keeps = (MIRRORS[there] + (MIRRORS_HOT[there] - MIRRORS[there]) * glows) * reflects;
             warm(w, j, hx, hy, there, joules * power * (1 - keeps), degrees);
             power *= keeps;
             face(w, cx, cy, hx, hy, vx, vy);

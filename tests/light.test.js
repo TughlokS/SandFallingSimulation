@@ -351,6 +351,21 @@ test('steel keeps 92% in a bounce and less when it glows, and molten metal 75%',
     between(bounce(MOLTEN_METAL, 1600), 0.749, 0.751, at);
 }, 1));
 
+test('metal reflects light less and less from about 87% force on, and not at all at 100%', () => each((world, at) => {
+    const reflected = (type, degrees, force) => {
+        const w = world(300, 300);
+        box(w, 150, 0, 60, 300, type);
+        for (let i = 0; i < w.size; i++) if (w.cells[i] === type) w.temp[i] = degrees;
+        let most = 0;
+        beam(w, 20, 150, 0.9, 0.436, force, 240, w => { for (const r of rays(w)) if (r.vx < 0) most = Math.max(most, r.power); });
+        return most;
+    };
+    for (const [type, degrees] of [[STEEL, 20], [STEEL, 1400], [MOLTEN_METAL, 1600]]) assert.equal(reflected(type, degrees, 1), 0, `${BY_ID[type].key} at ${degrees}, ${at}`);
+    assert.equal(reflected(STEEL, 20, 0.996), 0, at); // shown as 100%
+    between(reflected(STEEL, 20, 0.85), 0.919, 0.921, at);
+    between(reflected(STEEL, 20, 0.95), 0.4, 0.6, at);
+}, 1));
+
 test('steel holds below 80%, and no light gets out of a closed ring', () => each((world, at) => {
     for (const [type, force] of [[STEEL, 0.8], [STONE, 0.7]]) {
         const w = world(200, 200);
