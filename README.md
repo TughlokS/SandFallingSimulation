@@ -1,6 +1,6 @@
 # Falling Sand
 
-A sandbox in the browser where every grain has its own temperature. Draw with 22 materials, then heat them, freeze them, soak them, blow them up or cut them with lightning, and see what they do to each other.
+A sandbox in the browser where every grain has its own temperature. Draw with 18 materials, then heat them, freeze them, soak them, blow them up or cut them with lightning, and see what they do to each other.
 
 **[Play it](https://tughloks.github.io/SandFallingSimulation/)**, on a computer or a phone. There is nothing to install.
 
@@ -22,9 +22,11 @@ There is no goal and no score. You get an empty world, a floor, and materials th
 | --- | --- |
 | Special | <img src="icons/fire.svg" width="20" alt=""> Fire &nbsp; <img src="icons/electricity.svg" width="20" alt=""> Electricity &nbsp; <img src="icons/nanobot.svg" width="20" alt=""> Nano Bot |
 | Gases | <img src="icons/smoke.svg" width="20" alt=""> Smoke &nbsp; <img src="icons/steam.svg" width="20" alt=""> Steam &nbsp; <img src="icons/nitrogen.svg" width="20" alt=""> Nitrogen |
-| Liquids | <img src="icons/water.svg" width="20" alt=""> Water &nbsp; <img src="icons/acid.svg" width="20" alt=""> Acid &nbsp; <img src="icons/oil.svg" width="20" alt=""> Oil &nbsp; <img src="icons/lava.svg" width="20" alt=""> Lava &nbsp; <img src="icons/molten-metal.svg" width="20" alt=""> Molten Metal &nbsp; <img src="icons/sludge.svg" width="20" alt=""> Sludge |
-| Powders | <img src="icons/sand.svg" width="20" alt=""> Sand &nbsp; <img src="icons/gravel.svg" width="20" alt=""> Gravel &nbsp; <img src="icons/ash.svg" width="20" alt=""> Ash &nbsp; <img src="icons/wet-sand.svg" width="20" alt=""> Wet Sand |
-| Solids | <img src="icons/stone.svg" width="20" alt=""> Stone &nbsp; <img src="icons/steel.svg" width="20" alt=""> Steel &nbsp; <img src="icons/wood.svg" width="20" alt=""> Wood &nbsp; <img src="icons/wood-oiled.svg" width="20" alt=""> Oiled Wood &nbsp; <img src="icons/glass.svg" width="20" alt=""> Glass &nbsp; <img src="icons/ice.svg" width="20" alt=""> Ice |
+| Liquids | <img src="icons/water.svg" width="20" alt=""> Water &nbsp; <img src="icons/acid.svg" width="20" alt=""> Acid &nbsp; <img src="icons/oil.svg" width="20" alt=""> Oil &nbsp; <img src="icons/lava.svg" width="20" alt=""> Lava &nbsp; <img src="icons/molten-metal.svg" width="20" alt=""> Molten Metal |
+| Powders | <img src="icons/sand.svg" width="20" alt=""> Sand &nbsp; <img src="icons/gravel.svg" width="20" alt=""> Gravel |
+| Solids | <img src="icons/stone.svg" width="20" alt=""> Stone &nbsp; <img src="icons/steel.svg" width="20" alt=""> Steel &nbsp; <img src="icons/wood.svg" width="20" alt=""> Wood &nbsp; <img src="icons/glass.svg" width="20" alt=""> Glass &nbsp; <img src="icons/ice.svg" width="20" alt=""> Ice |
+
+Four more only form by themselves: ash, wet sand, sludge and oiled wood. The picker can take them from the world.
 
 The library has a search and filters for what is hot, cold, burns, conducts, soaks or can be shot.
 

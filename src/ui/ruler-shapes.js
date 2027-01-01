@@ -13,9 +13,9 @@ export function valueAt({ min, max, step, curve = 1 }, position) {
     return clamp(Math.round(value / step) * step, min, max);
 }
 
-// Pictures of sand for the bubble beside a ruler. cell is the size of a cell in pixels.
-// covers says which cells have sand in them.
-const RIM = 12;     // pixels of sand around the hole of the eraser, and at least RIM_CELLS
+// Pictures for the bubble beside a ruler, of the material in hand. cell is the size of a cell
+// in pixels. covers says which cells have some of it, and type what that is.
+const RIM = 12;     // pixels around the hole of the eraser, and at least RIM_CELLS
 const RIM_CELLS = 3;
 const SPRAY = 72;   // pixels
 const NOZZLE = 2;   // cells to each side
@@ -36,18 +36,18 @@ function round(size, covers) {
 }
 
 const PICTURES = {
-    // One press of the brush, before the sand falls.
+    // One press of the brush, before anything falls.
     brush: size => round(size, (x, y) => inDab(size, x, y)),
-    // The hole it leaves in sand.
+    // The hole it leaves.
     eraser(size, cell) {
         // An even rim keeps the hole in the middle.
         const all = size + 2 * Math.max(RIM_CELLS, Math.round(RIM / cell));
         return round(all, (x, y) => inDab(all, x, y) && !inDab(size, x, y));
     },
     // The spray at half force. The spread is the one the jet really has.
-    jet(setting, cell) {
+    jet(setting, cell, { shot }) {
         const reach = Math.max(4, Math.round(SPRAY / cell)), side = Math.ceil(reach * Math.sin(WIDEST));
-        const spread = spreadFor(BY_ID[TYPE.SAND].shot, HALF_FORCE, setting / 100);
+        const spread = spreadFor(shot, HALF_FORCE, setting / 100);
         return {
             width: reach, height: 2 * side + 1,
             covers(x, y) {
@@ -61,4 +61,8 @@ const PICTURES = {
     // One grain.
     grid: () => ({ width: 1, height: 1, covers: () => true })
 };
-export const pictureOf = (tool, value, cell) => PICTURES[tool](value, cell);
+// The jet can't shoot what is solid, so there it shows sand.
+export function pictureOf(tool, value, cell, material) {
+    const shows = tool === 'jet' && !material.shot ? BY_ID[TYPE.SAND] : material;
+    return { type: shows.id, ...PICTURES[tool](value, cell, shows) };
+}

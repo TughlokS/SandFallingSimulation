@@ -1,5 +1,6 @@
 // The dock: the tool buttons with their rulers, playback, and More.
 
+import { BY_KEY } from '../elements.js';
 import { SETTINGS, CELL_SIZE } from '../tool-state.js';
 import { createRuler } from './ruler.js';
 import { slideMenu } from './slide-menu.js';
@@ -161,6 +162,7 @@ export function setupToolbar(game) {
 
         const ruler = createRuler({
             host: tool.querySelector('.slider'), lies: () => upright.matches, cellSize: () => game.cellSize,
+            material: () => BY_KEY[game.element],
             change(value) {
                 if (name === 'grid') return game.setCellSize(value);
                 if (!isOn(name)) game.setTool(name);

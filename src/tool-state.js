@@ -1,6 +1,6 @@
 // Which tool is in hand. Nothing in here touches the page, so it can be tested alone.
 
-import { BY_KEY, MATERIALS } from './elements.js';
+import { BY_KEY, MATERIALS, SHOWN } from './elements.js';
 import { canShoot } from './sim/jet.js';
 
 // The one thing each tool can be set to. The rulers beside the tools, the right click
@@ -19,6 +19,14 @@ export const CELL_SIZE = {
     label: 'Cell size', min: 2, max: 20, start: 4, step: 1, marks: 18, isLong: i => i % 4 === 2, travel: 190,
     says: v => `${v / 4}x cells`, short: v => `${v / 4}x`
 };
+
+// The key of what the wheel brings up after this one, or before it with a way of -1. What the
+// library hides is passed over.
+export function nextMaterial(key, way) {
+    let at = MATERIALS.findIndex(m => m.key === key);
+    do at = (at + way + MATERIALS.length) % MATERIALS.length; while (!SHOWN.includes(MATERIALS[at]));
+    return MATERIALS[at].key;
+}
 
 // Materials that were only passed by, with the wheel for example, are not the last one used.
 const PASSING_MS = 1000;

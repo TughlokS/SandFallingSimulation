@@ -1,5 +1,6 @@
 // The small panel that a right click opens. It holds the setting of the tool in hand.
 
+import { BY_KEY } from '../elements.js';
 import { SETTINGS } from '../tool-state.js';
 import { createRuler } from './ruler.js';
 
@@ -9,7 +10,7 @@ export function setupToolMenu(game, stage, showHint) {
     const menu = document.getElementById('tool-menu');
     let tool = null; // null while it is closed
     const ruler = createRuler({
-        host: menu, lies: () => true, cellSize: () => game.cellSize,
+        host: menu, lies: () => true, cellSize: () => game.cellSize, material: () => BY_KEY[game.element],
         change: value => game.changeSetting(tool, value)
     });
 

@@ -1,8 +1,10 @@
 // The rulers: which value is where, and what the bubble beside them shows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE } from '../src/elements.js';
+import { TYPE, BY_KEY, MATERIALS } from '../src/elements.js';
 import { SETTINGS, CELL_SIZE } from '../src/tool-state.js';
+import { stillColor } from '../src/render/colors.js';
+import { spreadFor } from '../src/sim/jet.js';
 import { stamp } from '../src/input/tools.js';
 import { positionOf, valueAt, pictureOf } from '../src/ui/ruler-shapes.js';
 import { make } from './helpers.js';
@@ -39,13 +41,13 @@ test('the bubble shows exactly what one press of the brush draws', () => {
         stamp(w, 30, 30, size, TYPE.STONE);
         const low = 30 - ((size - 1) >> 1);
         w.cells.forEach((t, i) => { if (t) drawn.push(`${i % 60 - low},${Math.floor(i / 60) - low}`); });
-        assert.deepEqual(cellsOf(pictureOf('brush', size, 4)), drawn, `size ${size}`);
+        assert.deepEqual(cellsOf(pictureOf('brush', size, 4, BY_KEY.stone)), drawn, `size ${size}`);
     }
 });
 
 test('the hole of the eraser is as large as the eraser, with sand all around', () => {
     for (const cell of [2, 4, 20]) for (let size = 1; size <= 50; size++) {
-        const picture = pictureOf('eraser', size, cell), { width, covers } = picture;
+        const picture = pictureOf('eraser', size, cell, BY_KEY.water), { width, covers } = picture;
         const row = Array.from({ length: width }, (_, x) => covers(x, width >> 1));
         assert.equal(row.filter(sand => !sand).length, size);
         assert.ok(row[0] && row[width - 1]);
@@ -54,7 +56,23 @@ test('the hole of the eraser is as large as the eraser, with sand all around', (
 });
 
 test('the spray gets wider with the spread, and the grid shows one grain', () => {
-    const high = setting => new Set(cellsOf(pictureOf('jet', setting, 2)).map(c => c.split(',')[1])).size;
+    const high = setting => new Set(cellsOf(pictureOf('jet', setting, 2, BY_KEY.sand)).map(c => c.split(',')[1])).size;
     assert.ok(high(0) < high(50) && high(50) < high(80) && high(80) < high(100));
-    assert.deepEqual(cellsOf(pictureOf('grid', 4, 4)), ['0,0']);
+    assert.deepEqual(cellsOf(pictureOf('grid', 4, 4, BY_KEY.sand)), ['0,0']);
+});
+
+test('the spray has the spread of the material in hand, and a solid one shows sand', () => {
+    const high = key => new Set(cellsOf(pictureOf('jet', 50, 2, BY_KEY[key])).map(c => c.split(',')[1])).size;
+    const spread = key => spreadFor(BY_KEY[key].shot, 0.5, 0.5);
+    assert.ok(spread('smoke') > 1.3 * spread('lava') && high('smoke') > high('lava'));
+    assert.equal(pictureOf('jet', 50, 2, BY_KEY.steel).type, TYPE.SAND);
+    assert.equal(high('steel'), high('sand'));
+});
+
+test('every bubble is in the colors of the material in hand', () => {
+    for (const material of MATERIALS) for (const tool of ['brush', 'eraser', 'grid']) assert.equal(pictureOf(tool, 5, 4, material).type, material.id, material.key);
+    const colors = key => new Set(Array.from({ length: 50 }, (_, i) => stillColor(BY_KEY[key].id, i / 50)));
+    for (const a of MATERIALS) for (const b of MATERIALS) if (a !== b) assert.notDeepEqual(colors(a.key), colors(b.key), `${a.key} ${b.key}`);
+    assert.ok(colors('fire').size > 2);
+    assert.deepEqual(colors('fire'), colors('fire'), 'it never flickers');
 });

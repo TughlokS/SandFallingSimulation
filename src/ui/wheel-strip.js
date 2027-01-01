@@ -1,17 +1,17 @@
 // While the wheel goes through the materials, all of them show beside the dock, in the
 // order of the wheel, with the one in hand lit up.
 
-import { MATERIALS } from '../elements.js';
+import { SHOWN } from '../elements.js';
 import { picture } from './library.js';
 
 const STAYS_MS = 500; // after the last turn of the wheel
 
 export function setupWheelStrip(game) {
     const strip = document.getElementById('wheel-strip'), rows = new Map();
-    MATERIALS.forEach((material, i) => {
+    SHOWN.forEach((material, i) => {
         const row = document.createElement('div');
         row.append(picture(material), material.label);
-        if (i > 0 && material.group !== MATERIALS[i - 1].group) row.className = 'new-group';
+        if (i > 0 && material.group !== SHOWN[i - 1].group) row.className = 'new-group';
         rows.set(material.key, row);
     });
     strip.append(...rows.values());

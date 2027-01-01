@@ -25,6 +25,14 @@ for (const e of ELEMENTS) {
     }
 }
 export const colorOf = (type, shade) => PALETTE[type * SHADES + shade];
+
+// For pictures that stand still. n, from 0 to 1, picks one of its shades, or of the colors
+// that it flickers through in the world.
+const FLICKERS = {
+    [TYPE.FIRE]: [pack(255, 240, 110), pack(255, 110, 20), pack(255, 110, 20), pack(165, 30, 10)],
+    [TYPE.ELECTRIC]: [pack(240, 250, 255), pack(110, 200, 255), pack(80, 90, 230), pack(80, 90, 230)]
+};
+export const stillColor = (type, n) => FLICKERS[type]?.[n * 4 | 0] ?? colorOf(type, n * SHADES | 0);
 // Large hot areas are common, so lava and everything that glows also read from tables,
 // with 64 steps from cold to glowing.
 const LEVELS = 64;
