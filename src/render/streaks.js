@@ -7,7 +7,7 @@
 import { TYPE, BY_ID, STATE, STATE_OF, LOSES } from '../elements.js';
 import { CHUNK_BITS } from '../sim/world.js';
 import { LIT, RESTS } from '../sim/electric.js';
-import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS, GROWS, FADES } from '../sim/flying.js';
+import { SPENT, X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, PATH, TEMP, POWER, FUSE, SLOT, DUST, BOLT, ARC, BURSTS, GROWS, FADES } from '../sim/flying.js';
 
 const GLOW_FROM = 0.3;   // share of top speed at which a jet starts to glow
 const DIAMOND = 13;      // cells between the bright spots in a rocket flame
@@ -26,6 +26,7 @@ export function drawStreaks(w, out, touched) {
     for (let p = 0; p < n * SLOT; p += SLOT) {
         const kind = d[p + KIND];
         if (kind === BOLT) { drawBolt(w, out, touched, d, p); continue; }
+        if ((kind & ~SPENT) === TYPE.LIGHT) { drawLight(w, out, touched, d, p); continue; }
         const type = kind & 31, dust = (kind & DUST) !== 0;
         const { shot, color } = BY_ID[type] ?? BY_ID[TYPE.STONE];
         const speed = Math.hypot(d[p + VX], d[p + VY]);
@@ -63,8 +64,8 @@ export function drawStreaks(w, out, touched) {
             const t = s / steps;
             const x = Math.floor(x0 + (x1 - x0) * t), y = Math.floor(y0 + (y1 - y0) * t);
             if (x < 0 || x >= width || y < 0 || y >= height) continue;
-            touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
             if (glow === 0) {
+                touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
                 // A grain with a short tail.
                 const a = steps === 1 ? 1 : 0.12 + 0.88 * t * t;
                 out.mix(x, y, r, g, b, STATE_OF[type] === STATE.GAS ? a * 0.5 : dust ? a * 0.8 : a);
@@ -77,11 +78,61 @@ export function drawStreaks(w, out, touched) {
             }
             light[0] = r * k * 0.55; light[1] = g * k * 0.55; light[2] = b * k * 0.55;
             out.glow(x, y, light[0], light[1], light[2]);
-            // The halo may reach into the next chunk.
-            const ex = x & 31, ey = y & 31, c = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS);
-            if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
-            if (ey === 0 && y > 0) touched[c - chunksX] = 1; else if (ey === 31 && y < height - 1) touched[c + chunksX] = 1;
+            touchAround(touched, x, y, width, height, chunksX);
         }
+    }
+}
+
+// Marks the chunk of a cell that glows, and the next one where the halo reaches into it.
+function touchAround(touched, x, y, width, height, chunksX) {
+    const ex = x & 31, ey = y & 31, c = (y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS);
+    touched[c] = 1;
+    if (ex === 0 && x > 0) touched[c - 1] = 1; else if (ex === 31 && x < width - 1) touched[c + 1] = 1;
+    if (ey === 0 && y > 0) touched[c - chunksX] = 1; else if (ey === 31 && y < height - 1) touched[c + chunksX] = 1;
+}
+
+// --- Light ---
+
+// Its color, from weak to full force. It stays a plain line, so that
+// nobody takes it for lightning. Many overlap in a beam, and then the middle turns white.
+const LAMP = [255, 226, 160], DAY = [255, 250, 236], LASER = [150, 190, 255];
+const WHITENS = [300, 1500], BLUES = [3000, 20000]; // degrees
+const SHINES = 0.6;            // how bright one particle is at full strength, next to nothing when it is used up
+const HALO_FROM = 0.15, HALO_WIDE = 3; // share of blue from which a beam has light around it, and cells of that
+const SPOT = 5;                // cells around where it lands
+const toward = (v, [from, to]) => Math.max(0, Math.min(1, (v - from) / (to - from)));
+
+function drawLight(w, out, touched, d, p) {
+    const { width, height, chunksX } = w, x0 = d[p + PX], y0 = d[p + PY], dx = d[p + X] - x0, dy = d[p + Y] - y0;
+    const white = toward(d[p + TEMP], WHITENS), blue = toward(d[p + TEMP], BLUES), power = d[p + POWER];
+    const k = SHINES * (0.1 + 0.9 * power);
+    const color = c => (LAMP[c] + (DAY[c] - LAMP[c]) * white) * k;
+    const r = color(0), g = color(1), b = color(2), around = blue < HALO_FROM ? 0 : 0.16 * blue * power;
+    const lengthwise = Math.abs(dx) >= Math.abs(dy), steps = Math.max(1, Math.ceil(lengthwise ? Math.abs(dx) : Math.abs(dy)));
+    const shine = (x, y, share) => {
+        if (x < 0 || x >= width || y < 0 || y >= height) return;
+        out.add(x, y, LASER[0] * share, LASER[1] * share, LASER[2] * share);
+        touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
+    };
+    for (let s = 1; s <= steps; s++) {
+        const x = Math.floor(x0 + dx * s / steps), y = Math.floor(y0 + dy * s / steps);
+        if (x < 0 || x >= width || y < 0 || y >= height) continue;
+        out.glow(x, y, r, g, b);
+        touchAround(touched, x, y, width, height, chunksX);
+        if (around !== 0) for (let side = 1; side <= HALO_WIDE; side++) {
+            const share = around * (1 - side / (HALO_WIDE + 1));
+            if (lengthwise) { shine(x, y - side, share); shine(x, y + side, share); } else { shine(x - side, y, share); shine(x + side, y, share); }
+        }
+    }
+    if (d[p + SHADE] !== 1) return;
+    // A soft spot where it landed.
+    const cx = Math.floor(d[p + X]), cy = Math.floor(d[p + Y]);
+    for (let y = Math.max(0, cy - SPOT); y <= Math.min(height - 1, cy + SPOT); y++) for (let x = Math.max(0, cx - SPOT); x <= Math.min(width - 1, cx + SPOT); x++) {
+        const t = 1 - Math.hypot(x - cx, y - cy) / (SPOT + 1);
+        if (t <= 0) continue;
+        const share = 0.3 * t * t;
+        out.add(x, y, r * share, g * share, b * share);
+        touched[(y >> CHUNK_BITS) * chunksX + (x >> CHUNK_BITS)] = 1;
     }
 }
 

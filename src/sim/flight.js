@@ -4,6 +4,7 @@
 import { TYPE, STATE, STATE_OF, BY_ID, OPEN, DENSITY, MAX_FALL } from '../elements.js';
 import { X, Y, VX, VY, PX, PY, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, DUST, BOLT, SPENT } from './flying.js';
 import { UNIT } from './motion.js';
+import { shine } from './light.js';
 import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
 const PULL = 1 / UNIT;   // gravity, in cells per tick squared
@@ -17,12 +18,14 @@ export const pullOn = shot => PULL * (shot.lift ?? 1);
 // One tick for everything in the air.
 export function fly(w) {
     const f = w.flying;
+    f.lights = 0;
     if (f.n === 0) return;
     f.version++;
     for (let p = (f.n - 1) * SLOT; p >= 0; p -= SLOT) {
         const kind = f.data[p + KIND];
         if (kind >= SPENT) f.remove(p); // was drawn, now gone
         else if (kind === BOLT) { if (--f.data[p + FUSE] <= 0) f.remove(p); } // stands still
+        else if (kind === TYPE.LIGHT) { f.lights++; shine(w, p, 1); }
         else fly1(w, p, 1);
     }
 }

@@ -11,7 +11,7 @@ import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
 import { make, box, hotBox, run, each, burning, hottest, secondsUntil, between } from './helpers.js';
 
-const { EMPTY, SAND, GRAVEL, WATER, STONE, GLASS, WOOD, WOOD_OILED, FIRE, SMOKE, STEAM, OIL, LAVA, ACID, ASH, WET_SAND, SLUDGE, NANOBOT, ICE } = TYPE;
+const { EMPTY, SAND, GRAVEL, WATER, STONE, GLASS, WOOD, WOOD_OILED, FIRE, SMOKE, STEAM, OIL, LAVA, ACID, ASH, WET_SAND, SLUDGE, NANOBOT, ICE, LIGHT } = TYPE;
 const SHOOTABLE = ELEMENTS.filter(e => e.shot);
 const FLIES = SHOOTABLE.filter(e => !e.shot.reach); // all but electricity, see electric.test.js
 
@@ -222,7 +222,7 @@ test('everything in the air lands in the end, and the screen goes back to sleep'
 test('the values beside the cursor fit what the jet really does', () => {
     for (const { id } of FLIES) for (let f = 1; f <= 10; f++) {
         const d = describe(id, f / 10);
-        assert.ok(d.effect && Number.isInteger(d.celsius) && d.metersPerSecond > 0);
+        assert.ok(d.effect && Number.isInteger(d.celsius) && (d.metersPerSecond > 0 || id === LIGHT));
         if (/^(Cuts|Vaporizes) stone$/.test(d.effect)) assert.ok(timeThrough(id, f / 10, STONE, { limit: 360 }) < Infinity, `${id} at ${f}0`);
     }
 });
@@ -437,6 +437,7 @@ test('friction heats a jet with the square of its speed, and hot things by a ran
     assert.equal(jetTemp(BY_ID[FIRE].shot, 0, 1100), 1200);
     assert.equal(jetTemp(BY_ID[FIRE].shot, 1, 1100), 5200);
     for (const { id, key, shot } of FLIES) {
+        if (id === LIGHT) continue; // it has a heat of its own, see light.test.js
         let last = -Infinity;
         for (let k = 0; k <= 20; k++) {
             const now = jetTemp(shot, speedFor(shot, k / 20) / shot.top, START[id]);

@@ -10,6 +10,7 @@ import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
 import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
 import { strikeDown, strikesOf } from './sim/electric.js';
+import { radiate } from './sim/light.js';
 import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -19,6 +20,7 @@ const COARSE_ABOVE_MS = 5;     // when a tick takes this long, run two ticks as 
 const COARSE_BELOW_MS = 3;
 // The picker takes the closest material within this many pixels.
 const PICKS_WITHIN = 10, FINGER_PICKS_WITHIN = 24;
+const LIGHT_BURST = 8; // ticks worth of light that a press gives at once, so that a tap is seen
 const LATE = 90, MOST_LATE = 2; // ticks after which a tap with lightning gives up, and how many taps can still have strikes to come
 
 export class Game extends EventTarget {
@@ -225,6 +227,9 @@ export class Game extends EventTarget {
 
     // Lightning isn't painted, it strikes down from the brush.
     get strikes() { return this.tool === 'brush' && this.paintType === TYPE.ELECTRIC; }
+    // Light isn't either, it flies off.
+    get shines() { return this.tool === 'brush' && this.paintType === TYPE.LIGHT; }
+    get paints() { return !this.strikes && !this.shines; }
     get paintType() { return this.tool === 'eraser' ? TYPE.EMPTY : BY_KEY[this.element].id; }
 
     // --- Strokes. Positions are cells. ---
@@ -237,13 +242,14 @@ export class Game extends EventTarget {
             fill(this.world, x, y, this.paintType);
             return this.changed();
         }
-        if (!this.strikes) this.undoHistory.record();
+        if (this.paints) this.undoHistory.record();
         const from = this.lastPoint;
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
-        const waiting = shift && from !== null && from.tool === this.tool && !this.strikes;
-        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [], recorded: !this.strikes, struck: [] };
+        const waiting = shift && from !== null && from.tool === this.tool && this.paints;
+        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [], recorded: this.paints, struck: [] };
         if (this.strikes) { if (!this.paused) this.strike(0); } // at once, or a short tap could miss it
+        else if (this.shines) { if (!this.paused) this.shine(LIGHT_BURST); }
         else if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
     }
@@ -263,7 +269,7 @@ export class Game extends EventTarget {
         }
         s.waiting = false;
         if (x === s.x && y === s.y && s.moved) return;
-        if (!this.strikes) { this.recordOnce(s); line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType); }
+        if (this.paints) { this.recordOnce(s); line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType); }
         s.x = x; s.y = y; s.moved = true;
     }
 
@@ -274,7 +280,7 @@ export class Game extends EventTarget {
         this.world.torch = null;
         if (this.strikes && !this.paused) this.late.push({ x: s.x, y: s.y, size: this.size, waits: s.waits, struck: s.struck, ticks: LATE });
         if (this.late.length > MOST_LATE) this.late.shift();
-        if (s.waiting && !this.strikes) {
+        if (s.waiting && this.paints) {
             const from = this.lastPoint;
             line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
         }
@@ -283,7 +289,7 @@ export class Game extends EventTarget {
         this.changed();
     }
 
-    // Nothing strikes while the game is paused, so a stroke with lightning may change nothing.
+    // Nothing strikes or shines while the game is paused, so such a stroke may change nothing.
     recordOnce(s) {
         if (!s.recorded) this.undoHistory.record();
         s.recorded = true;
@@ -294,6 +300,12 @@ export class Game extends EventTarget {
         this.recordOnce(s);
         strikeDown(this.world, s.x, s.y, this.size, s.waits, ticks, s.struck);
         this.world.markEdits();
+    }
+
+    shine(ticks) {
+        const s = this.tools.stroke;
+        this.recordOnce(s);
+        radiate(this.world, s.x, s.y, this.size, ticks);
     }
 
     // Every part of the brush strikes once, also when it was only a tap.
@@ -314,6 +326,7 @@ export class Game extends EventTarget {
         s.size = this.size;
         this.world.torch = this.paintType === TYPE.FIRE ? s : null;
         if (this.strikes) return this.strike(ticks);
+        if (this.shines) return this.shine(ticks);
         this.recordOnce(s);
         stamp(this.world, s.x, s.y, this.size, this.paintType);
     }
