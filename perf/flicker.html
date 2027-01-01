@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falling Sand: flicker?</title>
+<style>
+    html, body { height: 100%; margin: 0; background: #070708; color: #ddd; font: 13px/1.4 system-ui, sans-serif; }
+    iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+    pre { position: fixed; left: 8px; top: 8px; margin: 0; padding: 8px; background: #000b; pointer-events: none; }
+    .strip { position: fixed; inset: 0; background: #222; overflow: auto; }
+    .strip canvas { image-rendering: pixelated; margin: 2px; }
+</style>
+<div id="room"></div>
+<pre id="out">Running...</pre>
+<script type="module">
+// Plays the game itself, in a frame, and looks at every picture it draws, one after the other.
+// ?only=water runs the scenes with "water" in their name, ?cores=1,5 picks what to compare.
+//   late      cells that changed while nobody should work on the world
+//   stale     cells that look different from a picture drawn from scratch
+//   flashes   cells in a million that look different for one picture and then as before
+//   blips     the same for blocks of 16 x 16 cells, which is what an eye sees as flicker
+// Then it runs two worlds side by side, one on one core and one on several, that have to look the
+// same in every picture.
+import { World } from '../src/sim/world.js';
+import { step } from '../src/sim/step.js';
+import { shoot } from '../src/sim/jet.js';
+import { stamp } from '../src/input/tools.js';
+import { Crew, coresFor, browserHelper } from '../src/sim/crew.js';
+import { CardRenderer } from '../src/render/card-renderer.js';
+import { TABLES } from '../src/render/colors.js';
+import { BY_KEY } from '../src/elements.js';
+import { SCENES as FULL } from './scenes.js';
+
+const asked = new URLSearchParams(location.search), only = asked.get('only') ?? '';
+const counts = (asked.get('cores') ?? '1,5').split(',').map(coresFor);
+const PICTURES = +(asked.get('pictures') ?? 240);
+const out = document.getElementById('out'), room = document.getElementById('room'), lines = [];
+const id = key => BY_KEY[key].id;
+const later = (ms = 0) => new Promise(done => setTimeout(done, ms));
+const say = line => { lines.push(line); out.textContent = lines.slice(-40).join('\n'); };
+const box = (w, x0, y0, x1, y1, key, share = 1) => {
+    const { width, height } = w;
+    for (let y = y0 * height | 0; y < (y1 * height | 0); y++) for (let x = x0 * width | 0; x < (x1 * width | 0); x++)
+        if (share === 1 || w.rand() < share) w.paint(y * width + x, x, y, id(key));
+};
+const jet = (key, force, fromY = 0.3, dy = 0.15) => w => shoot(w, 20, w.height * fromY, 1, dy, force, id(key), 0.2);
+
+// What is there at first, and what is added before every step.
+const SCENES = {
+    ...Object.fromEntries(Object.entries(FULL).map(([name, fill]) => [name, [fill]])),
+    'sand and gravel into water': [w => { box(w, 0, 0.5, 1, 1, 'water'); box(w, 0.1, 0.05, 0.5, 0.35, 'sand', 0.9); box(w, 0.6, 0.05, 0.9, 0.35, 'gravel', 0.9); }],
+    'lava into water': [w => { box(w, 0, 0.6, 1, 1, 'water'); box(w, 0.2, 0.1, 0.8, 0.4, 'lava', 0.9); }],
+    'oil and wood on fire': [w => { box(w, 0, 0.8, 1, 1, 'oil'); box(w, 0.1, 0.4, 0.9, 0.5, 'wood'); box(w, 0.1, 0.37, 0.9, 0.4, 'fire'); box(w, 0, 0.77, 1, 0.8, 'fire'); }],
+    'swarm in flames': [w => { box(w, 0.1, 0.3, 0.9, 1, 'nanobot', 0.9); box(w, 0.1, 0.25, 0.9, 0.3, 'fire'); }],
+    'acid and ice': [w => { box(w, 0, 0.7, 1, 1, 'stone'); box(w, 0, 0.5, 0.5, 0.7, 'acid'); box(w, 0.5, 0.5, 1, 0.7, 'water'); box(w, 0.5, 0.3, 1, 0.4, 'ice'); }],
+    'steam and nitrogen': [w => { box(w, 0, 0.6, 1, 1, 'steam', 0.7); box(w, 0, 0, 1, 0.4, 'nitrogen', 0.7); }],
+    'hot things at rest': [w => { box(w, 0, 0.5, 1, 1, 'lava'); box(w, 0, 0.3, 1, 0.5, 'stone'); box(w, 0.3, 0.1, 0.7, 0.3, 'steel'); }],
+    'sand at rest': [w => box(w, 0, 0.5, 1, 1, 'sand')],
+    'jet of lightning at steel': [w => { box(w, 0, 0.7, 1, 1, 'water'); box(w, 0.8, 0.1, 0.85, 1, 'steel'); }, jet('electricity', 0.7)],
+    'jet of sand at stone': [w => { box(w, 0, 0.8, 1, 1, 'sand'); box(w, 0.7, 0.2, 0.8, 0.8, 'stone'); }, jet('sand', 0.8)],
+    'jet of fire at wood': [w => { box(w, 0, 0.8, 1, 1, 'water'); box(w, 0.6, 0.2, 0.8, 0.8, 'wood'); }, jet('fire', 0.9)],
+    'heat view, lava into water': [w => { box(w, 0, 0.6, 1, 1, 'water'); box(w, 0.2, 0.1, 0.8, 0.4, 'lava', 0.9); }, null, true],
+    'brush over falling water': [w => box(w, 0, 0, 1, 1, 'water', 0.6), w => stamp(w, (0.5 + 0.4 * Math.sin(w.steps / 20)) * w.width | 0, w.height * 0.3 | 0, 20, id('sand'))]
+};
+const wanted = Object.entries(SCENES).filter(([name]) => name.includes(only));
+
+// --- Looking at pictures ---
+
+const brightness = p => (p & 255) * 0.3 + (p >> 8 & 255) * 0.59 + (p >> 16 & 255) * 0.11;
+const BLOCK = 16, FAR = 40;
+
+class Looker {
+    constructor(width, height) {
+        this.width = width;
+        this.height = height;
+        this.last = [];       // the two pictures before, and the brightness of their blocks
+        this.flashes = this.seen = this.blips = this.worst = 0;
+        this.across = Math.ceil(width / BLOCK);
+        this.worstAt = '';
+    }
+
+    blocks(picture) {
+        const sums = new Float32Array(this.across * Math.ceil(this.height / BLOCK)), sizes = new Float32Array(sums.length);
+        for (let y = 0, i = 0; y < this.height; y++) for (let x = 0, row = (y / BLOCK | 0) * this.across; x < this.width; x++, i++) {
+            sums[row + (x >> 4)] += brightness(picture[i]);
+            sizes[row + (x >> 4)]++;
+        }
+        return sums.map((s, k) => s / sizes[k]);
+    }
+
+    look(picture) {
+        const blocks = this.blocks(picture);
+        if (this.last.length === 2) {
+            const [[a, blocksA], [b, blocksB]] = this.last;
+            for (let i = 0; i < picture.length; i++) {
+                if (a[i] === b[i] || b[i] === picture[i]) continue;
+                const was = brightness(a[i]), now = brightness(b[i]), next = brightness(picture[i]);
+                if (Math.abs(was - now) > FAR && Math.abs(next - now) > FAR && Math.abs(was - next) < 10) this.flashes++;
+            }
+            for (let k = 0; k < blocks.length; k++) {
+                const up = blocksB[k] - blocksA[k], down = blocksB[k] - blocks[k];
+                const far = up * down > 0 ? Math.min(Math.abs(up), Math.abs(down)) : 0;
+                if (far > 8) this.blips++;
+                if (far > this.worst) { this.worst = far; this.worstAt = `${k % this.across * BLOCK},${(k / this.across | 0) * BLOCK} picture ${this.seen}`; }
+            }
+            this.last.shift();
+        }
+        this.last.push([picture, blocks]);
+        this.seen++;
+    }
+
+    get perMillion() { return this.flashes / Math.max(1, this.seen - 2) / (this.width * this.height) * 1e6; }
+}
+
+// Bottom row first, as the card has it.
+function read(gl, width, height) {
+    const pixels = new Uint32Array(width * height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.buffer));
+    return pixels;
+}
+
+// A number for all that is in the world.
+function sumOf(w) {
+    let sum = 0;
+    for (const name of ['cells', 'life', 'shade', 'temp', 'vy']) {
+        const a = w[name], all = new Int32Array(a.buffer, a.byteOffset, a.byteLength >> 2);
+        for (let i = 0; i < all.length; i++) sum = (sum ^ all[i]) + (sum << 5) | 0;
+    }
+    return sum;
+}
+
+// --- The game ---
+
+async function open(cores) {
+    room.replaceChildren();
+    const frame = document.createElement('iframe');
+    frame.src = `../?draw=card&cores=${cores}`;
+    room.append(frame);
+    await new Promise(done => { frame.onload = done; });
+    while (!frame.contentWindow.game) await later(20);
+    const { game } = frame.contentWindow;
+    game.setCellSize(2);
+    await later(100);
+    const { crew } = game.world;
+    while (crew && crew.here < cores - 1) await later(20);
+    return game;
+}
+
+const strips = {}; // name: { cores: pictures } for looking at them, see showStrip
+
+// Every picture of the game while it goes on by itself.
+function watch(game, name, cores, act, heat) {
+    const { world: w, renderer } = game, { gl } = renderer, { width, height, chunksX } = w;
+    const looker = new Looker(width, height), strip = [];
+    const referee = new CardRenderer(document.createElement('canvas'), w);
+    const result = { pictures: 0, drawn: 0, late: 0, stale: 0, staleAt: '', helped: 0 };
+    let presented = false, sum = null, newest = null;
+    const flush = gl.flush.bind(gl), { advance, frame } = game, draw = renderer.draw.bind(renderer);
+    gl.flush = () => { presented = true; flush(); };
+    const same = () => { if (sum !== null && sumOf(w) !== sum) result.late++; };
+    return new Promise(done => {
+        game.advance = function (ticks) {
+            if (act) act(w);
+            const round = w.crew?.round;
+            advance.call(game, ticks);
+            if (w.crew && w.crew.round !== round) result.helped++;
+            sum = sumOf(w);
+        };
+        game.frame = function (now) {
+            same(); // since the last picture
+            frame.call(game, now);
+            sum = sumOf(w);
+            if (++result.pictures < PICTURES) return;
+            delete game.advance; delete game.frame; delete renderer.draw; delete gl.flush;
+            referee.gl.getExtension('WEBGL_lose_context').loseContext();
+            strips[name] = { ...strips[name], [cores]: { pictures: strip, width, height } };
+            done(Object.assign(result, { flashes: looker.perMillion, blips: looker.blips, worst: looker.worst, worstAt: looker.worstAt }));
+        };
+        renderer.draw = () => {
+            same(); // since the last step
+            presented = false;
+            draw();
+            if (presented) { newest = read(gl, width, height); result.drawn++; }
+            if (newest === null) return;
+            looker.look(newest);
+            if (strip.length < 12 && result.pictures >= PICTURES / 3) strip.push(newest);
+            // The same picture from scratch.
+            const glows = w.glows.slice(), redraw = w.redraw.slice();
+            w.redraw.fill(1);
+            referee.frame = renderer.frame - 1;
+            referee.heatView = renderer.heatView;
+            referee.draw();
+            w.redraw.set(redraw);
+            w.glows.set(glows);
+            const right = read(referee.gl, width, height);
+            for (let i = 0; i < right.length; i++) {
+                if (right[i] === newest[i]) continue;
+                const x = i % width, y = height - 1 - (i / width | 0), at = y * width + x, type = w.cells[at];
+                const shimmers = TABLES.ALWAYS_LIVE[type] || (TABLES.LIVE[type] && w.life[at] > 0) || w.temp[at] > TABLES.GLOWS_FROM;
+                if (shimmers && !renderer.dirty[(y >> 5) * chunksX + (x >> 5)]) continue; // not its turn
+                result.stale++;
+                result.staleAt ||= `${x},${y} type ${type} life ${w.life[at]} temp ${w.temp[at].toFixed(0)} picture ${result.pictures}`;
+            }
+        };
+        if (renderer.heatView !== !!heat) game.toggleHeatView();
+    });
+}
+
+// How even it goes, without anyone looking at the pictures.
+function pace(game, act) {
+    const times = [], { advance, frame } = game;
+    let ticks = 0, switches = 0, was = game.coarse;
+    return new Promise(done => {
+        const start = performance.now();
+        game.advance = function (n) { if (act) act(game.world); advance.call(game, n); ticks += n; };
+        game.frame = function (now) {
+            const before = ticks, t = performance.now();
+            frame.call(game, now);
+            if (game.coarse !== was) { switches++; was = game.coarse; }
+            times.push([now, ticks - before, performance.now() - t]);
+            if (performance.now() - start < 2500) return;
+            delete game.advance; delete game.frame;
+            const gaps = times.slice(1).map(([at], k) => at - times[k][0]).sort((a, b) => a - b);
+            // Game time against real time, in pieces of a tenth of a second.
+            const speeds = [];
+            for (let from = 0, k = 0, sum = 0; k < times.length; k++) {
+                sum += times[k][1];
+                if (times[k][0] - times[from][0] >= 100) { speeds.push(sum * 1000 / 120 / (times[k][0] - times[from][0])); from = k; sum = 0; }
+            }
+            done({ fps: times.length * 1000 / (times.at(-1)[0] - times[0][0]), longest: gaps.at(-1), late: gaps.filter(g => g > 25).length, switches, slowest: Math.min(...speeds), fastest: Math.max(...speeds) });
+        };
+    });
+}
+
+const results = { game: {}, pairs: {} };
+function start(game, fill) {
+    game.playback.reset();
+    game.world.clear();
+    game.world.rng = 5;
+    fill(game.world, id);
+}
+
+if (!asked.has('pairs')) {
+    say(['scene'.padEnd(28), 'cores', 'helped', 'late', 'stale', 'flashes', 'blips', 'worst', '| fps', 'longest', 'switches', 'speed'].join('  '));
+    for (const cores of counts) {
+        const game = await open(cores);
+        for (const [name, [fill, act, heat]] of wanted) {
+            start(game, fill);
+            const seen = await watch(game, name, cores, act, heat);
+            start(game, fill);
+            const even = await pace(game, act);
+            (results.game[name] ??= {})[cores] = { ...seen, ...even };
+            say([name.padEnd(28), String(cores).padStart(5), String(seen.helped).padStart(6), String(seen.late).padStart(4), String(seen.stale).padStart(5),
+                seen.flashes.toFixed(0).padStart(7), String(seen.blips).padStart(5), seen.worst.toFixed(1).padStart(5), '|' + even.fps.toFixed(0).padStart(4),
+                even.longest.toFixed(0).padStart(7), String(even.switches).padStart(8), `${even.slowest.toFixed(2)}-${even.fastest.toFixed(2)}`].join('  ') + (seen.stale ? ` ${seen.staleAt}` : ''));
+        }
+    }
+    room.replaceChildren();
+}
+
+// --- Side by side ---
+
+say('');
+say('side by side'.padEnd(28) + '  cells that look different on several cores, in all pictures');
+const several = Math.max(...counts), W = 1118, H = 576;
+const worldWith = async helpers => {
+    const w = new World(W, H, 5, true), crew = new Crew(w, helpers, browserHelper);
+    while (crew.here < helpers) await later(10);
+    crew.pays = busy => busy >= crew.least; // so that the one core goes the same way
+    return w;
+};
+const pair = [await worldWith(0), await worldWith(several - 1)];
+for (const [name, [fill, act, heat]] of wanted) {
+    const drawers = pair.map(w => { w.clear(); w.steps = w.heatTick = w.soakTick = 0; w.counts.fill(0); w.liquidFlowed = false; w.rng = 5; fill(w, id); return new CardRenderer(document.createElement('canvas'), w); });
+    const lookers = pair.map(() => new Looker(W, H));
+    let apart = 0, first = -1;
+    for (const d of drawers) d.showHeat(!!heat);
+    for (let n = 0; n < PICTURES; n++) {
+        const pictures = pair.map((w, k) => {
+            for (let t = 0; t < (n & 64 ? 1 : 2); t++) { if (act) act(w); step(w, n & 64 ? 2 : 1); }
+            drawers[k].draw();
+            drawers[k].shown = false; // always something to read
+            drawers[k].draw();
+            return read(drawers[k].gl, W, H);
+        });
+        let differ = 0;
+        for (let i = 0; i < pictures[0].length; i++) if (pictures[0][i] !== pictures[1][i]) differ++;
+        if (differ > 0 && first < 0) first = n;
+        apart += differ;
+        pictures.forEach((p, k) => lookers[k].look(p));
+        if (n % 20 === 0) await later();
+    }
+    for (const d of drawers) d.gl.getExtension('WEBGL_lose_context').loseContext();
+    results.pairs[name] = { apart, first, flashes: lookers.map(l => l.perMillion), blips: lookers.map(l => l.blips), worst: lookers.map(l => l.worst) };
+    say(`${name.padEnd(28)}  ${apart}${first < 0 ? '' : ` from picture ${first} on`}, flashes ${lookers.map(l => l.perMillion.toFixed(0)).join(' and ')}, blips ${lookers.map(l => l.blips).join(' and ')}, worst ${lookers.map(l => l.worst.toFixed(1)).join(' and ')}`);
+}
+for (const w of pair) w.crew?.dismiss();
+
+// Pictures in a row, to look at: showStrip('water, falling', 300, 200)
+window.showStrip = (name, x, y, wide = 180, high = 110, zoom = 2) => {
+    document.querySelector('.strip')?.remove();
+    const sheet = document.body.appendChild(document.createElement('div'));
+    sheet.className = 'strip';
+    for (const [cores, { pictures, width, height }] of Object.entries(strips[name])) {
+        sheet.append(Object.assign(document.createElement('div'), { textContent: `${name}, cores: ${cores}` }));
+        for (const p of pictures) {
+            const c = sheet.appendChild(document.createElement('canvas')), g = c.getContext('2d'), part = g.createImageData(wide, high), to = new Uint32Array(part.data.buffer);
+            c.width = wide; c.height = high; c.style.width = `${wide * zoom}px`;
+            for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) to[j * wide + i] = p[(height - 1 - y - j) * width + x + i];
+            g.putImageData(part, 0, 0);
+        }
+    }
+};
+window.results = results;
+say('');
+say('Done');
+document.title = 'Falling Sand: flicker done';
+</script>
+</html>
