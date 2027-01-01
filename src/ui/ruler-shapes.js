@@ -1,6 +1,7 @@
 // What the rulers show, worked out without touching the page.
 
 import { TYPE, BY_ID } from '../elements.js';
+import { strikesOf } from '../sim/electric.js';
 import { inDab } from '../input/tools.js';
 import { spreadFor } from '../sim/jet.js';
 
@@ -35,9 +36,27 @@ function round(size, covers) {
     return { width: size, height: size, covers: (x, y) => covers(x + low, y + low) };
 }
 
+// As many bolts as come down from a brush of this size. They zigzag, each in its own part.
+const LEAST = 12;  // cells to each side
+const KINK = 3;    // cells from one turn to the next
+function strikes(size) {
+    const many = strikesOf(size), wide = Math.max(size, LEAST), part = wide / many, swings = Math.max(0, part / 2 - 1.5);
+    const at = (k, turn) => (k + 0.5) * part + (noise(turn, k + 1) * 2 - 1) * Math.min(swings, 4);
+    const place = (k, y) => { const turn = Math.floor(y / KINK); return Math.floor(at(k, turn) + (at(k, turn + 1) - at(k, turn)) * (y % KINK) / KINK); };
+    return {
+        width: wide, height: wide,
+        covers(x, y) {
+            const k = Math.floor(x / part);
+            if (x < 0 || k >= many) return false;
+            const here = place(k, y), before = y > 0 ? place(k, y - 1) : here;
+            return x >= Math.min(here, before) && x <= Math.max(here, before);
+        }
+    };
+}
+
 const PICTURES = {
     // One press of the brush, before anything falls.
-    brush: size => round(size, (x, y) => inDab(size, x, y)),
+    brush: (size, cell, { id }) => id === TYPE.ELECTRIC ? strikes(size) : round(size, (x, y) => inDab(size, x, y)),
     // The hole it leaves.
     eraser(size, cell) {
         // An even rim keeps the hole in the middle.

@@ -155,8 +155,8 @@ export function bolt(w, x, y, angle, reach, strength, joules, bend, calm = 0) {
 // short pieces that point roughly the same way. Once it sees something that conducts, each of
 // them turns a little more toward that. It ends at the first thing that isn't open, or when its energy is used up.
 // left is the energy it still has, of all there was when it started, and gone the cells it
-// has behind it.
-function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend, calm) {
+// has behind it. One that falls from the brush doesn't end in the air or leave at the sides.
+function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend, calm, falls = false) {
     const { cells, width, height } = w;
     const inside = (cx, cy) => cx >= 0 && cx < width && cy >= 0 && cy < height;
     const full = left;
@@ -183,6 +183,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         for (let s = 0; s < steps && hits < 0 && !off; s++) {
             x += dx;
             y += dy;
+            if (falls) { x = Math.max(0.5, Math.min(width - 0.5, x)); y = Math.max(0.5, y); }
             const tx = Math.floor(x), ty = Math.floor(y);
             if (!inside(tx, ty)) off = true;
             else if (!OPEN[cells[ty * width + tx]]) hits = ty * width + tx;
@@ -195,7 +196,7 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         show(w, fromX, fromY, x, y, bright, gone / all);
         if (hits >= 0) {
             const metal = LOSES[cells[hits]] !== 0;
-            strike(w, hits, strength * (0.4 + 0.6 * has), joules);
+            strike(w, hits, strength * (0.4 + 0.6 * has), joules, falls ? 1 : LIGHTS);
             if (!metal && inside(cx, cy)) crawl(w, cx, cy, aim, Math.min(CRAWLS, left * 0.5), strength * has, bright, gone / all);
             return;
         }
@@ -206,8 +207,8 @@ function branch(w, x, y, angle, all, left, gone, strength, joules, shines, bend,
         if (w.rand() < THREADS) wander(w, x, y, aside(w, aim), 1 + w.rand() * 4 | 0, bright * 0.55, gone / all);
         if (left > PIECE[1] && w.rand() < FORKS * length / all) {
             const share = SHARE[0] + w.rand() * (SHARE[1] - SHARE[0]);
-            branch(w, x, y, aside(w, aim), all, left * share, gone, strength * share, joules * share, bright * 0.75, bend, calm);
-            left *= 1 - share;
+            branch(w, x, y, aside(w, aim), all, (falls ? all : left) * share, gone, strength * share, joules * share, bright * 0.75, bend, calm);
+            if (!falls) left *= 1 - share;
         }
     }
     for (let k = 2 + w.rand() * 3 | 0; k > 0; k--) wander(w, x, y, aim + (w.rand() * 2 - 1) * 0.9, 1 + w.rand() * 3 | 0, bright, gone / all);
@@ -423,7 +424,7 @@ function arcs(w, x, y, dx, dy, far, focus) {
 }
 
 // A bolt without strength is only for show.
-function strike(w, i, strength, joules) {
+function strike(w, i, strength, joules, lights = LIGHTS) {
     if (strength === 0) return;
     const type = w.cells[i], x = i % w.width, y = (i / w.width) | 0;
     if (type === TYPE.NANOBOT) return arm(w, i, x, y);
@@ -431,11 +432,53 @@ function strike(w, i, strength, joules) {
     w.temp[i] = Math.min(MAX_TEMP, w.temp[i] + joules / CAP[type]);
     w.markWarm(x, y);
     w.wake(x, y);
-    if (w.rand() < LIGHTS) light(w, i, x, y);
+    if (w.rand() < lights) light(w, i, x, y);
     settle(w, i, x, y, true);
 }
 
-// --- Sparks, which the brush draws ---
+// --- Strikes, which come down from the brush ---
+
+const WIDER = 10;          // cells more for each further bolt
+const MOST_STRIKES = 6;
+const WAITS = [48, 84];    // ticks from one strike to the next in the same part of the brush: at most 2.5 a second, see RESTS
+const FOLLOWS = [5, 40];   // ticks in which the other parts follow the first
+const STRIKE_JOULES = 600;
+const WINDS = 1.3;         // about how much longer its way is than a straight line
+const FAR = 8;             // and at most, before it gives up
+
+export const strikesOf = size => Math.min(MOST_STRIKES, 1 + Math.floor(size / WIDER));
+
+// For some ticks of a brush that is held: every part of it has a bolt of its own, and its own
+// time. waits has the ticks that are left for each part, and is empty at first, which makes
+// one of them strike at once.
+export function strikeDown(w, x, y, size, waits, ticks) {
+    const many = strikesOf(size), part = size / many;
+    if (waits.length === 0) {
+        for (let k = 0; k < many; k++) waits[k] = FOLLOWS[0] + w.rand() * (FOLLOWS[1] - FOLLOWS[0]);
+        waits[w.rand() * many | 0] = 0;
+    }
+    waits.length = Math.min(waits.length, many); // the brush may get smaller or larger meanwhile
+    for (let k = 0; k < many; k++) {
+        waits[k] = (waits[k] ?? FOLLOWS[1]) - ticks;
+        if (waits[k] > 0) continue;
+        waits[k] = WAITS[0] + w.rand() * (WAITS[1] - WAITS[0]);
+        const side = (k + 0.15 + 0.7 * w.rand()) * part - size / 2, high = Math.sqrt(Math.max(0, size * size / 4 - side * side));
+        strikeFrom(w, x + 0.5 + side, y + 0.5 + (w.rand() - 0.5) * high);
+    }
+}
+
+function strikeFrom(w, x, y) {
+    x = Math.max(0.5, Math.min(w.width - 0.5, x));
+    y = Math.max(0.5, Math.min(w.height - 0.5, y));
+    const i = Math.floor(y) * w.width + Math.floor(x);
+    if (!OPEN[w.cells[i]]) return strike(w, i, FULL, STRIKE_JOULES, 1); // the brush is inside of something
+    let down = 1;
+    while (i + down * w.width < w.cells.length && OPEN[w.cells[i + down * w.width]]) down++;
+    for (let k = 2; k > 0; k--) wander(w, x, y, w.rand() * Math.PI * 2, 2, 0.7, 0);
+    branch(w, x, y, Math.PI / 2, Math.max(PIECE[1], down * WINDS), down * FAR + 2 * NOTICES, 0, FULL, STRIKE_JOULES, 1, 1, 0, true);
+}
+
+// --- Sparks, which the fill draws ---
 
 const SPARK = 300, SPARK_JOULES = 10;
 const TOUCHES = 0.05;      // chance per reaction for each thing beside it that doesn't conduct

@@ -3,11 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TYPE, BY_ID } from '../src/elements.js';
 import { shoot } from '../src/sim/jet.js';
-import { bolt } from '../src/sim/electric.js';
+import { step } from '../src/sim/step.js';
+import { bolt, strikeDown, strikesOf } from '../src/sim/electric.js';
 import { KIND, X, Y, PX, PY, SHADE, SLOT, DUST, ARC, POWER } from '../src/sim/flying.js';
-import { box, each, insulate } from './helpers.js';
+import { box, each, insulate, make, run, burning } from './helpers.js';
 
-const { EMPTY, ELECTRIC, WOOD, NANOBOT, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL } = TYPE;
+const { EMPTY, ELECTRIC, WOOD, OIL, NANOBOT, STEEL, WATER, STONE, GLASS, WET_SAND, MOLTEN_METAL } = TYPE;
 
 // The pieces of lightning in the air, as [x0, y0, x1, y1, look, power].
 function bolts(w) {
@@ -154,3 +155,88 @@ test('the branches that leave the laser are only light: they burn, charge and se
         assert.equal(w.cells.filter(c => c === type).length, 2000, `${type}, ${at}`);
     }
 }, 1));
+
+// --- Strikes from the brush ---
+
+const held = (w, x, y, size, seconds, see) => {
+    const waits = [], ticks = w.coarse ? 2 : 1;
+    for (let t = 0; t < seconds * 120; t += ticks) { strikeDown(w, x, y, size, waits, t === 0 ? 0 : ticks); see?.(t); step(w, ticks); }
+};
+
+test('one bolt for a small brush, and one more for every ten cells', () => {
+    for (const [size, many] of [[1, 1], [5, 1], [9, 1], [10, 2], [19, 2], [20, 3], [30, 4], [40, 5], [49, 5], [50, 6]]) assert.equal(strikesOf(size), many, `size ${size}`);
+});
+
+test('a strike comes down from the brush to the ground at once, each in its own part of the brush', () => each((world, at) => {
+    for (const size of [1, 50]) {
+        const w = world(200, 160), ends = [];
+        box(w, 0, 150, 200, 10, STONE);
+        held(w, 100, 20, size, 2, () => { for (const p of bolts(w)) if (p[3] > 145) ends.push(p[2]); });
+        const low = Math.min(...ends), high = Math.max(...ends);
+        assert.ok(ends.length > 4 && low > 0 && high < 200, `${ends.length}, size ${size}, ${at}`);
+        if (size === 50) assert.ok(high - low > 30, `${high - low}, ${at}`);
+    }
+    const w = world(200, 160);
+    box(w, 0, 150, 200, 10, STONE);
+    strikeDown(w, 100, 20, 5, [], 0); // a short tap
+    assert.ok(bolts(w).some(p => p[3] > 145), at);
+}, 2));
+
+test('strikes come one after the other, and no part of the brush strikes more than 2.5 times a second', () => each((world, at) => {
+    const w = world(300, 100), waits = [];
+    box(w, 0, 90, 300, 10, STONE);
+    const all = [], parts = [[], [], [], [], [], []];
+    for (let t = 0; t < 120 * 6; t++) {
+        const before = waits.slice();
+        strikeDown(w, 150, 30, 50, waits, t === 0 ? 0 : 1);
+        for (let k = 0; k < 6; k++) if (before[k] === undefined ? waits[k] > 40 : waits[k] > before[k]) { parts[k].push(t); all.push(t); }
+        w.flying.clear();
+    }
+    for (const part of parts) {
+        assert.ok(part.length >= 8, `${part.length}, ${at}`);
+        for (let k = 1; k < part.length; k++) assert.ok(part[k] - part[k - 1] >= 48, `${part[k] - part[k - 1]}, ${at}`);
+    }
+    assert.ok(new Set(all.slice(0, 6)).size >= 4, `${all.slice(0, 6)}, ${at}`);
+}, 2));
+
+test('a steel pole takes the strikes around it, and gets a charge', () => each((world, at) => {
+    const near = pole => {
+        const w = world(300, 160);
+        insulate(w);
+        box(w, 0, 150, 300, 10, STONE);
+        if (pole) box(w, 170, 70, 3, 80, STEEL);
+        let hits = 0, lit = 0;
+        held(w, 130, 15, 5, 12, () => { if (touches(bolts(w), 167, 67, 176, 140)) hits++; lit = Math.max(lit, w.litCount); });
+        return [hits, lit];
+    };
+    const [hits, lit] = near(true), [none] = near(false);
+    assert.ok(hits > 2 * none + 20 && lit > 50, `${hits} with it, ${none} without, ${lit} lit, ${at}`);
+}, 2));
+
+test('a strike lights wood and oil and sets off nano bots, and on metal it runs right in', () => each((world, at) => {
+    for (const type of [WOOD, OIL]) {
+        const w = world(100, 60);
+        box(w, 0, 45, 100, 15, type);
+        let fire = 0;
+        held(w, 50, 10, 5, 1.5, () => { fire = Math.max(fire, burning(w)); });
+        assert.ok(fire > 0, `${type}, ${at}`);
+    }
+    const bots = world(60, 40);
+    box(bots, 20, 30, 20, 10, NANOBOT);
+    held(bots, 30, 5, 5, 1);
+    run(bots, 60);
+    assert.equal(bots.count(NANOBOT), 0, at);
+    const inside = world(60, 40);
+    box(inside, 0, 0, 60, 40, STEEL);
+    held(inside, 30, 20, 9, 0.2);
+    assert.ok(inside.litCount > 100, at);
+}, 2));
+
+test('a brush at the edge or partly outside still strikes, and it does not get slow', () => {
+    for (const [x, y] of [[0, 0], [299, 5], [-10, 60], [310, -20], [150, 99], [150, 130]]) {
+        const w = make(300, 100);
+        box(w, 0, 90, 300, 10, WATER);
+        held(w, x, y, 50, 1);
+        for (const p of bolts(w)) assert.ok(p.every(Number.isFinite));
+    }
+});

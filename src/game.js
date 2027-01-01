@@ -9,6 +9,7 @@ import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
 import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
+import { strikeDown } from './sim/electric.js';
 import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -75,7 +76,7 @@ export class Game extends EventTarget {
             // The small allowance absorbs rounding, so 1/60 s is always two ticks.
             while (this.owed >= stepMs - 0.01) {
                 this.owed -= stepMs;
-                this.pourWhileHeld();
+                this.pourWhileHeld(ticks);
                 this.shootWhileHeld(ticks);
                 this.advance(ticks);
                 const time = performance.now();
@@ -218,6 +219,8 @@ export class Game extends EventTarget {
         this.dispatchEvent(new Event('cleared'));
     }
 
+    // Lightning isn't painted, it strikes down from the brush.
+    get strikes() { return this.tool === 'brush' && this.paintType === TYPE.ELECTRIC; }
     get paintType() { return this.tool === 'eraser' ? TYPE.EMPTY : BY_KEY[this.element].id; }
 
     // --- Strokes. Positions are cells. ---
@@ -234,9 +237,10 @@ export class Game extends EventTarget {
         const from = this.lastPoint;
         // Shift+click draws a line from the last point. Shift+drag draws straight
         // along one axis. Which one it is only becomes clear on the next event.
-        const waiting = shift && from !== null && from.tool === this.tool;
-        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift };
-        if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
+        const waiting = shift && from !== null && from.tool === this.tool && !this.strikes;
+        this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [] };
+        if (this.strikes) { if (!this.paused) this.strike(0); } // at once, or a short tap could miss it
+        else if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
     }
 
@@ -255,7 +259,7 @@ export class Game extends EventTarget {
         }
         s.waiting = false;
         if (x === s.x && y === s.y && s.moved) return;
-        line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType);
+        if (!this.strikes) line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType);
         s.x = x; s.y = y; s.moved = true;
     }
 
@@ -264,7 +268,7 @@ export class Game extends EventTarget {
         const s = this.tools.stroke;
         if (!s) return;
         this.world.torch = null;
-        if (s.waiting) {
+        if (s.waiting && !this.strikes) {
             const from = this.lastPoint;
             line(this.world, from.x, from.y, from.size, s.x, s.y, this.size, this.paintType);
         }
@@ -273,11 +277,18 @@ export class Game extends EventTarget {
         this.changed();
     }
 
-    pourWhileHeld() {
+    strike(ticks) {
+        const s = this.tools.stroke;
+        strikeDown(this.world, s.x, s.y, this.size, s.waits, ticks);
+        this.world.markEdits();
+    }
+
+    pourWhileHeld(ticks) {
         const s = this.tools.stroke;
         if (!s || s.waiting) return;
         s.size = this.size;
         this.world.torch = this.paintType === TYPE.FIRE ? s : null;
+        if (this.strikes) return this.strike(ticks);
         stamp(this.world, s.x, s.y, this.size, this.paintType);
     }
 

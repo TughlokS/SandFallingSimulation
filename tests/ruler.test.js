@@ -5,6 +5,7 @@ import { TYPE, BY_KEY, MATERIALS } from '../src/elements.js';
 import { SETTINGS, CELL_SIZE } from '../src/tool-state.js';
 import { stillColor } from '../src/render/colors.js';
 import { spreadFor } from '../src/sim/jet.js';
+import { strikesOf } from '../src/sim/electric.js';
 import { stamp } from '../src/input/tools.js';
 import { positionOf, valueAt, pictureOf } from '../src/ui/ruler-shapes.js';
 import { make } from './helpers.js';
@@ -75,4 +76,21 @@ test('every bubble is in the colors of the material in hand', () => {
     for (const a of MATERIALS) for (const b of MATERIALS) if (a !== b) assert.notDeepEqual(colors(a.key), colors(b.key), `${a.key} ${b.key}`);
     assert.ok(colors('fire').size > 2);
     assert.deepEqual(colors('fire'), colors('fire'), 'it never flickers');
+});
+
+test('with lightning in hand, the brush bubble shows as many bolts as strike', () => {
+    for (let size = 1; size <= 50; size++) {
+        const picture = pictureOf('brush', size, 4, BY_KEY.electricity), { type, width, height, covers } = picture;
+        assert.equal(type, TYPE.ELECTRIC);
+        assert.ok(width >= size && width <= Math.max(size, 12));
+        for (let y = 0; y < height; y++) {
+            let bolts = 0;
+            for (let x = 0; x < width; x++) if (covers(x, y) && !covers(x - 1, y)) bolts++;
+            assert.equal(bolts, strikesOf(size), `size ${size}, row ${y}`);
+        }
+        // Each one hangs together from top to bottom.
+        for (let y = 1; y < height; y++) for (let x = 0; x < width; x++) {
+            if (covers(x, y) && !covers(x - 1, y)) { let joined = false; for (let n = x; covers(n, y); n++) joined ||= covers(n, y - 1); assert.ok(joined, `size ${size}, ${x}, ${y}`); }
+        }
+    }
 });
