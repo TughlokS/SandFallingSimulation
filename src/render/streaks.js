@@ -94,10 +94,10 @@ function touchAround(touched, x, y, width, height, chunksX) {
 
 // --- Light ---
 
-// Soft beams instead of lines. Its color goes from a lamp's to daylight to a laser's with the
+// Soft beams instead of lines. Its color goes from a lamp's to daylight to a warm white with the
 // heat, and it has no branches, so that nobody takes it for lightning.
-const LAMPLIGHT = [255, 212, 138], DAY = [255, 244, 220], LASER = [165, 195, 255], HEART = [255, 244, 220];
-const WHITENS = [300, 1500], BLUES = [3000, 20000]; // degrees
+const LAMPLIGHT = [255, 212, 138], DAY = [255, 244, 220], SUN = [255, 230, 184], HEART = [255, 244, 220];
+const WHITENS = [300, 1500], FILLS = [3000, 20000]; // degrees
 const BODY = 0.42;       // how bright one ray of a jet is at full strength. Where they overlap they add up to white
 const NARROW = 0.8, THIN = 1.7, EDGE = 1.6; // when there are many, cells from the middle of a ray to where it ends, and how many more at the full heat
 const SOFT = 1.9;        // how many gaps to the next ray that is, so the edge of the whole beam is soft
@@ -112,8 +112,8 @@ const toward = (v, [from, to]) => Math.max(0, Math.min(1, (v - from) / (to - fro
 
 function drawLight(w, out, touched, d, p) {
     const x1 = d[p + X], y1 = d[p + Y], doing = Math.floor(d[p + SHADE]), gap = d[p + SHADE] - doing;
-    const white = toward(d[p + TEMP], WHITENS), blue = toward(d[p + TEMP], BLUES);
-    const tint = c => { const day = LAMPLIGHT[c] + (DAY[c] - LAMPLIGHT[c]) * white; return day + (LASER[c] - day) * blue; };
+    const white = toward(d[p + TEMP], WHITENS), full = toward(d[p + TEMP], FILLS);
+    const tint = c => { const day = LAMPLIGHT[c] + (DAY[c] - LAMPLIGHT[c]) * white; return day + (SUN[c] - day) * full; };
     const r = tint(0), g = tint(1), b = tint(2);
     if (doing === LAMP) {
         const left = d[p + FUSE] / LAMP_LASTS, k = LAMP_BRIGHT * left * left;
@@ -128,18 +128,18 @@ function drawLight(w, out, touched, d, p) {
     }
     const x0 = d[p + PX], y0 = d[p + PY], k = 0.1 + 0.9 * d[p + POWER];
     const before = 0.1 + 0.9 * Math.min(1, d[p + POWER] / (1 - d[p + FUSE] % 1)); // a tick ago
-    drawBeam(w, out, touched, x0, y0, x1, y1, path, gap, blue, before * BODY, k * BODY, r, g, b);
-    if (doing === LANDED) drawSpot(w, out, touched, x1, y1, SPOT * (1 + blue), r * k * LIT_UP, g * k * LIT_UP, b * k * LIT_UP);
+    drawBeam(w, out, touched, x0, y0, x1, y1, path, gap, full, before * BODY, k * BODY, r, g, b);
+    if (doing === LANDED) drawSpot(w, out, touched, x1, y1, SPOT * (1 + full), r * k * LIT_UP, g * k * LIT_UP, b * k * LIT_UP);
     else if (doing === SHINES && path > 0 && Math.hypot(x1 - x0, y1 - y0) < speed * 0.99) drawSpot(w, out, touched, x1, y1, GLINT, r * k * LIT_UP, g * k * LIT_UP, b * k * LIT_UP);
 }
 
 // One ray of a jet. It gets wider on its way as the gap to the next one grows, and reaches
 // over its neighbors. So together they are one even beam with a soft edge.
-function drawBeam(w, out, touched, x0, y0, x1, y1, path, gap, blue, k0, k1, r, g, b) {
+function drawBeam(w, out, touched, x0, y0, x1, y1, path, gap, full, k0, k1, r, g, b) {
     const { width, height, chunksX, flying } = w, dx = x1 - x0, dy = y1 - y0, flat = Math.abs(dx) >= Math.abs(dy);
     const from = flat ? x0 : y0, to = flat ? x1 : y1, length = Math.hypot(dx, dy), long = Math.abs(to - from);
     if (long === 0) return;
-    const slant = length / long, crowd = Math.min(1, MANY / flying.lights), least = Math.max(NARROW, (THIN + EDGE * blue) * Math.min(1, crowd * 2)) * slant, most = Math.max(least, WIDEST * crowd * crowd);
+    const slant = length / long, crowd = Math.min(1, MANY / flying.lights), least = Math.max(NARROW, (THIN + EDGE * full) * Math.min(1, crowd * 2)) * slant, most = Math.max(least, WIDEST * crowd * crowd);
     const low = Math.min(from, to), high = Math.max(from, to), end = flat ? width : height;
     for (let a = Math.floor(low); a <= high && a < end; a++) { // every column, or row, that it crosses
         const covers = Math.min(a + 1, high) - Math.max(a, low); // it shares the first and the last one with other pieces
