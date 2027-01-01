@@ -155,7 +155,7 @@ Known: "water puts out burning wood under water" depends on chance and fails her
 
 ## Light (2027-01-01, not a step of this plan)
 
-A new material, on its own branch from `speed`. Waits for Tughlok's try-out. `perf/behavior.mjs` against `speed` (5c9a95d) and `perf/behavior.mjs cores 4` find no difference, so the other materials act as before. The scenes of `perf/rules.mjs` take as long as before, within 6%, and `perf/same-picture.html` finds no difference between the two ways of drawing light.
+A new material, on its own branch from `speed`. Tughlok tried it and had it published on 2027-01-01 (pull request 23 into `speed`, then `speed` into `main`). `perf/behavior.mjs` against `speed` (5c9a95d) and `perf/behavior.mjs cores 4` find no difference, so the other materials act as before. The scenes of `perf/rules.mjs` take as long as before, within 6%, and `perf/same-picture.html` finds no difference between the two ways of drawing light.
 
 What two ticks at once cost in a world of 1720 x 650 cells on one core of a cloud machine, whole game, in ms, median and worst 5%:
 
