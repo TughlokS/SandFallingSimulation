@@ -18,14 +18,14 @@ export const pullOn = shot => PULL * (shot.lift ?? 1);
 // One tick for everything in the air.
 export function fly(w) {
     const f = w.flying;
-    f.lights = 0;
+    f.lights = f.shots = 0;
     if (f.n === 0) return;
     f.version++;
     for (let p = (f.n - 1) * SLOT; p >= 0; p -= SLOT) {
         const kind = f.data[p + KIND];
         if (kind >= SPENT) f.remove(p); // was drawn, now gone
         else if (kind === BOLT) { if (--f.data[p + FUSE] <= 0) f.remove(p); } // stands still
-        else if (kind === TYPE.LIGHT) { f.lights++; shine(w, p, 1); }
+        else if (kind === TYPE.LIGHT) { f.lights++; shine(w, p); }
         else fly1(w, p, 1);
     }
 }

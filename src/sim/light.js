@@ -9,7 +9,7 @@
 // does all of it. Passing by wakes no chunk, only heat does.
 
 import { TYPE, BY_ID, LIFE_MIN, OPEN, CAP, GONE_AT, AMBIENT, MAX_TEMP, HIGH, DIMS, SCATTERS, MIRRORS, MIRRORS_HOT } from '../elements.js';
-import { X, Y, VX, VY, PX, PY, POWER, KIND, SHADE, LIFE, FUSE, TEMP, SPENT } from './flying.js';
+import { X, Y, VX, VY, PX, PY, POWER, KIND, SHADE, LIFE, FUSE, PATH, TEMP, SLOT, SPENT, LANDED, LEFT, LAMP } from './flying.js';
 import { settle } from './thermal.js';
 import { vaporize, isFalling } from './impact.js';
 import { embers } from './blast.js';
@@ -18,6 +18,7 @@ const { shot } = BY_ID[TYPE.LIGHT];
 const BRUSH_SPEED = 12;  // cells per tick. From the jet it is as fast as anything gets
 const LASTS = 240;       // ticks. The fullest jet makes 6 a tick, so MOST is enough for all it can have in the air
 const MOST = 1500;       // at once. World.flying has room for 6,000, and lightning needs more than half of it
+export const AFTERGLOW = 16, LAMP_LASTS = 60; // ticks that a ray from the brush is still seen where it ended, and that the brush glows after it let go
 const FAINT = 0.03;      // share of its strength at which it is gone
 const SPOTS = 8;         // what is clear takes its heat in one of so many cells, and then so many times as much
 const LIGHTS_FROM = 500; // degrees from which it lights fuel like a flame does
@@ -28,10 +29,10 @@ const CHARGES = 8;       // cells around a nano bot that weak light recharges to
 
 export const isClear = type => OPEN[type] !== 0 || DIMS[type] !== 0;
 
-function add(w, x, y, vx, vy, joules, degrees) {
+function add(w, x, y, vx, vy, joules, degrees, gap = 0) {
     const f = w.flying;
     if (f.lights >= MOST) return -1;
-    const p = f.add(x, y, vx, vy, TYPE.LIGHT, 0, joules, LASTS, degrees);
+    const p = f.add(x, y, vx, vy, TYPE.LIGHT, gap, joules, LASTS, degrees);
     if (p >= 0) f.lights++;
     return p;
 }
@@ -40,14 +41,17 @@ function add(w, x, y, vx, vy, joules, degrees) {
 // With a random place for each, the beam would flicker.
 const SWAYS = 2 * Math.PI / 180; // for each tick, so once in one and a half seconds
 export function shootLight(w, x, y, dx, dy, flow, width, spread, joules, degrees) {
+    const late = w.flying.shots++ === 1, gap = Math.max(0.0001, Math.min(0.99, 2 * spread / Math.round(flow))); // 0 is for loose light
     const many = Math.round(flow), sway = Math.sin(w.steps * SWAYS) / 2;
     for (let k = 0; k < many; k++) {
         const place = (2 * (k + sway) + 1) / many - 1; // from -1 to 1
         const turn = place * spread, cos = Math.cos(turn) * shot.top, sin = Math.sin(turn) * shot.top, side = place * (width - 1) / 2;
         const px = Math.max(0, Math.min(w.width - 0.01, x - dy * side)), py = Math.max(0, Math.min(w.height - 0.01, y + dx * side));
-        const p = add(w, px, py, dx * cos - dy * sin, dx * sin + dy * cos, joules, degrees);
+        const p = add(w, px, py, dx * cos - dy * sin, dx * sin + dy * cos, joules, degrees, gap);
         if (p < 0) return;
-        shine(w, p, (k + 1) / many); // evenly spread over the tick, so that each ray goes on without a gap
+        // When two ticks go at once, the jet shoots twice before them. What belongs to the second
+        // one waits for a tick, or both would fly on top of each other with a gap behind them.
+        if (late) w.flying.data[p + FUSE] = LASTS + 1;
     }
 }
 
@@ -60,10 +64,33 @@ const { hot: [BRUSH_TEMP], joules: [BRUSH_JOULES] } = shot.light;
 // It flies away from the middle, to all sides. ticks is how long that brush was held.
 export function radiate(w, x, y, size, ticks = 1) {
     const [least, most] = BRUSH_FLOW, flow = (least + (most - least) * Math.min(1, size / LARGEST)) * ticks;
-    for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
-        const angle = w.rand() * Math.PI * 2, far = Math.sqrt(w.rand()) * size / 2, ux = Math.cos(angle), uy = Math.sin(angle);
+    lightLamp(w, x, y, size);
+    const many = Math.floor(flow + w.rand()), from = w.rand();
+    for (let k = 0; k < many; k++) {
+        const angle = (k + from + w.rand() * 0.8) / many * Math.PI * 2; // evenly to all sides
+        const far = Math.sqrt(w.rand()) * size / 2, ux = Math.cos(angle), uy = Math.sin(angle);
         release(w, x + 0.5 + ux * far, y + 0.5 + uy * far, ux, uy);
     }
+}
+
+// The glow at the brush, which fades out after it let go. It is only for show. Quick taps
+// keep the same one lit, so that it doesn't flash.
+function lightLamp(w, x, y, size) {
+    if (x < 0 || x >= w.width || y < 0 || y >= w.height || !isClear(w.cells[y * w.width + x])) return;
+    const { flying } = w, d = flying.data;
+    for (let p = 0; p < flying.n * SLOT; p += SLOT) {
+        if (d[p + KIND] !== TYPE.LIGHT || d[p + SHADE] !== LAMP || Math.hypot(d[p + X] - x, d[p + Y] - y) > size + 20) continue;
+        d[p + X] = x + 0.5;
+        d[p + Y] = y + 0.5;
+        d[p + LIFE] = size;
+        d[p + FUSE] = LAMP_LASTS;
+        flying.version++;
+        return;
+    }
+    const p = add(w, x + 0.5, y + 0.5, 0, 0, size, BRUSH_TEMP);
+    if (p < 0) return;
+    d[p + SHADE] = LAMP;
+    d[p + FUSE] = LAMP_LASTS;
 }
 
 // Nothing shines inside of what isn't clear.
@@ -74,21 +101,26 @@ export function release(w, x, y, ux, uy) {
 
 // --- On its way ---
 
-// One tick for one particle, or a part of it. It checks every cell, like fly1 in flight.js.
-export function shine(w, p, share) {
+// One tick for one particle. It checks every cell, like fly1 in flight.js.
+export function shine(w, p) {
     const d = w.flying.data, { cells, width, height } = w, joules = d[p + LIFE], degrees = d[p + TEMP];
     let vx = d[p + VX], vy = d[p + VY], x = d[p + X], y = d[p + Y], cx = Math.floor(x), cy = Math.floor(y);
-    let power = d[p + POWER], alive = true;
+    if (d[p + SHADE] >= LANDED) { // a ray that fades, or a lamp, which goes out when something falls on it
+        if (--d[p + FUSE] <= 0 || (d[p + SHADE] === LAMP && !isClear(cells[cy * width + cx]))) d[p + KIND] |= SPENT;
+        return;
+    }
+    if (d[p + FUSE] > LASTS) { d[p + FUSE] = LASTS; return; } // waits, see shootLight
+    let power = d[p + POWER], alive = true, ends = 0, bounced = false;
     d[p + PX] = x;
     d[p + PY] = y;
     // Something was drawn or has flowed over it.
     if (cx >= 0 && cx < width && cy >= 0 && cy < height && MIRRORS[cells[cy * width + cx]] !== 0) { d[p + KIND] |= SPENT; return; }
 
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy)) * share));
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy))));
     for (let s = 0; s < steps; s++) {
-        const nx = x + vx * share / steps, ny = y + vy * share / steps, tx = Math.floor(nx), ty = Math.floor(ny);
+        const nx = x + vx / steps, ny = y + vy / steps, tx = Math.floor(nx), ty = Math.floor(ny);
         if (tx === cx && ty === cy) { x = nx; y = ny; continue; }
-        if (tx < 0 || tx >= width || ty < 0 || ty >= height) { alive = false; break; } // the top too
+        if (tx < 0 || tx >= width || ty < 0 || ty >= height) { alive = false; ends = LEFT; break; } // the top too
         let hx = tx, hy = ty, there = cells[ty * width + tx];
         // Not between two touching corners.
         if (tx !== cx && ty !== cy && isClear(there) && cy >= 0 && cy < height && cx >= 0 && cx < width) {
@@ -117,16 +149,17 @@ export function shine(w, p, share) {
             const back = 2 * (vx * faceX + vy * faceY);
             vx -= back * faceX;
             vy -= back * faceY;
+            bounced = true;
             break; // the rest of the tick is lost, so that it is drawn as a straight line
         } else if (there === TYPE.NANOBOT && degrees < LIGHTS_FROM) {
             if (w.rand() * CHARGES < 1) recharge(w, hx, hy);
             alive = false;
-            d[p + SHADE] = 1;
+            ends = LANDED;
             break;
         } else {
             const used = warm(w, j, hx, hy, there, joules * power, degrees);
+            if (used === 1 || power * (1 - used) < FAINT) { alive = false; ends = LANDED; break; } // it keeps its strength, to be drawn with
             power *= 1 - used;
-            if (used === 1 || power < FAINT) { alive = false; d[p + SHADE] = 1; break; }
             if (w.rand() < SPARKS) embers(w, hx, hy, vx / shot.top, vy / shot.top, 0.2);
             if (hy !== ty) { s--; continue; } // the corner is gone, and now the way itself
         }
@@ -139,9 +172,13 @@ export function shine(w, p, share) {
     d[p + Y] = y;
     d[p + VX] = vx;
     d[p + VY] = vy;
+    d[p + FUSE] = Math.floor(d[p + FUSE]) - 1 + Math.min(0.99, 1 - power / d[p + POWER]); // and what it lost in this tick, for drawing
     d[p + POWER] = power;
-    d[p + FUSE] -= share;
-    if (!alive || power < FAINT || d[p + FUSE] <= 0) d[p + KIND] |= SPENT;
+    const loose = d[p + SHADE] === 0;
+    d[p + PATH] = loose && bounced ? 0 : d[p + PATH] + Math.hypot(x - d[p + PX], y - d[p + PY]);
+    d[p + SHADE] += ends;
+    if (loose && ends !== 0) d[p + FUSE] = AFTERGLOW;
+    else if (!alive || power < FAINT || d[p + FUSE] < 1) d[p + KIND] |= SPENT;
 }
 
 // Heat for one cell. Returns the share of it that was used: all, or less when the cell is gone.

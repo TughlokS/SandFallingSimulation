@@ -165,7 +165,9 @@ What two ticks at once cost in a world of 1720 x 650 cells on one core of a clou
 | Jet at 100% into deep water | 5.8 / 9.5 | 11.8 / 20.2 |
 | Jet at 50% in a closed steel room | 2.0 / 4.0 | |
 
-The first version gave every ray of a beam a random place, and `perf/flicker.html` found it flickering twice as much as lightning. Now the rays keep their places, and a beam of up to about 80% doesn't flicker at all. Light that bounces off a melting, rough spot of steel still dances.
+Drawing it costs, without the graphics card, in ms for a picture, median: 2.1 for a wide open beam, 1.7 for the largest brush held down, and 5.4 for a closed steel room with 1,440 pieces. Lightning at 80% costs 1.2.
+
+The look changed after Tughlok's first try-out, as thin lines didn't read as light. A beam of up to about 80% doesn't flicker at all in `perf/flicker.html`. For the held brush that page shows far more than there is: its own checks take so long that up to six ticks pass between two pictures. At the usual two ticks, about one of 777 blocks is brighter for a single picture, from rays that pass by.
 
 Known: "water puts out burning wood under water" still fails with the usual seeds, as above.
 

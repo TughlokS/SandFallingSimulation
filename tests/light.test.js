@@ -5,7 +5,7 @@ import { TYPE, BY_ID, MATERIALS, OPEN, MAX_TEMP, LIFE_MIN, DIMS, MIRRORS } from 
 import { shoot, describe, firstHit, lightTemp, lightJoules, jetTemp, speedFor } from '../src/sim/jet.js';
 import { radiate, face } from '../src/sim/light.js';
 import { step } from '../src/sim/step.js';
-import { X, Y, VX, VY, PX, PY, KIND, POWER, TEMP, SLOT } from '../src/sim/flying.js';
+import { X, Y, VX, VY, PX, PY, KIND, SHADE, POWER, TEMP, SLOT, SPENT, LANDED, LEFT, LAMP } from '../src/sim/flying.js';
 import { stamp, fill, canFill, nearest } from '../src/input/tools.js';
 import { UndoHistory } from '../src/history/undo.js';
 import { Playback } from '../src/history/playback.js';
@@ -16,9 +16,10 @@ import { make, box, run, each, awakeCount, temp, hottest, burning, between, part
 
 const { EMPTY, LIGHT, STONE, STEEL, GLASS, WATER, ICE, ACID, SAND, GRAVEL, LAVA, WOOD, OIL, ASH, SMOKE, STEAM, NITROGEN, NANOBOT, MOLTEN_METAL, WET_SAND, SLUDGE, FIRE, ELECTRIC } = TYPE;
 
-const rays = w => {
+// What of it is doing something: flying if nothing else is asked for.
+const rays = (w, doing = 0) => {
     const { data: d, n } = w.flying, all = [];
-    for (let p = 0; p < n * SLOT; p += SLOT) if (d[p + KIND] === LIGHT) all.push({ x: d[p + X], y: d[p + Y], vx: d[p + VX], vy: d[p + VY], fromX: d[p + PX], fromY: d[p + PY], power: d[p + POWER], degrees: d[p + TEMP] });
+    for (let p = 0; p < n * SLOT; p += SLOT) if ((d[p + KIND] & ~SPENT) === LIGHT && Math.floor(d[p + SHADE]) === doing && (doing !== 0 || d[p + KIND] === LIGHT)) all.push({ x: d[p + X], y: d[p + Y], vx: d[p + VX], vy: d[p + VY], fromX: d[p + PX], fromY: d[p + PY], power: d[p + POWER], degrees: d[p + TEMP] });
     return all;
 };
 // The jet for some ticks, in steps of one or two.
@@ -40,8 +41,8 @@ const seen = (w, type) => w.cells.reduce((most, t, i) => t === type ? Math.max(m
 test('light flies straight and equally fast at any force, and leaves at all four edges', () => each((world, at) => {
     for (const force of [0.1, 0.5, 1]) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const w = world(300, 300);
-        for (let k = 0; k < 4; k++) shoot(w, 150, 150, dx, dy, force, LIGHT);
-        assert.ok(rays(w).length >= 15, at);
+        shoot(w, 150, 150, dx, dy, force, LIGHT);
+        assert.equal(rays(w).length, 6, at);
         for (const r of rays(w)) between(Math.hypot(r.vx, r.vy), 49.9, 50.1, at);
         step(w);
         for (const r of rays(w)) between(Math.hypot(r.x - r.fromX, r.y - r.fromY), 49.9, 50.1, at);
@@ -63,6 +64,47 @@ test('the rays of a jet go on without a gap and only sway, so the beam never bli
         // Every ray but the first ones starts where the one before it in the same lane ends.
         for (const r of ends[t]) if (r.fromX > 70) assert.ok(ends[t].some(o => Math.hypot(o.x - r.fromX, o.y - r.fromY) < 1.5), `tick ${t}`);
     }
+});
+
+test('there is no gap either when two ticks go at once', () => {
+    const w = make(700, 100);
+    for (let t = 0; t < 20; t++) {
+        shoot(w, 10, 50, 1, 0, 0.5, LIGHT);
+        shoot(w, 10, 50, 1, 0, 0.5, LIGHT);
+        step(w, 2);
+    }
+    for (let x = 12; x < 600; x += 7) assert.equal(rays(w).filter(r => r.fromX <= x && r.x > x).length, 6, `at ${x}`);
+});
+
+test('light keeps the strength that it lands with, so that it is drawn as bright as it was', () => {
+    for (const type of [STONE, WOOD, SAND]) {
+        const w = make(200, 100);
+        box(w, 130, 0, 70, 100, type);
+        for (let t = 0; t < 6; t++) { shoot(w, 10, 50, 1, 0, 0.5, LIGHT, 0); step(w); }
+        assert.equal(rays(w, LANDED).length, 6);
+        for (const r of rays(w, LANDED)) assert.ok(r.power === 1 && r.x > 100, `${r.power} at ${r.x}`);
+    }
+});
+
+test('the brush glows and its rays stay for a moment where they end, and quick taps share one glow', () => {
+    const w = make(200, 100);
+    box(w, 150, 0, 50, 100, STONE);
+    radiate(w, 100, 50, 20, 8);
+    for (let t = 0; t < 12; t++) step(w);
+    assert.ok(rays(w, LAMP).length === 1 && rays(w, LANDED).length > 3 && rays(w, LEFT).length > 20);
+    radiate(w, 104, 52, 20, 8);
+    assert.deepEqual(rays(w, LAMP).map(r => [r.x, r.y]), [[104.5, 52.5]]);
+    run(w, 62);
+    assert.equal(w.flying.n, 0);
+    // None inside of a wall, and sand that falls on it puts it out.
+    radiate(w, 180, 50, 20, 8);
+    assert.equal(rays(w, LAMP).length, 0);
+    radiate(w, 100, 50, 20, 8);
+    box(w, 90, 40, 20, 20, SAND);
+    step(w);
+    assert.equal(rays(w, LAMP).length + rays(w, LAMP + 0.5).length, 1); // drawn once more
+    step(w);
+    assert.equal(rays(w, LAMP).length, 0);
 });
 
 test('the brush sends it away from the cursor, more with a larger one, and nothing lands in the grid', () => each((world, at) => {
@@ -298,10 +340,10 @@ test('steel keeps 92% in a bounce and less when it glows, and molten metal 75%',
         const w = world(200, 100);
         box(w, 100, 0, 20, 100, type);
         for (let i = 0; i < w.size; i++) if (w.cells[i] === type) w.temp[i] = degrees;
-        for (let k = 0; k < 8; k++) shoot(w, 20, 50, 1, 0, 0.3, LIGHT, 0);
+        shoot(w, 20, 50, 1, 0, 0.3, LIGHT, 0);
         for (let t = 0; t < 3; t++) { if (rays(w).every(r => r.vx < 0)) break; step(w); }
         const back = rays(w).filter(r => r.vx < 0);
-        assert.ok(back.length > 20, at);
+        assert.equal(back.length, 6, at);
         return back.reduce((n, r) => n + r.power, 0) / back.length;
     };
     between(bounce(STEEL, 20), 0.919, 0.921, at);
