@@ -171,6 +171,21 @@ The look changed after Tughlok's first try-out, as thin lines didn't read as lig
 
 Known: "water puts out burning wood under water" still fails with the usual seeds, as above.
 
+## Glow of hot things (2027-01-02, not a step of this plan)
+
+Hot things show the real colors of heat and light up the cells around them, on a branch of its own from `speed`. It waits for Tughlok's try-out. Only the picture changes: nothing in `src/sim/` was touched. `perf/same-picture.html` finds no difference between the two ways of drawing, and `perf/flicker.html` finds no stale cells in its scenes with lava, steel and hot things at rest.
+
+Milliseconds for one picture of 1720 x 650 cells with everything drawn again, median, on Tughlok's PC in the app's browser pane, before and after. "Waited for" includes waiting for the card after every picture, which the game never does, and varies a lot between runs.
+
+| Whole screen of | Game's thread, with the card | Card waited for | Without a card |
+| --- | --- | --- | --- |
+| steel at 1400 °C | 0.6, 0.6 | 8.0, 9.0 | 17, 32 |
+| steel bars at 1400 °C | 1.2, 0.7 | 3.5, 4.8 | 4, 15 |
+| lava | 0.5, 0.5 | 2.3, 5.2 | 22, 34 |
+| cold stone | 0.3, 0.3 | 2.9, 4.8 | 6, 6 |
+
+Cold stone costs the same either way, so its difference shows how far runs are apart. Not timed on a phone.
+
 ## How to run the timings
 
 **On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, and `?cores=1` uses one core. Both also work in the game itself. `?cores=1,4,8` compares how long moving takes with each number of cores. With the card, `picture` only counts what the game's own thread spends.
