@@ -482,9 +482,17 @@ button kbd { display: none; } /* tips.js shows it with the name of the button */
 .locked-jet:not(.near) .locked-turn, .locked-jet.line .locked-turn { pointer-events: none; opacity: 0; }
 .locked-jet.line .locked-ring { opacity: 0; }
 .locked-jet:not(.line) :is(.aim-band, .aim-end) { display: none; }
-.locked-info { transition: opacity 0.2s; }
-.locked-info .aim-info { position: relative; }
-.faint .locked-info { opacity: 0.45; }
+/* Away from the mouse the pill closes to a circle with the picture, and the force around it. */
+.locked-info .aim-info { position: relative; transition: width 0.18s ease-out, height 0.18s ease-out, gap 0.18s ease-out; }
+.locked-info .aim-info > :is(b, span) { overflow: hidden; transition: opacity 0.12s, max-width 0.18s ease-out, min-width 0.18s ease-out, padding 0.18s ease-out; }
+.locked-info .aim-force { max-width: 30px; }
+.locked-info .aim-heat { max-width: 90px; }
+.locked-info svg { transition: opacity 0.18s; }
+.locked-info svg.locked-small { left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); opacity: 0; }
+.small .locked-info .aim-info { width: 28px; height: 28px; gap: 0; }
+.small .locked-info .aim-info > :is(b, span) { min-width: 0; max-width: 0; padding-left: 0; border-color: transparent; border-width: 0; opacity: 0; }
+.small .locked-info svg { opacity: 0; }
+.small .locked-info svg.locked-small { opacity: 1; }
 .locked-buttons { display: none; gap: 4px; margin-top: 6px; }
 .touched .locked-buttons { display: flex; }
 .locked-buttons button { flex: 1; height: 44px; border-radius: 12px; background: var(--panel); color: var(--text); font-size: 14px; font-weight: 600; pointer-events: auto; }

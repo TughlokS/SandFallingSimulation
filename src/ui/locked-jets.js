@@ -1,4 +1,5 @@
-// What shows of the jets that fire by themselves: the dot they come out of and a pill beside it.
+// What shows of the jets that fire by themselves: the dot they come out of, and beside it a circle
+// with the material, which opens to a pill near the mouse or after a tap.
 // Near the mouse, or after a tap, there is a ring around the dot with a handle that turns the
 // jet. A click on the dot brings the pull line back, and dragging the end of that changes the force.
 
@@ -14,8 +15,9 @@ const SNAPS = Math.PI / 12;  // Shift turns in steps of 15 degrees
 const STEP = Math.PI / 6;  // where the handle or the pill has no room, it goes around the dot by this much
 const WEAKEST = 0.01;      // a locked jet never stops firing because of a short pull
 const TURN = 24, PILL = [140, 32], BUTTONS = 50; // pixels, as in style.css: the handle, the pill, and the buttons under that
+const CIRCLE = 28, AWAY = 33, CLEAR = 13; // pixels: the pill while it is small, from the dot to its middle, and at least to its edge
 const GLIDE_MS = 70;       // the pill follows the jet
-const NEW_MS = 1500;       // a new one doesn't fade before this
+const NEW_MS = 1500;       // a new one doesn't shrink before this
 const MARGIN = 8, INSIDE = 4; // pixels to the edge of the screen, for the pill and for the dot
 
 const coarse = matchMedia('(pointer: coarse)'), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,6 +44,7 @@ export function setupLockedJets(game, stage, showHint) {
     function makeView() {
         const all = make('div', 'locked-jet'), ring = make('i', 'locked-ring'), turn = make('div', 'locked-turn'), info = make('div', 'locked-info');
         const band = copyOf('aim-band'), end = copyOf('aim-end'), dot = copyOf('aim-nozzle'), pill = copyOf('aim-info');
+        pill.querySelector('svg').insertAdjacentHTML('afterend', '<svg class="locked-small" viewBox="0 0 28 28"><circle cx="14" cy="14" r="12.5"/><path class="aim-charge" d="M14 1.500A12.500 12.500 0 0 1 14 26.500A12.500 12.500 0 0 1 14 1.500" pathLength="100"/></svg>');
         const buttons = make('div', 'locked-buttons'), aim = make('button', '', 'Aim'), stop = make('button', '', 'Stop');
         turn.innerHTML = '<svg><use href="#icon-turn"/></svg>';
         aim.type = stop.type = 'button';
@@ -70,18 +73,20 @@ export function setupLockedJets(game, stage, showHint) {
     }
 
     // Beside the stream, and rather above it than under it, because most of what is shot falls.
-    // Returns where the pill is, from the dot.
-    function placePill(view, angle, height) {
-        const [width] = PILL, clear = ringSize() + (view.aside === 0 ? 4 : TURN / 2), inside = (v, size, low, high) => Math.max(low + MARGIN, Math.min(high - MARGIN - size, v));
+    // The circle is right behind the dot. Returns where it or the pill is, from the dot.
+    function placePill(view, angle, small, buttons) {
+        const [width, height] = small ? [CIRCLE, CIRCLE] : [PILL[0], PILL[1] + buttons];
+        const d = dock.getBoundingClientRect(), clear = small ? CLEAR : ringSize() + (view.aside === 0 ? 4 : TURN / 2), inside = (v, size, low, high) => Math.max(low + MARGIN, Math.min(high - MARGIN - size, v));
         const placeAt = turn => {
-            const ux = Math.cos(angle + turn), uy = Math.sin(angle + turn), away = Math.abs(ux) * width / 2 + Math.abs(uy) * height / 2 + clear + 4;
-            const x = inside(view.x + ux * away - width / 2, width, box.left, box.right), y = inside(view.y + uy * away - height / 2, height, box.top, box.bottom);
+            const ux = Math.cos(angle + turn), uy = Math.sin(angle + turn), away = small ? AWAY : Math.abs(ux) * width / 2 + Math.abs(uy) * height / 2 + clear + 4;
+            const y = inside(view.y + uy * away - height / 2, height, box.top, box.bottom), besideDock = view.x < d.left && y + height > d.top - MARGIN && y < d.bottom + MARGIN;
+            const x = inside(view.x + ux * away - width / 2, width, box.left, besideDock ? Math.min(box.right, d.left) : box.right);
             const besideX = Math.max(x - view.x, 0, view.x - x - width), besideY = Math.max(y - view.y, 0, view.y - y - height);
             return Math.hypot(besideX, besideY) >= clear && fits(x, y, width, height, MARGIN - 1) && { turn, x: x - view.x, y: y - view.y };
         };
         const up = Math.cos(angle) >= 0 ? -STEP : STEP;
         // It stays on its side while the jet is turned.
-        const turns = [...drag?.view === view ? [view.pillTurn] : [], ...[3, -3, 4, -4, 2, -2, 5, -5, 6].map(steps => steps * up)];
+        const turns = [...drag?.view === view ? [view.pillTurn] : [], ...(small ? [6, 5, -5, 4, -4, 3, -3, 2, -2] : [3, -3, 4, -4, 2, -2, 5, -5, 6]).map(steps => steps * up)];
         for (const turn of turns) {
             const place = placeAt(turn);
             if (!place) continue;
@@ -93,9 +98,9 @@ export function setupLockedJets(game, stage, showHint) {
 
     function draw(view, jet, near) {
         const now = performance.now(), isOpen = open?.id === jet.id, line = isOpen && open.line, shows = near || isOpen;
-        const touch = isOpen && open.touch, material = BY_ID[jet.type], bright = shows || now - view.since < NEW_MS;
+        const touch = isOpen && open.touch, material = BY_ID[jet.type], small = !shows && now - view.since >= NEW_MS;
         const settled = view.offX !== null && view.offX === view.toX && view.offY === view.toY;
-        const state = [jet.x, jet.up, jet.angle, jet.force, game.cellSize, shows, line, touch, bright, drag?.view === view, box.left, box.top, box.right, box.bottom].join();
+        const state = [jet.x, jet.up, jet.angle, jet.force, game.cellSize, shows, line, touch, small, drag?.view === view, box.left, box.top, box.right, box.bottom].join();
         if (state === view.last && settled) return;
         view.last = state;
 
@@ -104,7 +109,7 @@ export function setupLockedJets(game, stage, showHint) {
         view.all.classList.toggle('near', shows);
         view.all.classList.toggle('line', line);
         view.all.classList.toggle('touched', touch);
-        view.all.classList.toggle('faint', !bright);
+        view.all.classList.toggle('small', small);
         view.dot.style.setProperty('--color', color);
         view.dot.style.transform = view.ring.style.transform = at(x, y);
 
@@ -125,7 +130,7 @@ export function setupLockedJets(game, stage, showHint) {
 
         view.write(material, jet.force, jet.spread);
         view.aim.setAttribute('aria-pressed', line);
-        [view.toX, view.toY] = placePill(view, jet.angle, PILL[1] + (touch ? BUTTONS : 0));
+        [view.toX, view.toY] = placePill(view, jet.angle, small, touch ? BUTTONS : 0);
         const glide = view.offX === null || still.matches ? 1 : 1 - Math.exp((view.movedAt - now) / GLIDE_MS);
         const follow = (from, to) => glide === 1 || Math.abs(to - from) < 0.5 ? to : from + (to - from) * glide;
         view.offX = follow(view.offX, view.toX);

@@ -56,12 +56,12 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 ### 4.1.1 Locked jets
 
 - L, a right click or a tap with a second finger locks the jet that is being aimed. It also works within a quarter of a second after letting go. The pull line goes away, and the pill glides over to the dot the jet comes out of. At most four at a time. A reload or clearing ends them, and a pause holds them.
-- **At rest** there is only the dot and the pill beside it, clear of the stream. 1.5 s after locking, the pill fades until the mouse comes back.
-- **Within 56px of the mouse** a thin ring comes up around the dot, 34px from it (46px for fingers), with a round handle with a turning arrow on the side away from the stream. Only the closest dot has one. Near an edge or under the dock, the handle and the pill stand aside.
+- **At rest** there is only the dot, and right behind it a 28px circle with the picture of the material. The border of the circle fills up with the force, from the top, like that of the pill. 1.5 s after locking, the pill closes to this circle within 0.18 s, and it opens again when the mouse comes near. The heat view changes none of it.
+- **Within 56px of the mouse** a thin ring comes up around the dot, 34px from it (46px for fingers), with a round handle with a turning arrow on the side away from the stream. Only the closest dot has one, and the full pill, clear of the stream. Near an edge or under the dock, the handle, the pill and the circle stand aside.
 - Dragging the dot moves the jet, and dragging the handle turns it with the same force. Shift turns in steps of 15 degrees. The jet goes on firing meanwhile.
 - A click on the dot brings the pull line back in place of the ring. Its end changes the force and the direction, until the next click, Esc, or a press anywhere else.
 - A right click on the dot stops that jet, and Shift + L stops all, with a message that Ctrl + Z brings them back. L alone only locks: without a shot it says which keys stop them. While aiming both lock, because Shift also keeps the force.
-- **Phones:** a tap on the dot shows the ring, and under the pill two buttons, Aim for the pull line and Stop.
+- **Phones:** a tap on the dot shows the ring and the pill, and under that two buttons, Aim for the pull line and Stop.
 - Undo takes back locking, moving, turning and stopping, one drag at a time. Rewinding shows the jets as they were.
 
 ### 4.2 Tool settings

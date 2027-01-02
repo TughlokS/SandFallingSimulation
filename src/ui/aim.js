@@ -37,7 +37,7 @@ export function drawBand(band, end, x, y, angle, length, force, color) {
 
 // The pill. What it returns writes the material, the force and the heat on it.
 export function makePill(info) {
-    const [img, charge, number, heat] = ['img', '.aim-charge', '.aim-force', '.aim-heat'].map(part => info.querySelector(part));
+    const [img, number, heat] = ['img', '.aim-force', '.aim-heat'].map(part => info.querySelector(part)), charges = info.querySelectorAll('.aim-charge');
     let holds = null;
     return (material, force, spread, shoots = true) => {
         if (holds !== material) {
@@ -48,7 +48,7 @@ export function makePill(info) {
         }
         const percent = !shoots || force === 0 ? 0 : Math.max(1, Math.round(force * 100));
         put(number, shoots ? `${percent}` : '');
-        charge.style.strokeDasharray = percent === 100 ? 'none' : `${percent} 200`; // none: full, without a seam
+        for (const charge of charges) charge.style.strokeDasharray = percent === 100 ? 'none' : `${percent} 200`; // none: full, without a seam
         // Loose bolts have no temperature of their own, so theirs is that of a spark.
         put(heat, !shoots ? 'Can\u2019t be shot' : percent === 0 ? 'Pull back'
             : degrees(describe(material.id, force, spread).celsius ?? material.heat?.start ?? AMBIENT));
