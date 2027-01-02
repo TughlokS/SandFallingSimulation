@@ -2,12 +2,12 @@
 
 ## 1. Look
 
-Minimal and dark. The world is the only thing with color, besides the pictures of the materials.
+Minimal and dark. The only things with color are the world and the small pictures of the materials, tools and buttons.
 
 - **Surfaces:** solid `#1d1f23`, no border, no shadow, no blur. Blurring a moving canvas costs time in every frame. Only the cards about a material and the jet's pill have a border and a glow, see 4.4, and the names of the buttons float on a shadow, see 2.
 - **States:** hover `#2a2d33`, chosen `#363a42`, under a sliding finger `#525966`, danger `#e5484d`.
 - **Text:** `#f2f3f5`, and `#a4a9b3` for what matters less. Figtree, stored in `fonts/`.
-- **Icons:** tools are 1.7px lines in `index.html`. Materials are vector pictures in `icons/`. Everything is on the page itself, so the game works offline.
+- **Icons:** small vector pictures with soft gradients and light from the upper left. The tools and buttons are symbols in `index.html`, 48 units wide, and the materials are files in `icons/`. Only what is no button is still drawn with lines: the turning arrow at a locked jet and the marks of the groups on the cards. Everything is on the page itself, so the game works offline.
 - **Corners:** 16px for the dock, 20px for the library, 10px for buttons.
 
 ## 2. The dock

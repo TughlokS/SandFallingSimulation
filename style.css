@@ -78,7 +78,7 @@ body {
 
 /* --- Shared parts --- */
 
-.icon-set { display: none; }
+.icon-set { position: absolute; width: 0; height: 0; } /* with display: none, a browser may leave out the gradients */
 
 svg {
     width: 20px;
