@@ -25,6 +25,8 @@ const CHOKES = table({
     [SAND]: 0.37, [GRAVEL]: 0.29, [ASH]: 0.25, [SMOKE]: 0.12
 }, 0);
 const CHOKED = 0.9;
+// The share of its push that a stream keeps when these shares of it have changed.
+export const keptAfter = (type, hot, cold) => (1 - (1 - KEEPS_HOT[type]) * hot) * (1 - (1 - KEEPS_COLD[type]) * cold);
 const GRINDS = 0.7;        // share of a grain's push that a far harder one takes at top speed
 const BOTS_EAT = 0.5;      // of a stream, at most
 const ACID_EATS_BOTS = 0.4;
@@ -108,7 +110,7 @@ export function reactAll(cards, groups = cards.map((_, i) => i)) {
         });
         // Sums of shares may miss 1 by a rounding.
         hot = Math.min(1, hot); cold = Math.min(1, cold); choke = Math.min(1, choke);
-        const left = push * (1 - (1 - KEEPS_HOT[type]) * hot) * (1 - (1 - KEEPS_COLD[type]) * cold) * (1 - CHOKED * choke) * (1 - wear);
+        const left = push * keptAfter(type, hot, cold) * (1 - CHOKED * choke) * (1 - wear);
         return { ...card, hot, cold, choke, wear, left };
     });
 }

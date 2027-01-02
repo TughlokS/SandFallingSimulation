@@ -245,6 +245,7 @@ Jets that meet push, heat, cool and change each other, always with the same winn
 | Step | Status |
 | --- | --- |
 | 1. Power cards and formulas | built, no change in the game yet |
+| 2. The referee | built, no change in the game yet |
 
 **Step 1** is `src/sim/clash-power.js`: the power card of a jet, what jets that meet do to each other, where two of them meet, and what goes on. `node perf/balance.mjs` plays all 105 pairs in 30 setups each. Its wins are the same as in the plan, and so are all 105 meeting points.
 
@@ -252,6 +253,14 @@ Jets that meet push, heat, cool and change each other, always with the same winn
 - **More force never makes a jet do worse.** In 200,000 random setups of three and four jets, none turned from ahead to behind as it got stronger. Its own push fell in 11 of 3.6 million steps, by at most 3.4%, with wide fans.
 - **Changed in the plan:** wear from several jets doesn't add up any more, only the largest part counts. Before, wet sand between sand and gravel had 639 of its push left at 80% force and 290 at full force. Now it has 944 and 1,196. Nothing changes for two jets.
 - **Good to know:** a jet that gets stronger can free one enemy from another, for example when it boils the water that cooled the lava. Those against it then gain more than 0.5% of all push there, in 0.4% of the steps.
+
+**Step 2** is `src/sim/referee.js`: the line of each jet, all places where lines meet, and what goes on from there as a line of its own. All 120 pairs at two forces and two distances meet where the formula says.
+
+- **Timings** on a cloud machine, one core, median of 2,000 ticks (`node perf/clash.mjs`): any five jets on a screen of 1720 x 650 cells take 0.09 to 0.13 ms, depending on how busy the machine is, two jets 0.02, and four through one point 0.06 to 0.08. The hardest setup there, five strong jets that cross in seven places, takes 0.17 to 0.25, so more than the 0.15 that the plan allows for five.
+- **Order and sides:** in 190,000 random setups of 2 to 5 jets, the mirrored setup always had the same places. In any order they are the same to the last digit.
+- **Rounds:** 97% need at most 4. About 1 of 1,000 setups uses all 12. Their answer is still always the same, but a meeting behind the last place can be missing.
+- **Gentle jets:** the place is at most 8.6 cells from the middle of the real drops, in 631 setups at 25 and 50% force.
+- **Problem:** in about 1 of 1,000 random setups a jet shares its drops among two places, and then one of them is gone again. The rest of its drops would fly on.
 
 ## How to run the timings
 

@@ -5,6 +5,7 @@ import { fly1, dragAt, pullOn } from './flight.js';
 import { isFalling } from './impact.js';
 import { bolt, beam, FULL } from './electric.js';
 import { shootLight, lightHits } from './light.js';
+import { CHUNK_BITS } from './chunks.js';
 
 const CELLS_PER_METER = 100, TICKS_PER_SECOND = 120;
 const NO_LIMIT = 1200; // ticks; falling particles always land long before this
@@ -96,41 +97,77 @@ export const BREAK_FROM = 0.008; // weaker hits than this never leave a mark
 // A jet coats what it hits with its own material. A layer this thin is looked through.
 const OWN_LAYER = 6; // cells
 
-// The first thing in the way of the middle of a jet, as { x, y }, or null. It flies like
-// one particle, see fly1.
+// Does this cell stop a jet? Drops that fall across it don't.
+export const isInTheWay = (w, x, y) => !OPEN[w.cells[y * w.width + x]] && !isFalling(w, y * w.width + x, y);
+
+// The way of one drop from the middle of a jet, for some ticks. It flies like a particle, see
+// fly1, until it leaves the world or one of these two returns true:
+//   meets(x, y, corner)   for each cell that is in the way. corner: it only got stuck between two
+//   ticked(x, y, speed)   after each tick
+// Returns the last place before that, and after how many ticks: { x, y, ticks }.
+export function follow(w, x, y, vx, vy, shot, ticks, meets, ticked) {
+    const { cells, width, height } = w;
+    const pull = pullOn(shot);
+    let cx = Math.floor(x), cy = Math.floor(y), speed = Math.sqrt(vx * vx + vy * vy), t = 0; // faster than hypot
+    for (; t < ticks; t++) {
+        const keep = 1 - dragAt(shot, speed);
+        vx *= keep;
+        vy = vy * keep + pull;
+        speed = Math.sqrt(vx * vx + vy * vy);
+        const toX = x + vx, toY = y + vy;
+        if (!isAllOpen(w, x, y, toX, toY)) {
+            const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy))));
+            for (let s = 1; s <= steps; s++) {
+                const tx = Math.floor(x + vx * s / steps), ty = Math.floor(y + vy * s / steps);
+                if (tx === cx && ty === cy) continue;
+                if (tx < 0 || tx >= width || ty >= height || (ty >= 0 && (
+                    (!OPEN[cells[ty * width + tx]] && isInTheWay(w, tx, ty) && meets(tx, ty, false)) ||
+                    (tx !== cx && ty !== cy && cy >= 0 && isInTheWay(w, tx, cy) && isInTheWay(w, cx, ty) && meets(tx, cy, true))))) {
+                    return { x: x + vx * (s - 1) / steps, y: y + vy * (s - 1) / steps, ticks: t + (s - 1) / steps };
+                }
+                cx = tx;
+                cy = ty;
+            }
+        }
+        x = toX;
+        y = toY;
+        cx = Math.floor(x);
+        cy = Math.floor(y);
+        if (ticked?.(x, y, speed)) return { x, y, ticks: t + 1 };
+    }
+    return { x, y, ticks: t };
+}
+// Is there nothing in any chunk between two places that could be in the way? Most of the way of a
+// jet is like that, and then nobody has to look at the cells.
+const SOLID = OPEN.reduce((all, open, type) => open ? all : all | 1 << type, 0); // kinds, see World.kinds
+function isAllOpen({ kinds, chunksX, width, height }, x, y, toX, toY) {
+    const left = Math.min(x, toX), right = Math.max(x, toX), low = Math.max(y, toY);
+    if (left < 0 || right >= width || low >= height) return false;
+    for (let cy = Math.max(0, Math.min(y, toY)) >> CHUNK_BITS; cy <= low >> CHUNK_BITS; cy++) {
+        for (let cx = left >> CHUNK_BITS; cx <= right >> CHUNK_BITS; cx++) if (kinds[cy * chunksX + cx] & SOLID) return false;
+    }
+    return true;
+}
+
+// The first thing in the way of the middle of a jet, as { x, y }, or null.
 export function firstHit(w, x, y, dx, dy, force, type, setting = 0.5) {
-    const { shot } = BY_ID[type], speed = speedFor(shot, force), { cells, width, height } = w;
-    const stops = (tx, ty) => !OPEN[cells[ty * width + tx]] && !isFalling(w, ty * width + tx, ty);
-    let vx = dx * speed, vy = dy * speed, cx = Math.floor(x), cy = Math.floor(y), coat = null, depth = 0;
+    const { shot } = BY_ID[type], speed = speedFor(shot, force);
     if (shot.light) {
         const at = lightHits(w, x, y, dx, dy);
         return at && hottestNear(w, at.x, at.y);
     }
-    const coated = () => coat && hottestNear(w, coat.x, coat.y);
     const most = shot.reach ? reachOf(shot, force, focusOf(force, setting)) / speed : shot.fuse ? shot.fuse[1] : NO_LIMIT;
-    for (let ticks = most; ticks > 0; ticks--) {
-        const keep = 1 - dragAt(shot, Math.hypot(vx, vy));
-        vx *= keep;
-        vy = vy * keep + pullOn(shot);
-        const steps = Math.max(1, Math.ceil(Math.max(Math.abs(vx), Math.abs(vy))));
-        for (let s = 0; s < steps; s++) {
-            x += vx / steps;
-            y += vy / steps;
-            const tx = Math.floor(x), ty = Math.floor(y);
-            if (tx === cx && ty === cy) continue;
-            if (tx < 0 || tx >= width || ty >= height) return coated();
-            if (ty >= 0) {
-                if (cells[ty * width + tx] === type && stops(tx, ty)) {
-                    coat ??= { x: tx, y: ty };
-                    if (++depth > OWN_LAYER) return coated();
-                } else if (stops(tx, ty)) return hottestNear(w, tx, ty);
-                if (tx !== cx && ty !== cy && cy >= 0 && stops(tx, cy) && stops(cx, ty)) return hottestNear(w, tx, cy);
-            }
-            cx = tx;
-            cy = ty;
+    let hit = null, coat = null, depth = 0;
+    follow(w, x, y, dx * speed, dy * speed, shot, most, (tx, ty, corner) => {
+        if (!corner && w.cells[ty * w.width + tx] === type) {
+            coat ??= { x: tx, y: ty };
+            return ++depth > OWN_LAYER;
         }
-    }
-    return coated();
+        hit = { x: tx, y: ty };
+        return true;
+    });
+    const at = hit ?? coat;
+    return at && hottestNear(w, at.x, at.y);
 }
 
 // A jet is wider than one cell, and never hits the same one for long.
