@@ -97,15 +97,19 @@ export function setupLockedJets(game, stage, showHint) {
     }
 
     function draw(view, jet, near) {
+        const { x, y, shown } = game.jetOnScreen(jet, box);
+        view.all.hidden = !shown;
+        if (!shown) return;
         const now = performance.now(), isOpen = open?.id === jet.id, line = isOpen && open.line, shows = near || isOpen;
         const touch = isOpen && open.touch, material = BY_ID[jet.type], small = !shows && now - view.since >= NEW_MS;
         const settled = view.offX !== null && view.offX === view.toX && view.offY === view.toY;
-        const state = [jet.x, jet.up, jet.angle, jet.force, game.cellSize, shows, line, touch, small, drag?.view === view, box.left, box.top, box.right, box.bottom].join();
+        const state = [jet.x, jet.up, jet.angle, jet.force, x, y, shows, line, touch, small, drag?.view === view, box.left, box.top, box.right, box.bottom].join();
         if (state === view.last && settled) return;
         view.last = state;
 
-        ({ x: view.x, y: view.y } = game.jetOnScreen(jet, box));
-        const { x, y } = view, at = (px, py) => `translate(${px}px, ${py}px) translate(-50%, -50%)`, color = cssColor(material);
+        view.x = x;
+        view.y = y;
+        const at = (px, py) => `translate(${px}px, ${py}px) translate(-50%, -50%)`, color = cssColor(material);
         view.all.classList.toggle('near', shows);
         view.all.classList.toggle('line', line);
         view.all.classList.toggle('touched', touch);
@@ -121,10 +125,10 @@ export function setupLockedJets(game, stage, showHint) {
 
         if (line) {
             const length = pullFor(jet.force, fullAt(view, back)), room = roomFor(view, back);
-            const shown = Math.min(length, Math.max(room, 2 * NO_FORCE_PX));
-            drawBand(view.band, view.end, x, y, back, shown, jet.force, color);
-            view.endX = x + Math.cos(back) * shown;
-            view.endY = y + Math.sin(back) * shown;
+            const seen = Math.min(length, Math.max(room, 2 * NO_FORCE_PX));
+            drawBand(view.band, view.end, x, y, back, seen, jet.force, color);
+            view.endX = x + Math.cos(back) * seen;
+            view.endY = y + Math.sin(back) * seen;
             view.length = length;
         }
 
@@ -160,7 +164,7 @@ export function setupLockedJets(game, stage, showHint) {
         let nearest = drag?.id, least = NEAR;
         if (mouse && !drag && !game.aim && !game.tools.stroke) for (const jet of jets) {
             const at = game.jetOnScreen(jet, box), far = Math.hypot(at.x - mouse.x, at.y - mouse.y);
-            if (far < least) { least = far; nearest = jet.id; }
+            if (at.shown && far < least) { least = far; nearest = jet.id; }
         }
         for (const jet of jets) {
             if (!views.has(jet.id)) views.set(jet.id, Object.assign(makeView(), { id: jet.id }));

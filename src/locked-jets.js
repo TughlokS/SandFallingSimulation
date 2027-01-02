@@ -21,16 +21,14 @@ export function changeJet(w, id, change) { w.jets = w.jets.map(jet => jet.id ===
 export function stopJet(w, id) { w.jets = w.jets.filter(jet => jet.id !== id); }
 export function stopJets(w) { w.jets = []; }
 
-// Where it is in the world. columns and rows are what the window shows of that. A jet that is
-// outside of them waits at the edge, and goes back once there is room.
-export function placeOf({ x, up }, w, columns, rows) {
-    return { x: Math.max(0, Math.min(columns - 0.01, x)), y: w.height - Math.max(0.01, Math.min(rows, up)) };
+// Where it is in the world, and never outside of it.
+export function placeOf({ x, up }, w) {
+    return { x: Math.max(0, Math.min(w.width - 0.01, x)), y: w.height - Math.max(0.01, Math.min(w.height, up)) };
 }
 
-// For some ticks. placeFor says where a jet is now, like placeOf. They take turns in going first,
-// so that all get some when the air is full.
-export function fireJets(w, ticks, placeFor) {
-    const { jets } = w, many = jets.length, places = jets.map(placeFor);
+// For some ticks. They take turns in going first, so that all get some when the air is full.
+export function fireJets(w, ticks) {
+    const { jets } = w, many = jets.length, places = jets.map(jet => placeOf(jet, w));
     for (let t = 0; t < ticks; t++) for (let k = 0; k < many; k++) {
         const turn = (k + w.steps) % many, jet = jets[turn], { x, y } = places[turn];
         shoot(w, x, y, Math.cos(jet.angle), Math.sin(jet.angle), jet.force, jet.type, jet.spread, t > 0);

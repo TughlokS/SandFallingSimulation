@@ -30,6 +30,8 @@ const GROUPS = [
     ]]],
     [['View', [
         [['G'], 'Grid'],
+        [['Ctrl + wheel'], 'Zoom at the mouse'],
+        [['Middle drag'], 'Move the view sideways'],
         [['H'], 'Heat view'],
         [['?'], 'This panel']
     ]], ['Time', [

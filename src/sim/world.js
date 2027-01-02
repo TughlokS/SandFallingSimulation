@@ -88,6 +88,7 @@ export class World {
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1), this.counts.subarray(ROOM, ROOM + 1)); // everything in the air, see flying.js
         this.locked = [];     // see jets
+        this.left = 0;        // where the view starts, in cells from the left edge, see view.js. Copies of the scene remember it
         this.sparks = [];     // lightning that waits for time to go on, see sparks.js
         if (joins === null) this.flying.makeRoom(0);
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
@@ -354,7 +355,7 @@ export class World {
         }
         copied.fill(1);
         this.lastChunks = chunks;
-        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets, sparks: this.sparks };
+        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets, sparks: this.sparks, left: this.left };
     }
 
     // null when the chunk is empty. Otherwise the number of particles, the packed particles row
@@ -421,17 +422,6 @@ export class World {
         for (let c = 0; c < this.chunkCount; c++) this.takeStock(c);
         this.warm.fill(1); // which chunks are warm is not saved, so look at all of them
         this.wakeAll();
-    }
-
-    // Would shrinking to this size cut off any particles?
-    losesParticles(width, height) {
-        const top = this.height - height;
-        for (let y = 0; y < this.height; y++) {
-            for (let x = y < top ? 0 : width; x < this.width; x++) {
-                if (this.cells[y * this.width + x] !== TYPE.EMPTY) return true;
-            }
-        }
-        return false;
     }
 
     resize(width, height) {

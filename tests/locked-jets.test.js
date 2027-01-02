@@ -18,7 +18,7 @@ const inAir = (w, type) => {
     for (let p = 0; p < n * SLOT; p += SLOT) if ((d[p + KIND] & ~SPENT) === type) all.push({ x: d[p + X], y: d[p + Y], vx: d[p + VX], vy: d[p + VY], look: d[p + SHADE], fuse: d[p + FUSE] });
     return all;
 };
-const fire = (w, ticks) => { fireJets(w, ticks, jet => placeOf(jet, w, w.width, w.height)); step(w, ticks); };
+const fire = (w, ticks) => { fireJets(w, ticks); step(w, ticks); };
 
 test('a locked jet goes on firing its own material from its place, the way it points', () => each((world, at) => {
     const w = world(600, 100), ticks = w.coarse ? 2 : 1;
@@ -104,19 +104,17 @@ test('clearing stops the jets, and undo brings them back', () => {
     assert.equal(w.jets.length, 1);
 });
 
-test('when the window changes, a jet keeps its place above the floor, and one that is cut off waits at the edge', () => {
+test('when the window changes, a jet keeps its place above the floor, and one outside of the world waits at its edge', () => {
     const w = make(200, 100), one = lockJet(w, jet({ x: 150, up: 80 }));
     const close = (got, x, y) => { assert.ok(Math.abs(got.x - x) < 1.1 && Math.abs(got.y - y) < 1.1, `${got.x}, ${got.y}`); };
-    close(placeOf(one, w, 200, 100), 150, 20);
+    close(placeOf(one, w), 150, 20);
     w.resize(300, 140);
     assert.equal(w.jets[0], one);
-    close(placeOf(one, w, 300, 140), 150, 60); // the floor is at 140 now
+    close(placeOf(one, w), 150, 60); // the floor is at 140 now
     w.resize(90, 50);
-    close(placeOf(one, w, 90, 50), 90, 0);
+    close(placeOf(one, w), 90, 0);
     w.resize(200, 100);
-    close(placeOf(one, w, 200, 100), 150, 20);
-    // Particles can keep the world larger than the window.
-    close(placeOf(one, w, 100, 40), 100, 60);
+    close(placeOf(one, w), 150, 20);
 });
 
 test('four strong jets all get their share of the air, and without jets there is as much room as ever', () => {

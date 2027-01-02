@@ -1,13 +1,17 @@
 // Mouse, pen and touch all arrive as pointer events, so there is one code path.
 
 import { nextMaterial } from '../tool-state.js';
+import { ZoomSteps } from '../view.js';
 
 const CLICK_MOVES = 4; // pixels that a middle click may move
+const LINE = 40; // pixels, for browsers whose wheel counts in lines
 
 // lock: lets the jet that is being aimed go on by itself
 export function setupPointer(game, stage, wheelTurned, lock) {
+    const zoom = new ZoomSteps();
     let active = null; // the pointer that is drawing
-    let middle = null;  // where the middle button went down, { id, x, y }
+    let middle = null;  // where the middle button went down, { id, x, y, left }, left is where the view was
+    let moving = false; // the middle button drags the view
     let locking = false; // the right button just locked a jet, so it opens no menu
 
     const cell = e => game.cellAt(e.clientX, e.clientY);
@@ -17,7 +21,7 @@ export function setupPointer(game, stage, wheelTurned, lock) {
         if (e.pointerType === 'touch' && active !== null && game.aim) return lock(); // a second finger
         if (e.button === 1 && active === null) {
             e.preventDefault();
-            middle = { id: e.pointerId, x: e.clientX, y: e.clientY };
+            middle = { id: e.pointerId, x: e.clientX, y: e.clientY, left: game.leftPixels };
             return stage.setPointerCapture(e.pointerId);
         }
         if (e.button !== 0 || active !== null) return;
@@ -30,8 +34,25 @@ export function setupPointer(game, stage, wheelTurned, lock) {
         game.beginStroke(x, y, e.shiftKey);
     });
 
+    // More than a click with the middle button moves the view, where part of the world is hidden.
+    const letGo = () => {
+        middle = null;
+        moving = false;
+        stage.classList.remove('moving');
+    };
+    function moveView(e) {
+        if (!(e.buttons & 4)) return letGo(); // another button is still down, so nothing else tells
+        if (!moving) {
+            if (Math.hypot(e.clientX - middle.x, e.clientY - middle.y) <= CLICK_MOVES) return;
+            if (!game.canMoveView) return letGo();
+            moving = true;
+            stage.classList.add('moving');
+        }
+        game.moveView(middle.left + middle.x - e.clientX);
+    }
+
     stage.addEventListener('pointermove', e => {
-        if (e.pointerId === middle?.id && Math.hypot(e.clientX - middle.x, e.clientY - middle.y) > CLICK_MOVES) middle = null;
+        if (e.pointerId === middle?.id) moveView(e);
         if (e.pointerId !== active) return;
         if (game.aim) return game.moveAim(e.clientX, e.clientY, e.shiftKey);
         if (game.probe) return game.moveProbe(e.clientX, e.clientY);
@@ -46,11 +67,11 @@ export function setupPointer(game, stage, wheelTurned, lock) {
     // A middle click picks what was under the mouse when it went down.
     stage.addEventListener('pointerup', e => {
         if (e.pointerId !== middle?.id || e.button !== 1) return;
-        const { x, y } = game.cellAt(middle.x, middle.y);
-        middle = null;
-        game.pickMaterialAt(x, y);
+        const { x, y } = game.cellAt(middle.x, middle.y), clicked = !moving;
+        letGo();
+        if (clicked) game.pickMaterialAt(x, y);
     });
-    for (const type of ['pointercancel', 'lostpointercapture']) stage.addEventListener(type, () => { middle = null; });
+    for (const type of ['pointercancel', 'lostpointercapture']) stage.addEventListener(type, letGo);
 
     const end = e => {
         if (e.pointerId !== active) return;
@@ -81,9 +102,14 @@ export function setupPointer(game, stage, wheelTurned, lock) {
         e.preventDefault();
         if (e.deltaY === 0) return;
         const down = e.deltaY > 0;
-        // Pinching a touchpad arrives as a wheel with Ctrl that nobody holds.
-        const pinch = e.ctrlKey && !game.tools.jetHeld;
-        if (e.altKey || pinch) return game.nudge(down ? -1 : 1);
+        if (e.altKey) return game.nudge(down ? -1 : 1);
+        if (e.ctrlKey) {
+            // Pinching a touchpad arrives as a wheel with Ctrl that nobody holds.
+            const pixels = e.deltaMode === 0 ? e.deltaY : e.deltaY * LINE, pinch = !game.tools.jetHeld;
+            const way = zoom.take(pixels, pinch, e.timeStamp);
+            if (way !== 0 && !middle) game.zoomAt(way, e.clientX);
+            return;
+        }
         game.setElement(nextMaterial(game.element, down ? 1 : -1));
         wheelTurned();
     }, { passive: false });

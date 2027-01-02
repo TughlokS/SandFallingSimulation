@@ -51,11 +51,13 @@ body {
     cursor: none;
     touch-action: none; /* fingers draw; they never scroll or zoom the page */
 }
+#stage.moving { cursor: grabbing; }
+#stage.moving ~ :is(#cursor, #cursor-label) { opacity: 0; }
 
 /* The floor stays at the bottom, and spare rows are cut off at the top. */
 #sim {
     position: absolute;
-    left: 0;
+    left: var(--from, 0px); /* set in game.js, where the view starts */
     bottom: 0;
     image-rendering: crisp-edges;
     image-rendering: pixelated;
@@ -72,7 +74,7 @@ body {
     inset: 0;
     pointer-events: none;
     background:
-        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left bottom / var(--cell) var(--cell),
+        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left var(--from, 0px) bottom / var(--cell) var(--cell),
         linear-gradient(to top, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left bottom / var(--cell) var(--cell);
 }
 
@@ -411,6 +413,10 @@ button kbd { display: none; } /* tips.js shows it with the name of the button */
 #cursor-label span:empty { display: none; }
 #cursor-label .reading { font-variant-numeric: tabular-nums; }
 #cursor-label .size:not(:empty) + .reading { padding-left: 8px; border-left: 1px solid var(--line); }
+#cursor-label:not(.zooming) .zoom, #cursor-label.zooming > :not(.zoom) { display: none; }
+#cursor-label .zoom { display: flex; align-items: center; gap: 6px; }
+#cursor-label.zooming .zoom svg { display: block; }
+#cursor-label.zooming.scaled { padding-bottom: 5px; }
 #cursor-label.probing { z-index: 12; opacity: 1; padding: 8px 14px; font-size: 14px; }
 #cursor-label.probing :is(svg, .size) { display: none; }
 #cursor-label.probing .reading { padding: 0; border: 0; }

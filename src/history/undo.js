@@ -27,11 +27,12 @@ export class UndoHistory {
         while (this.past.length > 1 && (this.past.length > MAX_ENTRIES || total > MAX_BYTES)) total -= bytes(this.past.shift(), this.past[0]);
     }
 
+    // Both return the scene that is back, or null.
     undo() { return this.swap(this.past, this.future); }
     redo() { return this.swap(this.future, this.past); }
 
     swap(from, to) {
-        if (from.length === 0) return false;
+        if (from.length === 0) return null;
         to.push(this.world.snapshot());
         const snap = from.pop(), w = this.world;
         // Saved on a bigger screen: make room first, so nothing is cut off.
@@ -39,7 +40,7 @@ export class UndoHistory {
             w.resize(Math.max(w.width, snap.width), Math.max(w.height, snap.height));
         }
         w.restore(snap);
-        return true;
+        return snap;
     }
 
     get canUndo() { return this.past.length > 0; }

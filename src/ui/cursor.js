@@ -2,10 +2,12 @@
 // mouse or pen. For touch, only the label shows, above a finger that holds the picker.
 
 import { TYPE, BY_KEY, BY_ID } from '../elements.js';
+import { CELL_SIZE } from '../tool-state.js';
 import { iconOf } from './library.js';
 import { makeHeatScale } from './heat-scale.js';
 
 export const READ_MS = 120; // what is measured changes no more often than this, so it can be read
+const ZOOM_MS = 500; // the label shows the zoom for this long after the last step
 const ABOVE_FINGER = 56; // pixels
 
 export const degrees = celsius => `${celsius < 0 ? '\u2212' : ''}${Math.abs(celsius).toLocaleString('en')} \u00b0C`;
@@ -63,6 +65,20 @@ export function setupCursor(game, stage) {
         labelSize.textContent = size ?? '';
         labelWidth = label.offsetWidth;
         dirty = true;
+    });
+
+    const zoomText = label.querySelector('.zoom b');
+    let zoomTimer = null;
+    const setZooming = on => {
+        label.classList.toggle('zooming', on);
+        labelWidth = label.offsetWidth;
+        dirty = true;
+    };
+    game.addEventListener('zoomed', () => {
+        zoomText.textContent = CELL_SIZE.short(game.cellSize);
+        setZooming(true);
+        clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(setZooming, ZOOM_MS, false);
     });
 
     // Returns true when the text changed.
