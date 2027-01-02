@@ -215,9 +215,36 @@ Sixteen small changes that Tughlok collected, built on the branch of the locked 
 - **Looks:** colorful icons for all tools, new pictures for smoke, steam and nitrogen, dark names on the buttons, a small color scale in the heat view, and locked jets that show only a circle away from the mouse.
 - **Lightning in a pause** waits as sparks and strikes when the game goes on.
 
-Not in it: zooming with Ctrl + wheel and dragging the view. That comes next, with a pull request of its own, and adds its two lines to the panel of shortcuts.
+Zooming with Ctrl + wheel and dragging the view came after it, see below.
 
 Nothing here runs inside of a step, so there are no new timings. 416 of 417 tests pass. "Water puts out burning wood under water" still fails with the usual seeds, with the same 40 of 64 pieces left as in step 2a.
+
+## Zoom at the mouse (2027-01-02, not a step of this plan)
+
+Number 10 of the small changes, on top of the others, as a pull request of its own. Waiting for Tughlok's test. No falling speed, temperature or reaction changes.
+
+- **Ctrl + wheel** changes the cell size one step at a time, and sideways what is under the mouse stays there. The floor stays at the bottom. A pinch on a touchpad adds up to the same steps. It changed the tool size before, and Ctrl + wheel the material.
+- **Middle drag** moves the view sideways while part of the world is hidden.
+- **Kept, not cut:** what goes out of view stays in the world, also where it is empty. The world only gets small again with Clear.
+- **Locked jets** fire from their place in the world at every zoom. Before, the edge of the window and the dock could push them.
+
+Timed on a cloud machine without a graphics card, in a 3440 x 1440 window, in ms:
+
+| | Before | After |
+| --- | --- | --- |
+| Full screen of falling sand at 0.5x: moving, rewind, picture | 49, 3.9, 10 | 48, 3.8, 10 |
+| Sand in the left quarter, falling, zoomed in to 1x | 8.8, 0.5, 1.7 | 8.9, 0.7, 1.7 |
+| The same at rest | 0.3, 0.1, 0.1 | 0.7, 0.2, 0.1 |
+| One zoom from 0.5x to 1x, and back | 24, 26 | 5, 1.5 |
+
+Zooming in and out keeps the size of the world now, so nothing has to be copied. Rewinding also goes on through it, and only starts anew when the world grows.
+
+420 of 421 tests pass. "Water puts out burning wood under water" still fails as before.
+
+Open choices, for Tughlok:
+
+- On a phone that is turned on its side and back, the world stays as wide as it was on its side, and what flows off the screen only shows after zooming out with the slider. Before, empty space was cut off.
+- A locked jet under the dock fires from there, while its dot stands beside the dock.
 
 ## How to run the timings
 
