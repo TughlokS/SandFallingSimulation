@@ -75,6 +75,11 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - The label beside it shows the tool, the picture of the material, the size, and what is under the cursor and how hot it is.
 - **In the heat view** the label is about what is under it: picture, name, temperature, and under them a 3px line in the colors of the heat view with a 9px dot at that temperature. All ten colors are equally far apart on it, and below -190 °C and above 1,300 °C the dot stays at the end. Over empty space it shows the tool as always. The card of Shift gets the same line at its bottom, and the label of a finger that holds the picker too. The three dots stay lit while the heat view is on. It has no numbers, to stay small.
 
+### 4.3.1 Lightning in a pause
+
+- Painting lightning while the game is paused leaves a spark for each strike that the brush would make: four cells in the colors of lightning, in a zigzag, with a soft blue glow of five cells around them. A drag leaves them along its way, 10 cells apart, or as far apart as a larger brush is wide. At most 12 wait, and the oldest goes first.
+- A spark stands still and doesn't blink. It is gone once its lightning has struck.
+
 ### 4.4 Cards about a material
 
 - **Small card,** 244px wide: picture, name, kind, rarity, and the temperatures where something happens to it, from hot to cold. The filled dot is where it is now, or where it usually is.
@@ -95,6 +100,10 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 ## 5. Approaches that were not chosen
 
+- **All shortcuts on the buttons while Alt is held:** the names show them already, and many shortcuts have no button. The panel has them all.
+- **Faded pills at locked jets:** hard to read with particles behind them.
+- **Tools as thin gray lines:** calm, but lifeless beside the pictures of the materials.
+- **Numbers on the scale of the heat view:** too large for a label at the mouse.
 - **Five group buttons** along the edge, each with its own small panel: one press less for each material, but more on the screen all the time.
 - **A library that is always open** beside the world: nothing to open, but it takes a third of the screen.
 - **Pixel art icons:** they match the world, but look busy next to a minimal dock.
