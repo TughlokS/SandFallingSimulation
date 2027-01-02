@@ -162,7 +162,7 @@ export class Game extends EventTarget {
     // shot goes on until the mouse is let go.
     holdJet(held) {
         if (held === this.tools.jetHeld) return;
-        this.tools.jetHeld = held;
+        this.tools.holdJet(held);
         this.changed();
     }
 
@@ -238,6 +238,7 @@ export class Game extends EventTarget {
     // --- Strokes. Positions are cells. ---
 
     beginStroke(x, y, shift) {
+        if (this.tools.tellsSolid()) this.dispatchEvent(new Event('cantshoot'));
         if (this.tool === 'picker') return this.pickAt(x, y, PICKS_WITHIN);
         if (this.tool === 'fill') {
             if (!canFill(this.world, x, y, this.paintType)) return;

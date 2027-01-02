@@ -34,6 +34,7 @@ game.addEventListener('cleared', () => {
     void canvas.offsetWidth; // restart the animation
     canvas.classList.add('shake');
 });
+game.addEventListener('cantshoot', () => showHint('Solids can\u2019t be shot'));
 game.addEventListener('nothingpicked', () => showHint('Nothing to pick here'));
 game.changed();
 

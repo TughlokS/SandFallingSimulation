@@ -59,6 +59,7 @@ export class ToolState {
     element = 'sand';
     last = null;      // the material before it, which X or a double tap brings back. None at first
     chosenAt = -Infinity;
+    told = false;     // that the material in hand can't be shot
     stroke = null;    // what is being drawn right now; it keeps the tool it began with
     settings = Object.fromEntries(Object.entries(SETTINGS).map(([tool, { start }]) => [tool, start]));
 
@@ -76,6 +77,7 @@ export class ToolState {
     get size() { return this.tool === 'jet' ? undefined : this.settings[this.tool]; }
 
     setTool(tool) {
+        if (!this.jetOn) this.told = false;
         this.jetPicked = tool === 'jet';
         if (!this.jetPicked) this.hand = tool;
     }
@@ -97,6 +99,7 @@ export class ToolState {
     choose(element, now) {
         this.putEraserAway();
         if (element === this.element) return;
+        this.told = false;
         if (now - this.chosenAt > PASSING_MS) this.last = this.element;
         this.element = element;
         this.chosenAt = now;
@@ -105,9 +108,22 @@ export class ToolState {
     // Back to the last material. Doing it again returns to this one.
     swap(now) {
         if (!this.last) return;
+        this.told = false;
         this.putEraserAway();
         [this.element, this.last] = [this.last, this.element];
         this.chosenAt = now;
+    }
+
+    holdJet(held) {
+        if (!this.jetOn) this.told = false;
+        this.jetHeld = held;
+    }
+
+    // True when a stroke begins that draws because the material can't be shot, but only the first
+    // time: the Shoot button can stay on while solids are drawn.
+    tellsSolid() {
+        if (!this.jetOn || this.tool !== 'brush' || this.told) return false;
+        return this.told = true;
     }
 
     // A few steps up or down for the tool in hand.

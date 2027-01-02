@@ -173,3 +173,24 @@ test('choosing a material keeps fill and the jet in hand, and a stroke of the er
     tools.stroke = null;
     assert.equal(tools.tool, 'brush');
 });
+
+test('it tells once that a solid can\'t be shot, until the jet or the material changes', () => {
+    const tools = new ToolState();
+    tools.choose('steel', 0);
+    assert.equal(tools.tellsSolid(), false); // the brush was meant
+    tools.setTool('jet');
+    assert.deepEqual([tools.tellsSolid(), tools.tellsSolid()], [true, false]);
+    tools.holdJet(true); // it is on already
+    tools.holdJet(false);
+    assert.equal(tools.tellsSolid(), false);
+    tools.choose('water', 0);
+    assert.equal(tools.tellsSolid(), false);
+    tools.choose('steel', 0);
+    assert.equal(tools.tellsSolid(), true);
+    tools.setTool('brush');
+    for (let n = 0; n < 2; n++) {
+        tools.holdJet(true);
+        assert.deepEqual([tools.tellsSolid(), tools.tellsSolid()], [true, false]);
+        tools.holdJet(false);
+    }
+});
