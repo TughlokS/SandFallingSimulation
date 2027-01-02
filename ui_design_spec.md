@@ -34,6 +34,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Tap:** the library stays open. A tap on a material picks it. A tap beside the library only closes it, and doesn't draw.
 - **Double tap** on the material button, or X, goes back to the last material. Materials that were only passed with the wheel don't count.
 - **Wheel:** turning it over the world goes to the next or the previous material. A strip beside the dock shows all of them in that order, with 24px icons and names, and the one in hand lit up. It goes away 0.5 s after the last turn. Where not all of them fit, it scrolls along. The mouse draws through it.
+- **Middle click** over the world takes the material under the mouse, if the mouse moves no more than 4px. Over empty space everything stays as it was.
 - Choosing a material in any of these ways puts the eraser away for the brush. Fill and the jet stay in hand.
 - **Search** looks at the start of every word in the name, other words for it (`aka`), the group, the filters, and what it turns into. With a mouse, the field is ready to type in. On a phone it isn't, or the keyboard would come up.
 - **Filters:** Hot, Cold, Burns, Conducts, Soaks and Shoots. They come from the values in `src/elements.js`. With several on, a material has to fit all of them.

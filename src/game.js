@@ -472,10 +472,15 @@ export class Game extends EventTarget {
 
     // reach is in pixels. Where there is nothing, everything stays as it was.
     pickAt(x, y, reach) {
+        if (this.pickMaterialAt(x, y, reach)) this.setTool('brush');
+    }
+
+    // Like choosing it in the library, so fill and the jet stay in hand. Returns false for nothing.
+    pickMaterialAt(x, y, reach = PICKS_WITHIN) {
         const at = nearest(this.world, x, y, this.cellsIn(reach));
-        if (!at) return this.dispatchEvent(new Event('nothingpicked'));
-        this.tools.choose(BY_ID[at.type].key, performance.now());
-        this.setTool('brush');
+        if (at) this.setElement(BY_ID[at.type].key);
+        else this.dispatchEvent(new Event('nothingpicked'));
+        return at !== null;
     }
     cellsIn(pixels) { return Math.max(1, Math.round(pixels / this.cellSize)); }
 

@@ -52,6 +52,7 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too, or press a tool and slide to change it in one move. Sizes and the material are kept for the next visit. |
 | `[` and `]`, or Alt + wheel | The same setting without the panel |
 | Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next. With the eraser in hand, choosing a material brings the brush back, here and everywhere else. |
+| Middle click | Take the material under the mouse |
 | X | Back to the last material, and again to return |
 | Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
 | Hold Ctrl | The jet, until you let go. Then the tool from before is back. A shot goes on without Ctrl until you let go of the mouse. The Shoot button keeps the jet on until you choose another tool. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The border of the pill beside the mouse fills up with the force. It also shows how hot the jet is, and a tag shows what it hits. |
