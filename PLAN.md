@@ -257,10 +257,12 @@ Jets that meet push, heat, cool and change each other, always with the same winn
 **Step 2** is `src/sim/referee.js`: the line of each jet, all places where lines meet, and what goes on from there as a line of its own. All 120 pairs at two forces and two distances meet where the formula says.
 
 - **Timings** on a cloud machine, one core, median of 2,000 ticks (`node perf/clash.mjs`): any five jets on a screen of 1720 x 650 cells take 0.09 to 0.13 ms, depending on how busy the machine is, two jets 0.02, and four through one point 0.06 to 0.08. The hardest setup there, five strong jets that cross in seven places, takes 0.17 to 0.25, so more than the 0.15 that the plan allows for five.
-- **Order and sides:** in 190,000 random setups of 2 to 5 jets, the mirrored setup always had the same places. In any order they are the same to the last digit.
+- **Order and sides:** in 250,000 random setups of 2 to 5 jets, the mirrored setup always had the same places. In any order they are the same to the last digit.
 - **Rounds:** 97% need at most 4. About 1 of 1,000 setups uses all 12. Their answer is still always the same, but a meeting behind the last place can be missing.
 - **Gentle jets:** the place is at most 8.6 cells from the middle of the real drops, in 631 setups at 25 and 50% force.
-- **Problem:** in about 1 of 1,000 random setups a jet shares its drops among two places, and then one of them is gone again. The rest of its drops would fly on.
+- **Jets through one point are one place**, however hard each one pushes. Before, they were sometimes one place, sometimes two and sometimes a ring, and 2% more force could change the winner: 12 times in 185,000 steps, now once in 220,000. That once isn't a jump: a stronger fire takes the cooling off another fire, which then wins. In 0.1% of such setups the lines are still two places.
+- **Two jets straight against each other, and one across them:** all three meet where the third one crosses. If its push there is less than 2% of theirs, it changes nothing for the two. At that limit the place jumps, but the winner stays the same in 150,000 steps.
+- **All drops of a jet are in its places.** When a place that had a share of them is gone, the others get it.
 
 ## How to run the timings
 

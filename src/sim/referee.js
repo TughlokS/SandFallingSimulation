@@ -16,8 +16,9 @@ const DEEP = 12;       // cells. Meetings as close as this are one place
 const REACH = 4;       // cells between the edges of two streams that still meet
 const MARGIN = 4;      // cells that a place is wider than the widest stream there
 const DRAW = 0.2;      // when less of three or more jets goes on, nothing does
-const NOTHING = 0.02;  // the same for two jets. What is left of equal ones is only rounding
+const NOTHING = 0.02;  // the same for two jets, and a third one this faint changes nothing for two straight against each other
 const MOST_ROUNDS = 12;
+const HEAD_ON = -0.9998; // jets aimed this straight at each other (about 1 degree) cross just anywhere
 const GLIDES = 8;      // cells per tick
 const FAR = 2000;      // cells that a line is long where there is no world
 const TINY = 1e-9;
@@ -107,22 +108,22 @@ function touch(a, b) {
     const beside = (a.width + b.width) / 2, reach = beside + REACH, [firstA] = a.ways, [firstB] = b.ways;
     if (isApart(a, b, reach)) return null;
     let first = null, nearest = null;
-    const found = (s, u, against) => { if (!first || s + u < first.s + first.u) first = { s, u, against }; };
+    const found = (s, u, along) => { if (!first || s + u < first.s + first.u) first = { s, u, along }; };
     for (const p of a.ways) {
         if (isApart(p, b, reach)) continue;
         for (const q of b.ways) {
             if (isApart(p, q, reach)) continue;
             // One that fires into another from behind, or beside its nozzle. Curves of two speeds
             // cross only far behind it.
-            if (p === firstA) { const u = fromNozzle(p, q, beside); if (u >= 0) found(p.at, u, false); }
-            if (q === firstB) { const s = fromNozzle(q, p, beside); if (s >= 0) found(s, q.at, false); }
-            const along = p.dx * q.dx + p.dy * q.dy, across = p.dx * q.dy - p.dy * q.dx, against = along < -TINY;
+            if (p === firstA) { const u = fromNozzle(p, q, beside); if (u >= 0) found(p.at, u, 1); }
+            if (q === firstB) { const s = fromNozzle(q, p, beside); if (s >= 0) found(s, q.at, 1); }
+            const along = p.dx * q.dx + p.dy * q.dy, across = p.dx * q.dy - p.dy * q.dx;
             const ex = q.x - p.x, ey = q.y - p.y;
             if (Math.abs(across) > TINY) {
                 const s = (ex * q.dy - ey * q.dx) / across, u = (ex * p.dy - ey * p.dx) / across;
-                if (s >= -TINY && u >= -TINY && s <= p.cells + TINY && u <= q.cells + TINY) { found(p.at + Math.max(0, s), q.at + Math.max(0, u), against); continue; }
+                if (s >= -TINY && u >= -TINY && s <= p.cells + TINY && u <= q.cells + TINY) { found(p.at + Math.max(0, s), q.at + Math.max(0, u), along); continue; }
             }
-            if (!against) continue;
+            if (along >= -TINY) continue;
             // They pass each other. The closest two spots are at an end of one of them.
             const onA = ex * p.dx + ey * p.dy, onB = -(ex * q.dx + ey * q.dy);
             for (const [onP, onQ] of [[0, onB], [p.cells, onB + p.cells * along], [onA, 0], [onA + q.cells * along, q.cells]]) {
@@ -131,7 +132,7 @@ function touch(a, b) {
                 if (far > reach || (nearest && far >= nearest.far)) continue;
                 // Two nozzles that fire away from each other don't meet.
                 if (far > TINY && p === firstA && q === firstB && s === 0 && u === 0) continue;
-                nearest = { s: p.at + s, u: q.at + u, against, far };
+                nearest = { s: p.at + s, u: q.at + u, along: -1, far };
             }
         }
     }
@@ -158,13 +159,13 @@ function isOpen(w, p, q) {
     return true;
 }
 
-// Where two lines meet: { a, b, s, u, x, y, weight }, with s and u in cells along a and b, or null.
+// Where two lines meet: { a, b, s, u, x, y, weight, cross }, with s and u in cells along a and b, or null.
 function meeting(a, b, w) {
     const at = touch(a, b);
     if (!at) return null;
     let { s, u } = at;
     const spots = s => [spotAt(a, s), spotAt(b, at.s + at.u - s)];
-    if (at.against) {
+    if (at.along < -TINY) {
         // Where both push the same, but only as far as both lines go and are within reach.
         const cells = s + u, [one, two] = react([a, b]), within = (a.width + b.width) / 2 + REACH + TINY;
         s = meetAt({ left: a.push * one.kept, grip: a.grip }, { left: b.push * two.kept, grip: b.grip }, cells);
@@ -182,7 +183,16 @@ function meeting(a, b, w) {
     // In the middle, or nearer to the stronger one.
     const one = pushAt(a, s) + TINY, two = pushAt(b, u) + TINY, weight = one + two;
     const x = (p.x * one + q.x * two) / weight, y = (p.y * one + q.y * two) / weight;
-    return y < 0 ? null : { a, b, s, u, x, y, weight }; // nobody sees what flies above the screen
+    // Jets that go through one point meet in one place, however far the stronger ones push the
+    // others back there. So a meeting also knows where the two lines themselves cross. What goes on
+    // from a place often flies almost beside another line, and where those cross says nothing.
+    let cross = { s, u, x, y };
+    const isOwn = a.seats.length === 1 && b.seats.length === 1, isHeadOn = at.along <= HEAD_ON;
+    if (isOwn && !isHeadOn) {
+        const [p, q] = spots(at.s);
+        cross = { s: at.s, u: at.u, x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    }
+    return y < 0 ? null : { a, b, s, u, x, y, weight, cross, own: isOwn && isHeadOn ? cross : null }; // nobody sees what flies above the screen
 }
 
 // --- All of them ---
@@ -202,6 +212,20 @@ function solve(group, w) {
     x /= weight;
     y /= weight;
     ins.forEach((line, i) => { half = Math.max(half, line.wide + line.turn * spots[i]); });
+    // Every stream has to get there. Where two of them would push the place out of the way of a
+    // third, it stays closer to where they cross.
+    if (ins.length > 2) {
+        const from = ins.map(line => Math.min(...group.map(m => crossOn(m, line)))), to = [...spots], far = { x, y };
+        let cx = 0, cy = 0;
+        for (const { cross } of group) { cx += cross.x / group.length; cy += cross.y / group.length; }
+        const pull = share => { x = cx + (far.x - cx) * share; y = cy + (far.y - cy) * share; ins.forEach((_, i) => { spots[i] = from[i] + (to[i] - from[i]) * share; }); };
+        const isHit = () => ins.every((line, i) => { const p = spotAt(line, spots[i]), { dx, dy } = wayAt(line, spots[i]); return Math.abs((x - p.x) * dy - (y - p.y) * dx) <= half; });
+        if (!isHit()) {
+            let near = 0, out = 1;
+            for (let n = 0; n < 16; n++) { const share = (near + out) / 2; pull(share); if (isHit()) near = share; else out = share; }
+            pull(near);
+        }
+    }
     const ways = ins.map((line, i) => wayAt(line, spots[i]));
     const pushes = ins.map((line, i) => pushAt(line, spots[i]) * met[i].kept / line.shares);
     const on = goOn(ins.map(({ speed }, i) => ({ push: pushes[i], dx: ways[i].dx, dy: ways[i].dy, speed })));
@@ -209,12 +233,12 @@ function solve(group, w) {
     const most = new Map();
     ins.forEach((line, i) => met[i].reacted.forEach(({ card: { flow, choke, wear }, hot, cold }, k) => {
         const seat = line.seats[k], drops = flow / line.shares;
-        if (!(most.get(seat)?.drops >= drops)) most.set(seat, { drops, answer: { hot, cold, choke, wear, part: 1 / line.shares } });
+        if (!(most.get(seat)?.drops >= drops)) most.set(seat, { line, drops, answer: { hot, cold, choke, wear, part: 1 / line.shares } });
     }));
     const seats = [...most.keys()], answers = [...most.values()].map(({ answer }) => answer), cards = [];
     if (on.share < (seats.length > 2 ? DRAW : NOTHING)) on.share = on.dx = on.dy = 0;
     const place = { x, y, half: half + MARGIN / 2, seats, answers, ...on, part: Math.min(...answers.map(({ part }) => part)) };
-    const solved = { place, group, ins, spots, out: null, key: ins.map(({ key }) => key).sort().join('+') };
+    const solved = { place, group, ins, spots, from: [...most.values()].map(({ line }) => line), out: null, key: ins.map(({ key }) => key).sort().join('+') };
     if (on.share === 0) return solved;
     // The strongest stream says how the rest flies on. Equal ones may differ by a rounding.
     let best = 0;
@@ -240,8 +264,29 @@ function solve(group, w) {
     return solved;
 }
 
-// Are two meetings close to each other, or close on a line that both have?
-const isTogether = (m, o) => dist(m.x - o.x, m.y - o.y) <= DEEP || Math.abs(m.s - spotOn(o, m.a)) <= DEEP || Math.abs(m.u - spotOn(o, m.b)) <= DEEP;
+const crossOn = (m, line) => m.a === line ? m.cross.s : m.b === line ? m.cross.u : Infinity;
+// Do the lines of two meetings cross in the same spot?
+const sameCross = ({ a, b, cross }, o) => dist(cross.x - o.cross.x, cross.y - o.cross.y) <= DEEP || Math.abs(cross.s - crossOn(o, a)) <= DEEP || Math.abs(cross.u - crossOn(o, b)) <= DEEP;
+// Two jets straight against each other cross all along. If others go through both of them in one
+// spot, all meet there: in the one closest to where the two meet, or in none if two are as close.
+// A faint one changes nothing for them.
+function crossHeadOn(meetings) {
+    const all = meetings.filter(({ a, b, own }) => !own && a.seats.length === 1 && b.seats.length === 1);
+    for (const m of meetings) if (m.own) {
+        const { a, b, own } = m, spots = [];
+        for (const one of all) for (const two of all) {
+            const c = one.a === a ? one.b : one.b === a ? one.a : null;
+            if (!c || !(two.a === b && two.b === c || two.b === b && two.a === c)) continue;
+            const s = crossOn(one, a), u = crossOn(two, b), x = (one.cross.x + two.cross.x) / 2, y = (one.cross.y + two.cross.y) / 2;
+            if (dist(one.cross.x - two.cross.x, one.cross.y - two.cross.y) > DEEP || pushAt(c, (crossOn(one, c) + crossOn(two, c)) / 2) < NOTHING * Math.max(pushAt(a, s), pushAt(b, u))) continue;
+            spots.push({ s, u, x, y, far: dist(x - own.x, y - own.y) });
+        }
+        const best = spots.reduce((best, spot) => best && best.far <= spot.far ? best : spot, null);
+        m.cross = !best || spots.some(({ x, y, far }) => far < best.far + DEEP && dist(x - best.x, y - best.y) > DEEP) ? own : best;
+    }
+}
+// If not, are they close to each other anyway, or close on a line that both have?
+const isTogether = (m, o) => sameCross(m, o) || dist(m.x - o.x, m.y - o.y) <= DEEP || Math.abs(m.s - spotOn(o, m.a)) <= DEEP || Math.abs(m.u - spotOn(o, m.b)) <= DEEP;
 function groupsOf(meetings) {
     const left = new Set(meetings), groups = [];
     for (const m of left) {
@@ -317,8 +362,9 @@ export function referee(lines, w = null) {
             for (const { line, many } of spare) { trimmed.add(line.key); share(line, many); }
             continue;
         }
-        // Those that come first on both of their lines are solved first.
-        const before = new Map(meetings.map(m => [m, meetings.filter(o => (m.a.shares === 1 && spotOn(o, m.a) < m.s - DEEP) || (m.b.shares === 1 && spotOn(o, m.b) < m.u - DEEP))]));
+        crossHeadOn(meetings);
+        // Those that come first on both of their lines are solved first, with all that cross in the same spot.
+        const before = new Map(meetings.map(m => [m, meetings.filter(o => ((m.a.shares === 1 && spotOn(o, m.a) < m.s - DEEP) || (m.b.shares === 1 && spotOn(o, m.b) < m.u - DEEP)) && !sameCross(m, o))]));
         let ready = meetings.filter(m => before.get(m).length === 0), ring = 0;
         if (!ready.length) { ring = rounds + 1; ready = ringsOf(meetings, before); }
         // A line that ended further on: that place is solved again, once. After that both share the
@@ -353,7 +399,17 @@ export function referee(lines, w = null) {
             if (one.out) enter(one.out);
         }
     }
-    for (const line of live) if (line.places.length) line.length = endOf(line);
+    for (const line of live) if (line.places.length) {
+        line.length = endOf(line);
+        // A place may be gone that had a share of this line. The others get what is left of it, so
+        // that no drop flies on.
+        if (line.places.length === line.shares) continue;
+        line.shares = line.places.length;
+        for (const { place, from } of line.places) {
+            place.answers.forEach((answer, i) => { if (from[i] === line) answer.part = 1 / line.shares; });
+            place.part = Math.min(...place.answers.map(({ part }) => part));
+        }
+    }
     return { places: solved.map(({ place }) => place), lines: [...live], rounds };
 }
 

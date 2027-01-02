@@ -289,6 +289,77 @@ test('R3: every setup is solved within 12 rounds, with one answer for each jet',
     t.diagnostic(`R3: at most ${most} rounds, which ${cut} of 4,000 took`);
 });
 
+test('jets through one point meet in one place, whatever their force', () => {
+    const through = (jets, force) => jets.map(([type, cells, degrees, usual, spread], seat) => line(seat, type,
+        450 - Math.cos(degrees * RAD) * cells, 450 - Math.sin(degrees * RAD) * cells, degrees, { force: seat ? usual : force, spread }));
+    // With a bit more force, these were now one place, then two or a ring of three, and the winner changed.
+    const changed = [
+        [0.6, [[FIRE, 324, 109, 0.6, 0.2], [WATER, 235, 112, 0.54, 0.92], [21, 98, -59, 0.25, 0.7]]],
+        [0.46, [[9, 192, 123, 0.46, 0.28], [17, 335, -68, 0.42, 0.76], [11, 58, -46, 0.12, 0.32]]],
+        [0.86, [[13, 130, -178, 0.86, 0.64], [11, 214, 163, 0.37, 0.31], [16, 328, -34, 0.52, 0.29]]],
+        [0.3, [[21, 131, 143, 0.3, 0.34], [13, 85, 152, 0.34, 0.46], [7, 97, -25, 0.56, 0.56]]]
+    ];
+    for (const [usual, jets] of changed) {
+        const angle = jets[0][2] * RAD;
+        let before = null;
+        for (let force = usual - 0.12; force < usual + 0.1; force += 0.005) {
+            const what = `${nameOf(jets.map(([type]) => type))} at ${force.toFixed(3)}`, place = only(judge(through(jets, force)), what);
+            assert.equal(seatsOf(place), '0,1,2', what);
+            const ahead = place.share * (place.dx * Math.cos(angle) + place.dy * Math.sin(angle));
+            // From a draw to a fifth of the drops is the largest step there may be.
+            if (before !== null) assert.ok(ahead > before - 0.02 && ahead < before + 0.25, `${what}: from ${before} to ${ahead}`);
+            before = ahead;
+        }
+    }
+    const rand = numbers(12);
+    for (let n = 0; n < 1500; n++) {
+        const turn = rand() * 360, next = 45 + rand() * 80, jets = [0, next, 180 + next / 2 + (rand() - 0.5) * 20].map(degrees =>
+            [ORDINARY[Math.floor(rand() * ORDINARY.length)], 60 + rand() * 240, turn + degrees, 0.25 + 0.75 * rand(), rand()]);
+        assert.equal(seatsOf(only(judge(through(jets, jets[0][3])), `setup ${n}`)), '0,1,2', `setup ${n}`);
+    }
+});
+
+test('two jets straight against each other and one across them meet in one place, that all three get to', () => {
+    const rand = numbers(7), any = () => [ORDINARY[Math.floor(rand() * ORDINARY.length)], 60 + rand() * 240, 0.25 + 0.5 * rand()];
+    let winners = 0;
+    for (let n = 0; n < 1200; n++) {
+        // Exactly against each other, or nearly so.
+        const jets = [any(), any(), any()], turns = [0, 180 + n % 4, 60 + rand() * 60], cards = jets.map(([type, , force]) => cardOf(type, force, USUAL));
+        const pushes = jets.map(([, cells], i) => cards[i].push / (1 + cells / cards[i].grip));
+        if (pushes[2] < 0.1 * Math.max(...pushes)) continue; // a faint one changes nothing for the others
+        let before = null;
+        for (let more = 1; more < 1.3; more += 0.03) {
+            const what = `setup ${n} with ${more.toFixed(2)} of the force`, lines = jets.map(([type, cells, force], i) => line(i, type, 450 - Math.cos(turns[i] * RAD) * cells, 450 - Math.sin(turns[i] * RAD) * cells, turns[i], { force: i ? force : force * more }));
+            const place = only(judge(lines), what), ahead = place.share * place.dx;
+            assert.equal(seatsOf(place), '0,1,2', what);
+            for (const turn of turns) assert.ok(Math.abs((place.x - 450) * Math.sin(turn * RAD) - (place.y - 450) * Math.cos(turn * RAD)) <= place.half, `${what}: a jet misses the place`);
+            assert.ok(!(before > 0.03 && ahead < -0.03), `${what}: from ${before} to ${ahead}`);
+            before = ahead;
+            winners += place.share > 0;
+        }
+    }
+    assert.ok(winners > 2000, `only ${winners}`);
+});
+
+test('R3: a jet that loses a place on the way still has all its drops in the others', () => {
+    // Each of these lines shared its drops among two places, and then one of the two was gone.
+    for (const [seat, jets] of [
+        [3, [[8, 327, 272, 56, 0.75], [9, 413, 622, 276, 0.35], [13, 100, 506, 351, 0.2], [13, 628, 350, 151, 0.65]]],
+        [1, [[21, 379, 304, 68, 0.7], [14, 464, 700, 264, 0.8], [7, 675, 556, 206, 0.25], [17, 174, 283, 29, 0.15]]],
+        [2, [[13, 550, 529, 212, 1], [14, 324, 416, 9, 0.95], [21, 606, 260, 133, 0.55], [11, 379, 642, 286, 0.35]]],
+        [0, [[17, 601, 473, 185, 0.2], [9, 353, 430, 5, 0.75], [12, 528, 532, 230, 0.6], [9, 671, 293, 144, 0.8]]]
+    ]) {
+        const { places, lines } = referee(jets.map(([type, x, y, degrees, force], i) => line(i, type, x, y, degrees, { force })));
+        const own = lines.find(({ seats }) => seats.length === 1 && seats[0] === seat), its = own.places.map(({ place }) => place);
+        assert.ok(its.length > 0 && its.every(place => places.includes(place)));
+        close(its.reduce((sum, { seats, answers }) => sum + answers[seats.indexOf(seat)].part, 0), 1, 1e-9, `jet ${seat} of ${nameOf(jets.map(([type]) => type))}`);
+    }
+    // Wherever a line goes to, the parts of it add up.
+    const rand = numbers(4);
+    for (let n = 0; n < 3000; n++) for (const one of referee(straightLines(randomJets(rand, 4 + n % 2, 450, 450))).lines)
+        assert.ok(!one.places.length || one.places.length === one.shares, `setup ${n}: ${one.places.length} places for ${one.shares} parts`);
+});
+
 test('R3: a jet that is cut before the place it had is solved again', () => {
     // Water and sand join and go on to the right. Before they were solved, lava and oil met.
     const lines = [line(0, WATER, 300, 400, 45), line(1, SAND, 300, 600, 315), line(2, LAVA, 600, 200, 90), line(3, OIL, 600, 900, 270)];
