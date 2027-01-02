@@ -49,8 +49,8 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
 | ? | All shortcuts at a glance, also behind the three dots. A click beside the panel closes it, and meanwhile the shortcuts work, so you can try them. |
 | G | Grid |
-| Ctrl + wheel | Zoom toward the mouse, as with the slider of the grid. The floor stays at the bottom. What goes out of view stays in the world, so zooming back out shows the same scene. A pinch on a touchpad does it too. |
-| Middle drag | Move the view sideways while part of the world is hidden |
+| Ctrl + wheel | Zoom toward the mouse, as with the slider of the grid. The floor stays at the bottom. The edges of the screen are the walls. What is outside of them stands still, and zooming back out shows the whole scene again. A pinch on a touchpad does it too. |
+| Middle drag | Move the view sideways while part of the scene is hidden. The walls move along. |
 | H | Heat view: blue is cold, red to white is hot |
 | Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too, or press a tool and slide to change it in one move. Sizes and the material are kept for the next visit. |
 | `[` and `]`, or Alt + wheel | The same setting without the panel |
