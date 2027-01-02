@@ -10,6 +10,7 @@ import { CHUNK } from '../sim/world.js';
 import { TABLES as C } from './colors.js';
 import { HALO, drawStreaks, drawCharge } from './streaks.js';
 import { Renderer } from './renderer.js';
+import { BLOCK, SPREAD, SPREAD_SUM } from './shine.js';
 
 // All tables of colors in one texture, one after the other.
 const TABLE_WIDTH = 1024;
@@ -27,6 +28,7 @@ addTable('MOLTEN', C.MOLTEN);
 addTable('HEAT', C.HEAT);
 addTable('STEAM', C.THINS[TYPE.STEAM]);
 addTable('NITROGEN', C.THINS[TYPE.NITROGEN]);
+addTable('SHEDS', C.SHEDS);
 addTable('GLOWING', C.GLOWING.flatMap(table => [...table])); // last, one table per type
 
 const float = v => Number.isInteger(v) ? `${v}.0` : `${v}`;
@@ -50,6 +52,13 @@ void main() {
     gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0, 1);
 }`;
 
+// Which step of a table a value falls on.
+const LEVEL = `
+int level(float v, float dark, float bright, int levels) {
+    return v >= bright ? levels - 1 : v <= dark ? 0 : int((v - dark) * float(levels - 1) / (bright - dark));
+}`;
+const GLOW_LEVEL = `level(degrees, ${float(C.GLOWS_FROM)}, ${float(C.GLOWS_FULLY)}, ${C.GLOW_LEVELS})`;
+
 // The same choices as paint, paintHeat, liveColor, glow, stain and heatColor make.
 const colors = flicker => `#version 300 es
 precision highp float; precision highp int; precision highp usampler2D; precision highp isampler2D;
@@ -68,9 +77,7 @@ ${flicker}
 bool isOneOf(uint types, int type) { return (types >> type & 1u) != 0u; }
 vec4 look(int at) { return texelFetch(table, ivec2(at % ${TABLE_WIDTH}, at / ${TABLE_WIDTH}), 0); }
 vec4 pack(vec3 c) { return vec4(floor(clamp(c, 0.0, 255.0)) / 255.0, 1); }
-int level(float v, float dark, float bright) {
-    return v >= bright ? ${C.LEVELS - 1} : v <= dark ? 0 : int((v - dark) * ${float(C.LEVELS - 1)} / (bright - dark));
-}
+${LEVEL}
 
 vec4 heatColor(int type, float degrees) {
     int k = int((clamp(degrees, limits[type].x, limits[type].y) - ${float(C.HEAT_FROM)}) / ${float(C.HEAT_STEP)});
@@ -79,9 +86,9 @@ vec4 heatColor(int type, float degrees) {
 
 vec4 liveColor(int type, int life, int shade, float degrees, int f) {
     if (type == ${TYPE.STEAM} || type == ${TYPE.NITROGEN})
-        return look((type == ${TYPE.STEAM} ? ${starts.STEAM} : ${starts.NITROGEN}) + level(float(life), 0.0, ${float(C.THINS_FROM)}) * ${SHADES} + shade);
-    if (type == ${TYPE.LAVA}) return look(${starts.LAVA} + level(degrees, ${float(C.LAVA_DARK)}, ${float(C.LAVA_BRIGHT)}) * ${SHADES} + max(0, shade - (f >> 1)));
-    if (type == ${TYPE.MOLTEN_METAL}) return look(${starts.MOLTEN} + level(degrees, ${float(C.MOLTEN_DARK)}, ${float(C.MOLTEN_BRIGHT)}) * ${SHADES} + max(0, shade - (f >> 1)));
+        return look((type == ${TYPE.STEAM} ? ${starts.STEAM} : ${starts.NITROGEN}) + level(float(life), 0.0, ${float(C.THINS_FROM)}, ${C.LEVELS}) * ${SHADES} + shade);
+    if (type == ${TYPE.LAVA}) return look(${starts.LAVA} + level(degrees, ${float(C.LAVA_DARK)}, ${float(C.LAVA_BRIGHT)}, ${C.LEVELS}) * ${SHADES} + max(0, shade - (f >> 1)));
+    if (type == ${TYPE.MOLTEN_METAL}) return look(${starts.MOLTEN} + level(degrees, ${float(C.MOLTEN_DARK)}, ${float(C.MOLTEN_BRIGHT)}, ${C.LEVELS}) * ${SHADES} + max(0, shade - (f >> 1)));
     float g = float(f);
     if (type == ${TYPE.FIRE}) return pack(life > 80 ? vec3(255, 235.0 + g, 90.0 + g) : life > 40 ? vec3(255, 95.0 + g, f >> 1) : vec3(145.0 + g, 10.0 + g, 10));
     if (type == ${TYPE.ELECTRIC}) return pack(f < 6 ? vec3(240, 250, 255) : f < 14 ? vec3(110, 200, 255) : vec3(50.0 + 2.0 * g, 60.0 + 2.0 * g, 215.0 + g));
@@ -105,9 +112,9 @@ void main() {
     if (isOneOf(${bits(t => C.ALWAYS_LIVE[t])}, type) || (isOneOf(${bits(t => C.LIVE[t])}, type) && life > 0)) {
         result = liveColor(type, life, shade, degrees, int(flicker(uvec2(at))));
     } else if (degrees > ${float(C.GLOWS_FROM)} && isOneOf(${bits(t => CAP[t] !== 0)}, type)) {
-        int hot = level(degrees, ${float(C.GLOWS_FROM)}, ${float(C.GLOWS_FULLY)});
-        if (hot > ${C.LEVELS / 2}) shade = (int(flicker(uvec2(at))) * ${SHADES}) >> 5;
-        result = look(${starts.GLOWING} + (type * ${C.LEVELS} + hot) * ${SHADES} + shade);
+        int hot = ${GLOW_LEVEL};
+        if (hot >= ${C.SHIMMERS_FROM}) shade += (((int(flicker(uvec2(at))) * ${SHADES}) >> 5) - shade) * (hot - ${C.SHIMMERS_FROM}) / ${C.GLOW_LEVELS - C.SHIMMERS_FROM};
+        result = look(${starts.GLOWING} + (type * ${C.GLOW_LEVELS} + hot) * ${SHADES} + shade);
     } else if (life < 0 && isOneOf(${bits(t => POROUS[t])}, type)) {
         bool oily = life < ${-OILY};
         int soaked = oily ? type + ${IN_OIL} : type;
@@ -115,6 +122,64 @@ void main() {
         result = look(${starts.STAIN} + (soaked * ${C.STAINS} + k) * ${SHADES} + shade);
     } else result = look(${starts.PALETTE} + type * ${SHADES} + shade);
 }`;
+
+// The soft light around hot things, in the same steps as in shine.js. Its small pictures start
+// with the top row. First what every block of a changed chunk sheds.
+const SHED_RECTS = `#version 300 es
+layout(location = 0) in ivec4 rect; // cells
+uniform ivec2 size; // blocks
+void main() {
+    ivec4 blocks = (rect + ${BLOCK - 1}) / ${BLOCK};
+    vec2 at = vec2((gl_VertexID & 1) == 0 ? blocks.x : blocks.z, (gl_VertexID & 2) == 0 ? blocks.y : blocks.w) / vec2(size);
+    gl_Position = vec4(at * 2.0 - 1.0, 0, 1);
+}`;
+const SHED = `#version 300 es
+precision highp float; precision highp int; precision highp usampler2D;
+uniform usampler2D cells;
+uniform sampler2D temps, table;
+out vec4 result;
+${LEVEL}
+void main() {
+    ivec2 corner = ivec2(gl_FragCoord.xy) * ${BLOCK}, end = min(corner + ${BLOCK}, textureSize(cells, 0));
+    vec3 sum = vec3(0);
+    for (int y = corner.y; y < end.y; y++) for (int x = corner.x; x < end.x; x++) {
+        float degrees = texelFetch(temps, ivec2(x, y), 0).r;
+        if (degrees <= ${float(C.GLOWS_FROM)}) continue;
+        int at = ${starts.SHEDS} + int(texelFetch(cells, ivec2(x, y), 0).r) * ${C.GLOW_LEVELS} + ${GLOW_LEVEL};
+        sum += texelFetch(table, ivec2(at % ${TABLE_WIDTH}, at / ${TABLE_WIDTH}), 0).rgb;
+    }
+    result = vec4(floor(sum * 255.0 / ${float(BLOCK * BLOCK)} + 0.01) / 255.0, 1);
+}`;
+const WHOLE = `#version 300 es
+void main() { gl_Position = vec4((gl_VertexID & 1) == 0 ? -1 : 3, (gl_VertexID & 2) == 0 ? -1 : 3, 0, 1); }`;
+// Then the blur, once sideways and once up and down.
+const BLUR = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D from;
+uniform ivec2 way;
+out vec4 result;
+const float shares[${SPREAD.length}] = float[](${SPREAD.map(float).join(', ')});
+void main() {
+    ivec2 at = ivec2(gl_FragCoord.xy), size = textureSize(from, 0);
+    vec3 sum = texelFetch(from, at, 0).rgb * shares[0];
+    for (int far = 1; far < ${SPREAD.length}; far++) {
+        ivec2 a = at - far * way, b = at + far * way;
+        if (a.x >= 0 && a.y >= 0) sum += texelFetch(from, a, 0).rgb * shares[far];
+        if (b.x < size.x && b.y < size.y) sum += texelFetch(from, b, 0).rgb * shares[far];
+    }
+    result = vec4(floor(sum * 255.0 / ${float(SPREAD_SUM)} + 0.01) / 255.0, 1);
+}`;
+// Then it is laid over the picture. What is bright already gets less of it.
+const LAY = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D from;
+uniform ivec2 size;
+out vec4 result;
+void main() {
+    vec2 at = vec2(gl_FragCoord.x, float(size.y) - gl_FragCoord.y) / ${float(BLOCK)};
+    result = vec4(texture(from, at / vec2(textureSize(from, 0))).rgb, 0);
+}`;
+const SHED_UNIT = 6, SHINE_UNIT = 8; // where the small pictures are, with the half blurred one between
 
 // Light on top, a point for every cell. A glowing one is three cells wide.
 const HALO_BIT = 1 << 31;
@@ -206,6 +271,16 @@ export class CardRenderer {
         this.coloring = program(gl, RECTS, colors(this.flicker));
         this.lighting = program(gl, LIGHT_POINTS, LIGHT_COLORS);
 
+        this.shedding = program(gl, SHED_RECTS, SHED);
+        this.blurring = program(gl, WHOLE, BLUR);
+        this.laying = program(gl, WHOLE, LAY);
+        gl.useProgram(this.shedding.program);
+        gl.uniform1i(this.shedding.at('cells'), 0);
+        gl.uniform1i(this.shedding.at('temps'), 3);
+        gl.uniform1i(this.shedding.at('table'), 4);
+        gl.useProgram(this.laying.program);
+        gl.uniform1i(this.laying.at('from'), SHINE_UNIT);
+
         const { at } = this.coloring;
         gl.useProgram(this.coloring.program);
         ['cells', 'shades', 'lives', 'temps', 'table'].forEach((name, unit) => gl.uniform1i(at(name), unit));
@@ -242,8 +317,9 @@ export class CardRenderer {
             gl.vertexAttribPointer(k, 4, gl.UNSIGNED_BYTE, true, NUMBERS * 4, k * 4);
         }
 
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        this.noShape = gl.createVertexArray();
         this.picture = gl.createFramebuffer();
+        this.small = [gl.createFramebuffer(), gl.createFramebuffer(), gl.createFramebuffer()]; // shed, half blurred, done
     }
 
     resize() {
@@ -257,7 +333,20 @@ export class CardRenderer {
         });
         gl.bindFramebuffer(gl.FRAMEBUFFER, this.picture);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.textures[4], 0);
-        for (const { program, at } of [this.coloring, this.lighting]) {
+        const wide = Math.ceil(width / BLOCK), high = Math.ceil(height / BLOCK);
+        this.small.forEach((buffer, k) => {
+            gl.activeTexture(gl.TEXTURE0 + SHED_UNIT + k);
+            const made = texture(gl, gl.RGBA8, wide, high);
+            this.textures.push(made);
+            if (k === 2) for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.LINEAR);
+            for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
+        });
+        gl.useProgram(this.shedding.program);
+        gl.uniform2i(this.shedding.at('size'), wide, high);
+        this.shines = false; // whether anything is hot enough to light up what is around it
+        for (const { program, at } of [this.coloring, this.lighting, this.laying]) {
             gl.useProgram(program);
             gl.uniform2i(at('size'), width, height);
         }
@@ -300,7 +389,16 @@ export class CardRenderer {
         // count. Without this, light on a scene at rest came first, and wiped the scene away.
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        if (this.shines && !this.heatView) {
+            gl.useProgram(this.laying.program);
+            gl.bindVertexArray(this.noShape);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE_MINUS_DST_COLOR, gl.ONE);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.disable(gl.BLEND);
+        }
         if (light.count > 0) {
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             gl.useProgram(this.lighting.program);
             gl.bindVertexArray(this.pointShape);
             gl.bindBuffer(gl.ARRAY_BUFFER, this.points);
@@ -388,6 +486,28 @@ export class CardRenderer {
         gl.bindBuffer(gl.ARRAY_BUFFER, this.rects);
         gl.bufferData(gl.ARRAY_BUFFER, strips, gl.STREAM_DRAW, 0, n);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n / 4);
+        if (!this.heatView) this.shine(n / 4); // after the heat view everything is drawn again
+    }
+
+    // Work out the light around hot things again, for the same strips of chunks.
+    shine(strips) {
+        const { gl, small, blurring, shines, world: { width, height } } = this;
+        this.shines = this.sentHot.includes(1);
+        if (!this.shines && !shines) return;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, small[0]);
+        if (!this.shines) return gl.clear(gl.COLOR_BUFFER_BIT); // the last of it has cooled
+        gl.viewport(0, 0, Math.ceil(width / BLOCK), Math.ceil(height / BLOCK));
+        gl.useProgram(this.shedding.program);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, strips);
+        gl.useProgram(blurring.program);
+        gl.bindVertexArray(this.noShape);
+        for (const k of [0, 1]) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, small[k + 1]);
+            gl.uniform1i(blurring.at('from'), SHED_UNIT + k);
+            gl.uniform2i(blurring.at('way'), 1 - k, k);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        gl.viewport(0, 0, width, height);
     }
 }
 

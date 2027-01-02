@@ -6,6 +6,7 @@ import { TYPE, SHADES, CAP, POROUS } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from '../sim/world.js';
 import { TABLES, liveColor, glow, stain, heatColor } from './colors.js';
 import { HALO, drawStreaks, drawCharge } from './streaks.js';
+import { Shine } from './shine.js';
 
 const { PALETTE, ALWAYS_LIVE, LIVE, GLOWS_FROM } = TABLES;
 
@@ -67,8 +68,9 @@ export class Renderer {
         this.image = this.ctx.createImageData(width, height);
         this.pixels = new Int32Array(this.image.data.buffer);
         this.light = new PixelLight(this.pixels, width, height);
+        this.shine = new Shine(this.world);
         this.world.redraw.fill(1);
-        this.streaked = new Uint8Array(this.world.chunkCount); // chunks with streaks on top
+        this.streaked = new Uint8Array(this.world.chunkCount); // chunks with streaks or the light of hot things on top
         this.wasWarm = new Uint8Array(this.world.chunkCount);  // chunks that were warm at the last draw
         this.dirty = new Uint8Array(this.world.chunkCount);    // chunks to send to the canvas
     }
@@ -82,11 +84,15 @@ export class Renderer {
             redraw[c] = streaked[c] = 0;
         }
         this.eachStrip((x0, y0, x1, y1) => heatView ? this.paintHeat(x0, y0, x1, y1) : this.paint(x0, y0, x1, y1));
+        if (!heatView) {
+            this.shine.gather(dirty);
+            this.shine.lay(this.pixels, streaked);
+        }
         if (w.flying.n > 0 || w.litCount > 0) {
             drawStreaks(w, this.light, streaked);
             drawCharge(w, this.light, streaked);
-            for (let c = 0; c < chunkCount; c++) dirty[c] |= streaked[c];
         }
+        for (let c = 0; c < chunkCount; c++) dirty[c] |= streaked[c];
         this.eachStrip((x0, y0, x1, y1) => this.ctx.putImageData(this.image, 0, 0, x0, y0, x1 - x0, y1 - y0));
     }
 

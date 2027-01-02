@@ -2,13 +2,16 @@
 // colors, which both ways of drawing read: renderer.js here, card-renderer.js on the
 // graphics card.
 
-import { TYPE, ELEMENTS, SHADES, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROUS, DRY_AS, HOLDS } from '../elements.js';
+import { TYPE, ELEMENTS, SHADES, CAP, BURNS, LOW, HIGH, OILY, IN_WATER, IN_OIL, POROUS, DRY_AS, HOLDS } from '../elements.js';
 
 const LIFT = 6;      // brightness added before the shade is taken away
 const GRAIN = 0.7;   // default strength of the shade
-const GLOWS_FROM = 450, GLOWS_FULLY = 1000; // degrees
-const LAVA_DARK = 740, LAVA_BRIGHT = 1250;  // stored temperatures, so lava darkens while it sets
-const MOLTEN_DARK = 1000, MOLTEN_BRIGHT = 1650;
+const GLOWS_FROM = 450, GLOWS_FULLY = 1450; // degrees
+const GLOW_ONLY = 720;   // from here on a hot thing shows nothing of its own color any more
+// Lava and molten metal start with the color that stone and steel have when they melt, so
+// nothing jumps when one turns into the other.
+const LAVA_DARK = LOW[TYPE.LAVA], LAVA_BRIGHT = 1250;
+const MOLTEN_DARK = LOW[TYPE.MOLTEN_METAL], MOLTEN_BRIGHT = 1650;
 
 const clamp = v => v < 0 ? 0 : v > 255 ? 255 : v | 0;
 const pack = (r, g, b) => (255 << 24 | clamp(b) << 16 | clamp(g) << 8 | clamp(r));
@@ -44,12 +47,42 @@ function heatTable(colorAt) {
     }
     return table;
 }
-const levelOf = (degrees, dark, bright) => degrees >= bright ? LEVELS - 1 : degrees <= dark ? 0 : ((degrees - dark) * (LEVELS - 1) / (bright - dark)) | 0;
-const GLOWING = COLOR.map(([r, g, b]) => heatTable((t, d) => {
-    const lift = LIFT + 20 * t - d;
-    return [r + (255 - r) * t + lift, g + (60 - g) * t + lift * 0.6, b + (20 - b) * t + lift * 0.4];
-}));
+const levelOf = (degrees, dark, bright, levels = LEVELS) => degrees >= bright ? levels - 1 : degrees <= dark ? 0 : ((degrees - dark) * (levels - 1) / (bright - dark)) | 0;
 const blend = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+
+// What color heat has, whatever it is that is hot: dark red, orange, yellow, nearly white.
+const HEAT_COLORS = [
+    [450, [96, 14, 10]], [600, [142, 24, 12]], [720, [186, 40, 15]], [850, [226, 72, 22]], [980, [250, 112, 32]],
+    [1120, [255, 158, 58]], [1280, [255, 198, 98]], [1450, [255, 232, 164]]
+];
+function colorOfHeat(degrees) {
+    let k = 1;
+    while (k < HEAT_COLORS.length - 1 && degrees > HEAT_COLORS[k][0]) k++;
+    const [low, from] = HEAT_COLORS[k - 1], [high, to] = HEAT_COLORS[k];
+    return blend(from, to, Math.max(0, Math.min(1, (degrees - low) / (high - low))));
+}
+// Solid things that are hot. At GLOWS_FROM they look as they do in PALETTE, grain and all, so
+// the glow has no edge. While something melts, its stored temperature runs on, but it gets no
+// hotter, and no brighter.
+const GLOW_LEVELS = 128, SHIMMERS_FROM = 64;
+const degreesAt = (level, type) => Math.max(LOW[type], Math.min(HIGH[type], GLOWS_FROM + (GLOWS_FULLY - GLOWS_FROM) * level / (GLOW_LEVELS - 1)));
+const GLOWING = COLOR.map((_, type) => {
+    const table = new Int32Array(GLOW_LEVELS * SHADES);
+    for (let level = 0; level < GLOW_LEVELS; level++) for (let s = 0; s < SHADES; s++) {
+        const degrees = degreesAt(level, type), way = Math.max(0, Math.min(1, (degrees - GLOWS_FROM) / (GLOW_ONLY - GLOWS_FROM)));
+        const cold = PALETTE[type * SHADES + s], own = [cold & 255, cold >> 8 & 255, cold >> 16 & 255];
+        table[level * SHADES + s] = pack(...blend(own, colorOfHeat(degrees).map(v => v + LIFT - s * GRAIN), way * way * (3 - 2 * way)));
+    }
+    return table;
+});
+// The light that one hot cell sheds on what is around it, see shine.js. It is a little
+// redder than the cell, and grows fast with the temperature.
+const SHINES_FROM = 500, SHINE = [0.85, 0.66, 0.4];
+const SHEDS = new Int32Array(32 * GLOW_LEVELS);
+for (const { id } of ELEMENTS) if (CAP[id] !== 0) for (let level = 0; level < GLOW_LEVELS; level++) {
+    const degrees = degreesAt(level, id), t = Math.max(0, (degrees - SHINES_FROM) / (GLOWS_FULLY - SHINES_FROM));
+    SHEDS[id * GLOW_LEVELS + level] = pack(...colorOfHeat(degrees).map((v, k) => v * v / 255 * SHINE[k] * t ** 1.3));
+}
 // Weak acid looks more like water.
 const ACID = Array.from({ length: 9 }, (_, strength) => blend(COLOR[TYPE.WATER], COLOR[TYPE.ACID], Math.min(1, 0.3 + strength * 0.1)));
 
@@ -74,8 +107,9 @@ export function stain(type, life, shade) {
     const oily = life < -OILY, at = oily ? type | IN_OIL : type | IN_WATER;
     return STAIN[(at * STAINS + (((oily ? -life - OILY : -life) * (STAINS - 1) / HOLDS[at]) | 0)) * SHADES + shade];
 }
-const LAVA = heatTable((t, d) => [95 + 175 * t - d, 35 + 200 * t - d, 35 + 30 * t - d]);
-const MOLTEN = heatTable((t, d) => [220 + 60 * t - d, 110 + 135 * t - d, 40 + 130 * t - d]);
+const melted = (from, bright) => heatTable((t, d) => blend(colorOfHeat(from).map(v => v + LIFT), bright, t).map(v => v - d));
+const LAVA = melted(LAVA_DARK, [270, 235, 65]);
+const MOLTEN = melted(MOLTEN_DARK, [280, 246, 186]);
 
 // Steam and nitrogen thin out into the background as they age.
 const THINS_FROM = 200; // life
@@ -116,8 +150,9 @@ const flicker = () => { // 0 to 31, new for every cell and frame
 };
 
 export function glow(type, degrees, shade) {
-    const level = levelOf(degrees, GLOWS_FROM, GLOWS_FULLY);
-    const s = level > LEVELS / 2 ? (flicker() * SHADES) >> 5 : shade; // very hot things shimmer
+    const level = levelOf(degrees, GLOWS_FROM, GLOWS_FULLY, GLOW_LEVELS);
+    // Very hot things shimmer, more and more.
+    const s = level < SHIMMERS_FROM ? shade : shade + (((flicker() * SHADES >> 5) - shade) * (level - SHIMMERS_FROM) / (GLOW_LEVELS - SHIMMERS_FROM) | 0);
     return GLOWING[type][level * SHADES + s];
 }
 
@@ -155,6 +190,6 @@ for (const { id } of ELEMENTS) if (THINS[id] || BURNS[id] !== 0) LIVE[id] = 1;
 // Both ways of drawing read these. As exports of their own they would make paint a fifth slower.
 export const TABLES = {
     COLOR, PALETTE, ACID, ALWAYS_LIVE, LIVE, LEVELS,
-    GLOWING, GLOWS_FROM, GLOWS_FULLY, LAVA, LAVA_DARK, LAVA_BRIGHT, MOLTEN, MOLTEN_DARK, MOLTEN_BRIGHT,
+    GLOWING, SHEDS, GLOW_LEVELS, SHIMMERS_FROM, GLOWS_FROM, GLOWS_FULLY, LAVA, LAVA_DARK, LAVA_BRIGHT, MOLTEN, MOLTEN_DARK, MOLTEN_BRIGHT,
     STAIN, STAINS, THINS, THINS_FROM, HEAT, HEAT_FROM, HEAT_STEP, HEAT_STEPS
 };
