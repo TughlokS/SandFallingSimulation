@@ -29,7 +29,7 @@ setupPointer(game, stage, setupWheelStrip(game), lockedJets.lock);
 setupToolMenu(game, stage, showHint);
 setupKeyboard(game, createClearHold(game), library, lockedJets, setupShortcuts(), showHint);
 
-new ResizeObserver(() => game.fit(game.isEmpty)).observe(stage);
+new ResizeObserver(() => game.fit()).observe(stage);
 game.addEventListener('cleared', () => {
     canvas.classList.remove('shake');
     void canvas.offsetWidth; // restart the animation

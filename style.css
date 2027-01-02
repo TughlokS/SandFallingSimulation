@@ -57,7 +57,7 @@ body {
 /* The floor stays at the bottom, and spare rows are cut off at the top. */
 #sim {
     position: absolute;
-    left: var(--from, 0px); /* set in game.js, where the view starts */
+    left: 0;
     bottom: 0;
     image-rendering: crisp-edges;
     image-rendering: pixelated;
@@ -74,7 +74,7 @@ body {
     inset: 0;
     pointer-events: none;
     background:
-        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left var(--from, 0px) bottom / var(--cell) var(--cell),
+        linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left bottom / var(--cell) var(--cell),
         linear-gradient(to top, rgba(255, 255, 255, 0.08) 1px, transparent 1px) left bottom / var(--cell) var(--cell);
 }
 

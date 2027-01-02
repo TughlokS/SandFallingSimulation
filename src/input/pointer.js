@@ -21,7 +21,7 @@ export function setupPointer(game, stage, wheelTurned, lock) {
         if (e.pointerType === 'touch' && active !== null && game.aim) return lock(); // a second finger
         if (e.button === 1 && active === null) {
             e.preventDefault();
-            middle = { id: e.pointerId, x: e.clientX, y: e.clientY, left: game.leftPixels };
+            middle = { id: e.pointerId, x: e.clientX, y: e.clientY, left: game.from };
             return stage.setPointerCapture(e.pointerId);
         }
         if (e.button !== 0 || active !== null) return;
@@ -36,6 +36,7 @@ export function setupPointer(game, stage, wheelTurned, lock) {
 
     // More than a click with the middle button moves the view, where part of the world is hidden.
     const letGo = () => {
+        if (moving) game.settle();
         middle = null;
         moving = false;
         stage.classList.remove('moving');
@@ -48,7 +49,7 @@ export function setupPointer(game, stage, wheelTurned, lock) {
             moving = true;
             stage.classList.add('moving');
         }
-        game.moveView(middle.left + middle.x - e.clientX);
+        game.moveView(middle.left + (middle.x - e.clientX) / game.cellSize);
     }
 
     stage.addEventListener('pointermove', e => {
