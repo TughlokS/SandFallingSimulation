@@ -188,7 +188,7 @@ Cold stone costs the same either way, so its difference shows how far runs are a
 
 ## Locked jets (2027-01-02, not a step of this plan)
 
-Up to four jets that go on firing by themselves, on a branch of their own from `speed`. Waiting for Tughlok's test. No falling speed, temperature or reaction changes, and without a locked jet nothing in the air gets more room than before.
+Up to four jets that go on firing by themselves, on a branch of their own from `speed`. Tughlok tried them and had them published on 2027-01-02, together with the small changes (pull request 27 into `speed`, then `speed` into `main`). No falling speed, temperature or reaction changes, and without a locked jet nothing in the air gets more room than before.
 
 What it costs on a full screen at 0.5x cells, whole game for 1/60 of a second on one core of a cloud machine, in ms:
 
@@ -208,7 +208,7 @@ Known: rewinding reaches less far back while strong jets fire, about 1 s with fo
 
 ## Small changes (2027-01-02, not a step of this plan)
 
-Sixteen small changes that Tughlok collected, built on the branch of the locked jets. Waiting for Tughlok's test. No falling speed, temperature or reaction changes.
+Sixteen small changes that Tughlok collected, built on the branch of the locked jets. Tughlok tried them and had them published on 2027-01-02 (pull request 27 into `speed`, then `speed` into `main`). No falling speed, temperature or reaction changes.
 
 - **Keys and mouse:** G shows the grid (Ctrl + G before), L only locks and Shift + L stops all jets, X goes back to the last material, a middle click picks, and ? opens a panel with all shortcuts. Alt shows nothing any more, but Alt + wheel stays. Choosing a material puts the eraser away.
 - **Messages:** solids can't be shot, all jets stopped, and the browser asks before a tab with a scene closes.
@@ -221,7 +221,7 @@ Nothing here runs inside of a step, so there are no new timings. 416 of 417 test
 
 ## Zoom at the mouse (2027-01-02, not a step of this plan)
 
-Number 10 of the small changes, on top of the others, as a pull request of its own. Waiting for Tughlok's test. No falling speed, temperature or reaction changes.
+Number 10 of the small changes, on top of the others, as a pull request of its own. Tughlok tried it and had it published on 2027-01-02 (pull request 28 into `speed`, then `speed` into `main`). No falling speed, temperature or reaction changes.
 
 - **Ctrl + wheel** changes the cell size one step at a time, and sideways what is under the mouse stays there. The floor stays at the bottom. A pinch on a touchpad adds up to the same steps. It changed the tool size before, and Ctrl + wheel the material.
 - **Middle drag** moves the view sideways while part of the scene is hidden.
