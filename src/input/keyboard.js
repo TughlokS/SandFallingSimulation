@@ -1,6 +1,6 @@
 const TOOL_KEYS = { b: 'brush', e: 'eraser', f: 'fill', i: 'picker' };
 
-export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
+export function setupKeyboard(game, clearHold, library, lockedJets, shortcuts, showHint) {
     let sizing = null; // { code, timer } while [ or ] is held
 
     const stopSizing = () => {
@@ -32,6 +32,10 @@ export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
     window.addEventListener('keydown', e => {
         if (library.open) return; // it has a search field
         const key = e.key.toLowerCase(); // works with Shift and Caps Lock
+        if (key === '?') { // the character, because it is on another key in many countries
+            if (!e.repeat) shortcuts.toggle();
+            return e.preventDefault();
+        }
         if (key === 'alt') return e.preventDefault(); // or the browser opens its menu
         if (key === 'control' || key === 'meta') return holdJet(true);
         if (key === 'shift') { if (game.aim) game.moveAim(game.aim.toX, game.aim.toY, true); return; }

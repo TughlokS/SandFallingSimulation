@@ -10,6 +10,7 @@ import { setupCursor } from './ui/cursor.js';
 import { setupMaterialCard } from './ui/material-card.js';
 import { setupAim } from './ui/aim.js';
 import { setupLockedJets } from './ui/locked-jets.js';
+import { setupShortcuts } from './ui/shortcuts.js';
 import { setupToolMenu } from './ui/tool-menu.js';
 
 const stage = document.getElementById('stage');
@@ -26,7 +27,7 @@ setupAim(game);
 const lockedJets = setupLockedJets(game, stage, showHint);
 setupPointer(game, stage, setupWheelStrip(game), lockedJets.lock);
 setupToolMenu(game, stage, showHint);
-setupKeyboard(game, createClearHold(game), library, lockedJets, showHint);
+setupKeyboard(game, createClearHold(game), library, lockedJets, setupShortcuts(), showHint);
 
 new ResizeObserver(() => game.fit()).observe(stage);
 game.addEventListener('cleared', () => {

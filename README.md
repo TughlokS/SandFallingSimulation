@@ -47,6 +47,7 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Key | Action |
 | --- | --- |
 | B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
+| ? | All shortcuts at a glance, also behind the three dots. A click beside the panel closes it, and meanwhile the shortcuts work, so you can try them. |
 | G | Grid |
 | H | Heat view: blue is cold, red to white is hot |
 | Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too, or press a tool and slide to change it in one move. Sizes and the material are kept for the next visit. |

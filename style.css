@@ -295,6 +295,36 @@ button kbd { display: none; } /* tips.js shows it with the name of the button */
 #library-none { padding: 16px 8px; color: var(--text-soft); font-size: 15px; }
 #library-none button { display: inline-flex; height: 40px; padding: 0 14px; background: var(--selected); color: var(--text); }
 
+/* --- All shortcuts, see shortcuts.js --- */
+
+#shortcuts {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 12; /* over the other panels */
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: 0 36px;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 24px 28px;
+    border-radius: 20px;
+    background: var(--panel);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+#shortcuts h2 { margin-bottom: 9px; color: var(--text-soft); font-size: 13px; font-weight: 500; line-height: 18px; }
+#shortcuts dl { display: grid; grid-template-columns: minmax(96px, max-content) max-content; gap: 7px 12px; align-items: center; font-size: 14px; line-height: 21px; }
+#shortcuts dl + h2 { margin-top: 20px; }
+#shortcuts dt { display: flex; gap: 4px; }
+#shortcuts kbd { background: var(--selected); }
+/* Without a mouse there are no shortcuts to show. */
+@media not all and (hover: hover) { #shortcuts, #shortcuts-button { display: none !important; } }
+@media (max-width: 1070px) { #shortcuts { grid-template-columns: repeat(2, max-content); gap: 20px 36px; } }
+@media (max-width: 800px) { #shortcuts { grid-template-columns: max-content; } }
+
 /* --- All materials with their names, while the wheel goes through them --- */
 
 #wheel-strip {

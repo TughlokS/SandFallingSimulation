@@ -16,7 +16,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 | | Dock | More |
 | --- | --- | --- |
-| Desktop | Material, brush, eraser, fill, picker, shoot, undo, redo, step back, pause, step forward, More | Grid, heat view, clear |
+| Desktop | Material, brush, eraser, fill, picker, shoot, undo, redo, step back, pause, step forward, More | Grid, heat view, shortcuts, clear |
 | Phone, and windows up to 650px high | Material, brush, eraser, shoot, undo, pause, More | Fill, picker, redo, step back, step forward, grid, heat view, clear |
 
 - **Desktop:** it floats on the right, 40px from the edge, in the middle of the height, and ends right after its last button.
@@ -25,6 +25,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Names** pop up next to the mouse at once, with the key for it. They are light text on `#2a2d33` with 10px corners, a thin light edge and a soft shadow, because they lie over the dock and the world. The key sits on a small gray square, `#434853`. A finger has to hold a button for 0.3 s, and then the name shows above it.
 - **Rulers:** a click or tap on a chosen tool opens its ruler, and the next one closes it. A right click opens it on any tool. Pressing a tool and sliding turns the ruler in the same move, and letting go puts it away. See 4.5.
 - **Clear** takes two taps within 3 s. The first one turns it red. Sliding to it counts as the first tap, so a slip can't wipe the world.
+- **Shortcuts,** only with a mouse: a button in More, or the ? key, opens a panel in the middle with every shortcut, in six small groups in three columns, about 850 by 370px. In a smaller window it has two columns or one, and scrolls. It has the surface of the library and no shadow. A click beside it, Esc or ? closes it, and that click draws nothing. The game and the shortcuts go on behind it.
 - **More** stays open while its buttons are tapped, so step back can be pressed many times. The next press anywhere else closes it, and already draws.
 
 ## 3. The library
