@@ -4,7 +4,7 @@
 
 Minimal and dark. The world is the only thing with color, besides the pictures of the materials.
 
-- **Surfaces:** solid `#1d1f23`, no border, no shadow, no blur. Blurring a moving canvas costs time in every frame. Only the cards about a material and the jet's pill have a border and a glow, see 4.4.
+- **Surfaces:** solid `#1d1f23`, no border, no shadow, no blur. Blurring a moving canvas costs time in every frame. Only the cards about a material and the jet's pill have a border and a glow, see 4.4, and the names of the buttons float on a shadow, see 2.
 - **States:** hover `#2a2d33`, chosen `#363a42`, under a sliding finger `#525966`, danger `#e5484d`.
 - **Text:** `#f2f3f5`, and `#a4a9b3` for what matters less. Figtree, stored in `fonts/`.
 - **Icons:** tools are 1.7px lines in `index.html`. Materials are vector pictures in `icons/`. Everything is on the page itself, so the game works offline.
@@ -22,7 +22,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Desktop:** it floats on the right, 40px from the edge, in the middle of the height, and ends right after its last button.
 - **Phone, upright:** a bar along the bottom edge. It doesn't float, and the world ends above it, so nothing on the ground is covered. The buttons sit at least 24px above the edge, and 8px above the home bar where the phone says how high it is. Screens under 500px high have no home bar and keep 6px.
 - **Phone, on its side:** the same bar along the right edge.
-- **Names** pop up next to the mouse at once, with the key for it. A finger has to hold a button for 0.3 s, and then the name shows above it.
+- **Names** pop up next to the mouse at once, with the key for it. They are light text on `#2a2d33` with 10px corners, a thin light edge and a soft shadow, because they lie over the dock and the world. The key sits on a small gray square, `#434853`. A finger has to hold a button for 0.3 s, and then the name shows above it.
 - **Rulers:** a click or tap on a chosen tool opens its ruler, and the next one closes it. A right click opens it on any tool. Pressing a tool and sliding turns the ruler in the same move, and letting go puts it away. See 4.5.
 - **Clear** takes two taps within 3 s. The first one turns it red. Sliding to it counts as the first tap, so a slip can't wipe the world.
 - **More** stays open while its buttons are tapped, so step back can be pressed many times. The next press anywhere else closes it, and already draws.

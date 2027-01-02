@@ -56,7 +56,6 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | L or right click while aiming | Lock the jet: it goes on firing by itself, with the same material, force and direction. Up to four at once. Drag the dot to move it, and drag the handle on its ring to turn it (Shift turns in neat steps). Click the dot to get the pull line back and change the force. Right click the dot to stop it. Undo takes back each of these. |
 | L otherwise | Stop all locked jets |
 | Hold Shift | A card about the material under the mouse: how hot it is, and when it melts, boils, burns or freezes. Over empty space it is about the material in hand, and in the library about the one you point at. |
-| Hold Alt | Show the shortcuts on the buttons |
 | Shift while aiming | Keep the force and only turn |
 | Hold D | Clear the canvas. The button in More takes two taps. |
 | Ctrl + Z, Ctrl + Y | Undo, redo |

@@ -21,22 +21,18 @@ export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
         sizing = { code, timer: setInterval(change, 50) };
     }
 
-    // Holding Ctrl, or Cmd, is the jet. Holding Alt shows the shortcuts.
+    // Holding Ctrl, or Cmd, is the jet.
     const holdJet = held => {
         if (held !== game.tools.jetHeld) stopSizing(); // or it would go on with the other tool
         game.holdJet(held);
     };
-    const showShortcuts = shown => document.body.classList.toggle('show-shortcuts', shown);
     // Key presses and releases can get lost in another window. Every click knows better.
     window.addEventListener('pointerdown', e => holdJet(e.ctrlKey || e.metaKey), { capture: true });
 
     window.addEventListener('keydown', e => {
         if (library.open) return; // it has a search field
         const key = e.key.toLowerCase(); // works with Shift and Caps Lock
-        if (key === 'alt') {
-            showShortcuts(true);
-            return e.preventDefault(); // or the browser opens its menu
-        }
+        if (key === 'alt') return e.preventDefault(); // or the browser opens its menu
         if (key === 'control' || key === 'meta') return holdJet(true);
         if (key === 'shift') { if (game.aim) game.moveAim(game.aim.toX, game.aim.toY, true); return; }
 
@@ -71,10 +67,7 @@ export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
 
     window.addEventListener('keyup', e => {
         const key = e.key.toLowerCase();
-        if (key === 'alt') {
-            e.preventDefault();
-            showShortcuts(false);
-        }
+        if (key === 'alt') e.preventDefault();
         if (key === 'shift' && game.aim) game.moveAim(game.aim.toX, game.aim.toY, false);
         if (e.code === sizing?.code) stopSizing();
         if (key === 'd') clearHold.stop();
@@ -87,6 +80,5 @@ export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
         stopSizing();
         clearHold.stop();
         game.endStroke();
-        showShortcuts(false);
     });
 }

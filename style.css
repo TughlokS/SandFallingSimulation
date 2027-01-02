@@ -13,6 +13,7 @@
     --text-soft: #a4a9b3;
     --hover: #2a2d33;
     --selected: #363a42;
+    --key: #434853;     /* a key in a name, and in the shortcuts panel */
     --over: #525966;    /* under a sliding finger */
     --danger: #e5484d;
     --button: 44px;
@@ -115,23 +116,9 @@ button:active:not([aria-disabled="true"]) { background: var(--selected); }
 
 .material-icon { display: block; width: 24px; height: 24px; flex-shrink: 0; pointer-events: none; }
 
-/* Shortcut labels, shown while Alt is held */
-kbd { font: inherit; white-space: nowrap; }
-button kbd {
-    position: absolute;
-    right: calc(100% + 12px);
-    z-index: 3;
-    padding: 3px 7px;
-    border-radius: 6px;
-    background: var(--text);
-    color: var(--panel);
-    font-size: 12px;
-    font-weight: 600;
-    pointer-events: none;
-    display: none;
-}
-.show-shortcuts button kbd { display: block; }
-#more button kbd { right: auto; bottom: calc(100% + 12px); }
+/* A key of the keyboard */
+kbd { padding: 3px 7px; border-radius: 6px; background: var(--key); color: var(--text); font: 600 12px/1.2 Figtree, system-ui, sans-serif; white-space: nowrap; }
+button kbd { display: none; } /* tips.js shows it with the name of the button */
 
 /* --- The dock, on the right --- */
 
@@ -179,17 +166,22 @@ button kbd {
     left: 0;
     top: 0;
     z-index: 21;
-    padding: 6px 10px;
-    border-radius: 8px;
-    background: var(--text);
-    color: var(--panel);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 34px;
+    padding: 5px 12px;
+    border-radius: 10px;
+    background: var(--hover);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.5); /* it floats, also over the dock */
     font-size: 14px;
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     pointer-events: none;
 }
-#tip kbd:not(:empty) { margin-left: 8px; color: #5c626d; font-weight: 500; }
+#tip kbd { margin-right: -4px; }
+#tip kbd:empty { display: none; }
 
 /* --- Rulers: the slider of every setting, see ruler.js --- */
 
@@ -706,7 +698,6 @@ button kbd {
     #dock button { width: min(var(--button), calc((100vw - 20px) / 7)); }
     #more { left: 0; right: 0; bottom: 100%; justify-content: space-between; gap: 0; padding: 6px 10px 0; border-radius: 20px 20px 0 0; }
     #more button { width: min(var(--button), calc((100vw - 20px) / 8)); }
-    button kbd, #more button kbd { right: auto; bottom: calc(100% + 12px); }
     .tool { position: static; } /* so that a ruler is as wide as the screen */
     .slider, #more .slider { left: 8px; right: 8px; top: auto; bottom: calc(100% + 8px); transform: none; }
 
