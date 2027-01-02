@@ -91,7 +91,11 @@ export class ToolState {
         if (MATERIALS.some(m => m.key === element)) this.element = element;
     }
 
+    // Whoever chooses a material wants to draw it. While the jet is on, it is the one in hand.
+    putEraserAway() { if (this.hand === 'eraser' && !this.jetOn) this.hand = 'brush'; }
+
     choose(element, now) {
+        this.putEraserAway();
         if (element === this.element) return;
         if (now - this.chosenAt > PASSING_MS) this.last = this.element;
         this.element = element;
@@ -101,6 +105,7 @@ export class ToolState {
     // Back to the last material. Doing it again returns to this one.
     swap(now) {
         if (!this.last) return;
+        this.putEraserAway();
         [this.element, this.last] = [this.last, this.element];
         this.chosenAt = now;
     }

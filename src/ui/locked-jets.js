@@ -289,11 +289,16 @@ export function setupLockedJets(game, stage, showHint) {
 
     return {
         lock,
-        // The key. Returns false when there was nothing for it to do.
-        press() {
-            if (game.mayLock) lock();
-            else if (game.world.jets.length > 0) game.stopJets();
-            else return false;
+        // The key L. Without a shot, only Shift + L stops anything, so that an L that comes too late
+        // doesn't. Returns false when there was nothing for it to do.
+        press(shift) {
+            const locks = game.mayLock, { length } = game.world.jets;
+            if (locks && (game.aim || game.lastShot.jet || !shift || length === 0)) lock();
+            else if (length === 0) return false;
+            else if (shift) {
+                game.stopJets();
+                showHint('All jets stopped. Ctrl + Z brings them back');
+            } else showHint('Press Shift + L to stop all jets');
             return true;
         }
     };

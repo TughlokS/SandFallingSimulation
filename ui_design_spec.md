@@ -34,6 +34,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Tap:** the library stays open. A tap on a material picks it. A tap beside the library only closes it, and doesn't draw.
 - **Double tap** on the material button, or X, goes back to the last material. Materials that were only passed with the wheel don't count.
 - **Wheel:** turning it over the world goes to the next or the previous material. A strip beside the dock shows all of them in that order, with 24px icons and names, and the one in hand lit up. It goes away 0.5 s after the last turn. Where not all of them fit, it scrolls along. The mouse draws through it.
+- Choosing a material in any of these ways puts the eraser away for the brush. Fill and the jet stay in hand.
 - **Search** looks at the start of every word in the name, other words for it (`aka`), the group, the filters, and what it turns into. With a mouse, the field is ready to type in. On a phone it isn't, or the keyboard would come up.
 - **Filters:** Hot, Cold, Burns, Conducts, Soaks and Shoots. They come from the values in `src/elements.js`. With several on, a material has to fit all of them.
 - All materials fit without scrolling on most phones. Where they don't, sliding to the end of the list scrolls it.
@@ -58,7 +59,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Within 56px of the mouse** a thin ring comes up around the dot, 34px from it (46px for fingers), with a round handle with a turning arrow on the side away from the stream. Only the closest dot has one. Near an edge or under the dock, the handle and the pill stand aside.
 - Dragging the dot moves the jet, and dragging the handle turns it with the same force. Shift turns in steps of 15 degrees. The jet goes on firing meanwhile.
 - A click on the dot brings the pull line back in place of the ring. Its end changes the force and the direction, until the next click, Esc, or a press anywhere else.
-- A right click on the dot stops that jet, and L without aiming stops all.
+- A right click on the dot stops that jet, and Shift + L stops all, with a message that Ctrl + Z brings them back. L alone only locks: without a shot it says which keys stop them. While aiming both lock, because Shift also keeps the force.
 - **Phones:** a tap on the dot shows the ring, and under the pill two buttons, Aim for the pull line and Stop.
 - Undo takes back locking, moving, turning and stopping, one drag at a time. Rewinding shows the jets as they were.
 
