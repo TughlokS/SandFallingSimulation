@@ -246,6 +246,7 @@ Jets that meet push, heat, cool and change each other, always with the same winn
 | --- | --- |
 | 1. Power cards and formulas | built, no change in the game yet |
 | 2. The referee | built, no change in the game yet |
+| 3. Drops know their jet | built, looks and plays as before |
 
 **Step 1** is `src/sim/clash-power.js`: the power card of a jet, what jets that meet do to each other, where two of them meet, and what goes on. `node perf/balance.mjs` plays all 105 pairs in 30 setups each. Its wins are the same as in the plan, and so are all 105 meeting points.
 
@@ -263,6 +264,15 @@ Jets that meet push, heat, cool and change each other, always with the same winn
 - **Jets through one point are one place**, however hard each one pushes. Before, they were sometimes one place, sometimes two and sometimes a ring, and 2% more force could change the winner: 12 times in 185,000 steps, now once in 220,000. That once isn't a jump: a stronger fire takes the cooling off another fire, which then wins. In 0.1% of such setups the lines are still two places.
 - **Two jets straight against each other, and one across them:** all three meet where the third one crosses. If its push there is less than 2% of theirs, it changes nothing for the two. At that limit the place jumps, but the winner stays the same in 150,000 steps.
 - **All drops of a jet are in its places.** When a place that had a share of them is gone, the others get it.
+
+**Step 3** is `src/sim/clash.js`: every jet has a seat, every drop a mark that says which jet it comes from, and the places where jets meet are worked out in every tick. They belong to the scene, so undo, rewinding, zooming and dragging the view take them along. Drops don't react to them yet.
+
+- **A single jet is the same bit by bit.** All 17 materials at 3 forces, with one and two ticks in a step and 4 seeds, end in the same world with the same random numbers as in the live version. `tests/single-jets.json` holds that recording.
+- **Timings** on a cloud machine, one core, full force, 1720 x 650 cells, median per tick of 7 runs each, before and after: 1 jet 1.02 and 1.03 ms, 2 jets 1.53 and 1.62, 4 jets 4.75 and 4.87. Of that, finding the places takes 0.06 ms for two jets and 0.15 for four. It is more than `perf/clash.mjs` shows, because here the jets also fill the screen with what they shoot, and their lines have to look at it.
+- **A full sky:** two equal jets differ by at most 1 drop in 120 ticks, whichever is first. This is the one thing that plays differently, and only when there is no room for all. The pieces of lightning aren't counted in that yet.
+- **Places** of a jet that swings by 90 degrees through another one move by at most 8 cells per tick, and the place is never gone on the way.
+- **For step 4:** the line of a stopped jet isn't used yet. Its run keeps its mark and counts the ticks since it stopped, as long as a drop flies on average (`lastsFor`). Drops that bounce off a wall lose their mark, because they are spray.
+- **For step 5:** undo of what lands where the screen sleeps is tested with the drops of two jets. The products of a clash need the same check once there are some.
 
 ## How to run the timings
 

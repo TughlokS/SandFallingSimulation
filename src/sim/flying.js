@@ -12,7 +12,8 @@ export const SHADE = 8, LIFE = 9; // carried over to and from the grid
 export const FUSE = 10;        // ticks left in flight
 export const PATH = 11;        // cells flown so far
 export const TEMP = 12;        // its temperature
-export const SLOT = 13;
+export const MARK = 13;        // which jet it came from, see clash.js. 0 for all that belongs to none
+export const SLOT = 14;
 
 // Light uses two of them for itself: LIFE for the joules it carries at full strength, and
 // SHADE for what it is doing (one of the four below) plus, as a fraction, the angle between
@@ -69,6 +70,7 @@ export class Flying {
         d[p + FUSE] = fuse;
         d[p + PATH] = 0;
         d[p + TEMP] = temp;
+        d[p + MARK] = 0;
         this.version++;
         return p;
     }

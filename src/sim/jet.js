@@ -5,6 +5,7 @@ import { fly1, dragAt, pullOn } from './flight.js';
 import { isFalling } from './impact.js';
 import { bolt, beam, FULL } from './electric.js';
 import { shootLight, lightHits } from './light.js';
+import { MARK } from './flying.js';
 import { CHUNK_BITS } from './chunks.js';
 
 const CELLS_PER_METER = 100, TICKS_PER_SECOND = 120;
@@ -52,8 +53,8 @@ const beamHeat = (shot, focus) => shot.beam.joules * focus ** 3;
 const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
 
 // Shoot for one tick. dx, dy is the direction, with length 1. late: this is the second of two
-// ticks that go at once, which matters to light.
-export function shoot(w, x, y, dx, dy, force, type, setting = 0.5, late = false) {
+// ticks that go at once, which matters to light. mark: which jet this is, see clash.js, or 0.
+export function shoot(w, x, y, dx, dy, force, type, setting = 0.5, late = false, mark = 0) {
     const { shot, life } = BY_ID[type];
     const speed = speedFor(shot, force);
     const power = drive(shot, force);
@@ -67,7 +68,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5, late = false)
     }
     // What is hot by itself is an ordinary flame or puff of steam again once it lands.
     const temp = shot.hot ? START[type] : jetTemp(shot, speed / shot.top, START[type]);
-    for (let n = Math.floor(flow + w.rand()); n > 0; n--) {
+    for (let n = mark ? w.clash.drops(mark, flow) : Math.floor(flow + w.rand()); n > 0; n--) {
         const turn = (w.rand() + w.rand() - 1) * spread * (1 - 0.7 * focus); // most particles stay near the middle
         const v = speed * (0.93 + 0.14 * w.rand());
         const cos = Math.cos(turn) * v, sin = Math.sin(turn) * v;
@@ -79,6 +80,7 @@ export function shoot(w, x, y, dx, dy, force, type, setting = 0.5, late = false)
             Math.floor(w.rand() * SHADES), life ? LIFE_MIN[type] + w.rand() * LIFE_RANGE[type] : 0,
             shot.fuse ? between(shot.fuse, w.rand()) : NO_LIMIT, temp);
         if (p < 0) return;
+        w.flying.data[p + MARK] = mark;
         // Particles leave at different moments within the tick, so fast jets have no gaps.
         fly1(w, p, w.rand());
     }

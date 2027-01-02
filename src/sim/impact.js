@@ -8,7 +8,7 @@ import {
     TYPE, STATE, STATE_OF, BY_ID, HARD, OPEN, SMOTHER, ACID_COST, AMBIENT, MAX_TEMP, START, CAP, BURNS, FUEL, GONE_AT,
     BRITTLE_AT, BRITTLE, TOUGH, LOW_DONE, HIGH_TO, CRACKS_AT, CRACKS, HOLDS, IN_WATER, IN_OIL
 } from '../elements.js';
-import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, DUST } from './flying.js';
+import { X, Y, VX, VY, POWER, KIND, SHADE, LIFE, TEMP, MARK, DUST } from './flying.js';
 import { punchAt, heatAt, jetTemp, BREAK_FROM } from './jet.js';
 import { UNIT } from './motion.js';
 import { dampen, putOut, freezeOut } from './burning.js';
@@ -358,6 +358,7 @@ export function bounce(w, p, side, flat) {
     const cos = Math.cos(turn) * s / v, sin = Math.sin(turn) * s / v;
     d[p + VX] = vx * cos - vy * sin;
     d[p + VY] = vx * sin + vy * cos;
+    d[p + MARK] = 0; // spray belongs to no jet
     return true;
 }
 

@@ -10,7 +10,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/game.js` | The main loop and everything a tool or button can do |
 | `src/tool-state.js` | Which tool is in hand, its settings, and how far to pull for full force |
 | `src/view.js` | Where the view starts after a zoom, and the steps of the zoom |
-| `src/locked-jets.js` | Jets that fire by themselves: lock, change, stop and fire them |
+| `src/locked-jets.js` | Jets that fire by themselves: lock, change and stop them. `fireJets` fires all jets, also the one at the mouse |
 | `src/sparks.js` | Lightning that is painted while the game is paused, and strikes when it goes on |
 | `src/remember.js` | Keeps sizes, the cell size and the material in the browser for the next visit |
 | `src/sim/world.js` | The grid, the 32x32 chunks, snapshots and resizing |
@@ -23,7 +23,8 @@ How to run and test the game is in the [README](../README.md).
 | `src/sim/burning.js`, `acid.js`, `mud.js`, `glass.js`, `blast.js` | The other reactions: fire, acid, how wet sand and sludge move, breaking glass, explosions |
 | `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
 | `src/sim/clash-power.js` | How strong each jet is, and what several that meet do to each other. Only formulas |
-| `src/sim/referee.js` | Where the streams of several jets meet, and what goes on from there. Nothing in the game uses it yet |
+| `src/sim/referee.js` | Where the streams of several jets meet, and what goes on from there |
+| `src/sim/clash.js` | `World.clash`: which jet each drop comes from, where jets meet now, and the fair share when the air is full |
 | `src/sim/electric.js` | Lightning from the jet and the brush, sparks, and charge that runs through what conducts |
 | `src/sim/light.js` | Light: where it goes through, how it bounces, and what it heats |
 | `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
@@ -46,6 +47,7 @@ How to run and test the game is in the [README](../README.md).
 | `serve.py`, `_headers` | The server for your computer, and the headers for Cloudflare |
 | `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
+| `tests/single-jets.js`, `single-jets.json` | What every jet did alone before jets could clash, and the script that wrote it down |
 | `perf/balance.mjs` | Plays every pair of jets by the formulas, and says which one wins or loses everything |
 | `perf/clash-setups.js`, `clash.mjs` | Fixed setups of jets that meet, and what a clash costs |
 
@@ -95,3 +97,8 @@ How to run and test the game is in the [README](../README.md).
 - Where jets meet is worked out in every tick from the middle line of each stream (`traceLine`) and its card, never from drops. `traceLine` and the readout at the cursor (`firstHit`) fly along the same way, `follow` in `src/sim/jet.js`. Flight rules that change in `fly1` have to change there too.
 - `judge` in `src/sim/referee.js` sorts the lines by place and angle first, so the order of the jets doesn't even change a rounding. Whatever else decides something there has to be the same for any order and when mirrored, such as the distance along a line. `tests/referee.test.js` checks both with 2,000 setups. A place is solved once nothing comes before it on its lines. Jets whose lines cross in the same spot (`cross`) are always one place, wherever the stronger ones push the others: if force could split them, a bit more of it would change the winner. When lines block each other in a ring, or a place turns out to cut the line that made it, the places share the drops (`shares`).
 - After a change to the referee, run `node perf/clash.mjs`. Any five jets on a large screen may take 0.15 ms per tick.
+- Every drop in the air has a mark (`MARK` in `src/sim/flying.js`) that says which jet it comes from: the number of its run from 1 to 255, plus 256 times a bit for each seat whose jet it has met. 0 belongs to no jet and never clashes: spray, explosions, what bounced off a wall, and everything from the brush. `add` sets it to 0, and only `shoot` sets another one. What turns a drop into spray has to set it back to 0, as `bounce` does.
+- A jet has one of seven seats in `World.clash` as long as it is there. A locked one has its number in `seat`. Each time it fires without a break is a run. Another material, or a jump by more than 10 degrees in a tick, starts a new run on the same seat, and the old one fades. Nobody has to say that a jet stopped: a run that `fireJets` didn't ask for in a step fades by itself. It ends when its last drops have flown as long as a stream lasts (`lastsFor`), and then its drops lose their mark. So there is never a mark without a run, and a number can be used again.
+- `Clash.tick` runs before anything flies, in every tick. It works out `World.clash.places`, where the jets that fire meet. No drop reads them yet. Nothing ever writes to a place, so copies of the scene share them. Undo, rewinding, moving the window and Clear take the clash along: what is new in it has to go through `save`, `load` and `move`.
+- When `World.flying` is too full for all jets, `fairShare` gives each the same share of its drops, and `drops` counts the parts of a drop that each still gets. So none gains from going first. One that is alone fills up what is there, as before. The pieces of lightning aren't counted.
+- `tests/single-jets-*.test.js` compares every jet that fires alone with a recording from before, bit by bit, with its random numbers. If one fails, something in the way of a single drop changed, or an extra random number was drawn.
