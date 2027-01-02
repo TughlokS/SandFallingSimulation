@@ -9,6 +9,7 @@ import { setupTips } from './ui/tips.js';
 import { setupCursor } from './ui/cursor.js';
 import { setupMaterialCard } from './ui/material-card.js';
 import { setupAim } from './ui/aim.js';
+import { setupLockedJets } from './ui/locked-jets.js';
 import { setupToolMenu } from './ui/tool-menu.js';
 
 const stage = document.getElementById('stage');
@@ -22,9 +23,10 @@ setupTips(document.getElementById('dock'));
 setupCursor(game, stage);
 setupMaterialCard(game, stage, library);
 setupAim(game);
-setupPointer(game, stage, setupWheelStrip(game));
+const lockedJets = setupLockedJets(game, stage, showHint);
+setupPointer(game, stage, setupWheelStrip(game), lockedJets.lock);
 setupToolMenu(game, stage, showHint);
-setupKeyboard(game, createClearHold(game), library);
+setupKeyboard(game, createClearHold(game), library, lockedJets, showHint);
 
 new ResizeObserver(() => game.fit()).observe(stage);
 game.addEventListener('cleared', () => {

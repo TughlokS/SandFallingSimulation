@@ -47,6 +47,10 @@ export function fullPull(width, height, fromX, fromY, ux, uy) {
     return Math.min(clamp(Math.min(width, height) / 7, ...FULL_PULL), Math.max(MIN_PULL, room - EDGE));
 }
 
+// The force of a pull this long, and the pull for a force. full is the one for full force.
+export const forceFor = (pull, full) => clamp((pull - NO_FORCE_PX) / (full - NO_FORCE_PX), 0, 1);
+export const pullFor = (force, full) => NO_FORCE_PX + force * (full - NO_FORCE_PX);
+
 export class ToolState {
     hand = 'brush';   // the tool chosen last, besides the jet
     jetPicked = false; // a switch of its own: it stays on while solid materials pass by

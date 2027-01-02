@@ -25,28 +25,39 @@ export const ARC = 0, BEAM = 1, BURSTS = 2; // the SHADE of a bolt: thin, straig
 export const GROWS = 6, FADES = 6; // ticks a bolt takes to get to its end, and to go out after that. LIFE is how far along it a piece is, 0 to 1
 export const SPENT = 64; // already landed, drawn once more so its streak reaches the wall
 
-const MAX_FLYING = 6000;
+// At most this many at once, and more for each jet that fires by itself. Without that, four
+// strong ones would leave nothing for the others, for lightning and for explosions.
+const USUAL = 6000, FOR_A_JET = 3000, MAX_FLYING = USUAL + 4 * FOR_A_JET;
 export const FLYING_BYTES = MAX_FLYING * SLOT * 4;
 
 export class Flying {
-    // memory: see World. count holds how many there are.
-    constructor(memory, count) {
+    // memory: see World. count holds how many there are, and room how many there can be.
+    constructor(memory, count, room) {
         this.data = memory.take(Float32Array, MAX_FLYING * SLOT);
         this.count = count;
+        this.room = room;
         this.lights = 0; // how many of them are light, counted in every tick
-        this.shots = 0;  // how often a jet of light has shot since the last tick
         this.version = 0; // goes up whenever anything changes
     }
 
     get n() { return this.count[0]; }
     set n(n) { this.count[0] = n; }
 
-    get full() { return this.n >= MAX_FLYING; }
+    get most() { return this.room[0]; }
+
+    // After a jet was locked or stopped, and in every tick. What a stopped one left in the air takes
+    // no room from the next.
+    makeRoom(jets) {
+        const usual = USUAL + jets * FOR_A_JET;
+        this.room[0] = this.n > usual ? Math.min(MAX_FLYING, this.n + FOR_A_JET) : usual;
+    }
+
+    get full() { return this.n >= this.most; }
 
     // Returns the slot of the new particle, or -1 when there is no room.
     add(x, y, vx, vy, kind, shade, life, fuse, temp = START[kind & 31]) {
         const place = Atomics.add(this.count, 0, 1), p = place * SLOT, d = this.data; // two cores may add at once
-        if (place >= MAX_FLYING) { Atomics.sub(this.count, 0, 1); return -1; }
+        if (place >= this.most) { Atomics.sub(this.count, 0, 1); return -1; }
         d[p + X] = d[p + PX] = x;
         d[p + Y] = d[p + PY] = y;
         d[p + VX] = vx;

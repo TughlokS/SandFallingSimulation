@@ -8,7 +8,8 @@ import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
-import { ToolState, CELL_SIZE, fullPull, NO_FORCE_PX } from './tool-state.js';
+import { lockJet, changeJet, stopJet, stopJets, placeOf, fireJets } from './locked-jets.js';
+import { ToolState, CELL_SIZE, fullPull, forceFor, NO_FORCE_PX } from './tool-state.js';
 import { strikeDown, strikesOf } from './sim/electric.js';
 import { radiate } from './sim/light.js';
 import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
@@ -21,6 +22,7 @@ const COARSE_BELOW_MS = 3;
 // The picker takes the closest material within this many pixels.
 const PICKS_WITHIN = 10, FINGER_PICKS_WITHIN = 24;
 const LIGHT_BURST = 8; // ticks worth of light that a press gives at once, so that a tap is seen
+const JUST_MS = 250; // a shot can still be locked this long after it was let go
 const LATE = 90, MOST_LATE = 2; // ticks after which a tap with lightning gives up, and how many taps can still have strikes to come
 
 export class Game extends EventTarget {
@@ -39,6 +41,7 @@ export class Game extends EventTarget {
         this.aim = null;       // the jet being aimed, see beginAim
         this.probe = null;     // where a finger holds the picker, in screen pixels
         this.lastForce = 0.5;
+        this.lastShot = null;  // { jet, at }: the shot that ended last, see lockAim
         this.late = [];        // taps with lightning that have yet to bring all their strikes
         this.lastPoint = null; // where the last stroke ended, for Shift+click lines
 
@@ -82,6 +85,7 @@ export class Game extends EventTarget {
                 this.owed -= stepMs;
                 this.pourWhileHeld(ticks);
                 this.shootWhileHeld(ticks);
+                this.fireLocked(ticks);
                 this.advance(ticks);
                 const time = performance.now();
                 this.stepCost += (time - last - this.stepCost) * 0.1;
@@ -202,8 +206,7 @@ export class Game extends EventTarget {
     stepForward() {
         this.paused = true;
         if (!this.playback.stepForward()) {
-            this.advance(1);
-            this.advance(1);
+            for (let k = 0; k < 2; k++) { this.fireLocked(1); this.advance(1); }
             this.playback.save();
         }
         this.changed();
@@ -215,7 +218,7 @@ export class Game extends EventTarget {
     redo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.redo()) this.fit(); }
 
     clear() {
-        if (this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
+        if (this.world.jets.length > 0 || this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
             this.endStroke();
             this.late.length = 0;
             this.undoHistory.record();
@@ -351,7 +354,7 @@ export class Game extends EventTarget {
         const dx = clientX - a.fromX, dy = clientY - a.fromY, pull = Math.hypot(dx, dy);
         if (pull > 0) a.full = fullPull(innerWidth, innerHeight, a.fromX, a.fromY, dx / pull, dy / pull);
         if (pull <= NO_FORCE_PX) a.force = 0;
-        else if (!lock) a.force = Math.min(1, (pull - NO_FORCE_PX) / (a.full - NO_FORCE_PX));
+        else if (!lock) a.force = forceFor(pull, a.full);
         else if (a.force === 0) a.force = this.lastForce;
         a.locked = lock;
         if (a.force > 0) this.lastForce = a.force;
@@ -359,6 +362,7 @@ export class Game extends EventTarget {
 
     endAim() {
         if (!this.aim) return;
+        this.lastShot = { jet: this.aimedJet(), at: performance.now() };
         this.aim = null;
         this.tools.shooting = false;
         this.changed();
@@ -369,7 +373,7 @@ export class Game extends EventTarget {
         // A solid chosen in the middle of a shot only pauses it.
         if (!a || a.force === 0 || this.tool !== 'jet') return;
         const { x, y, dx, dy } = this.aimLine();
-        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx, dy, a.force, this.paintType, this.spread);
+        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx, dy, a.force, this.paintType, this.spread, t > 0);
     }
 
     // Where the jet starts in the world, and its direction. Like a slingshot, it fires
@@ -395,6 +399,54 @@ export class Game extends EventTarget {
             clientY: box.bottom - (this.world.height - at.y - 0.5) * this.cellSize
         };
     }
+
+    // --- Locked jets, which go on without anybody, see locked-jets.js ---
+
+    // What is being shot, as a jet to lock, or null when nothing comes out.
+    aimedJet() {
+        if (!this.aim || this.aim.force === 0 || this.tool !== 'jet') return null;
+        const { x, y, dx, dy } = this.aimLine();
+        return { x, up: this.world.height - y, angle: Math.atan2(dy, dx), force: this.aim.force, type: this.paintType, spread: this.spread };
+    }
+
+    // Lets the jet that is being aimed go on by itself. Letting go of the mouse a moment too
+    // early still counts. Returns the locked jet, or why there is none: 'nothing' or 'full'.
+    get mayLock() { return this.aim !== null || performance.now() - this.lastShot?.at < JUST_MS; }
+    lockAim() {
+        const jet = this.aim ? this.aimedJet() : this.mayLock && this.lastShot.jet;
+        if (!jet) return 'nothing';
+        const locked = lockJet(this.world, jet);
+        if (!locked) return 'full';
+        this.endAim();
+        this.lastShot = null;
+        this.changed();
+        return locked;
+    }
+
+    fireLocked(ticks) {
+        if (this.world.jets.length === 0) return;
+        const box = this.stage.getBoundingClientRect();
+        fireJets(this.world, ticks, jet => {
+            const { x, y } = this.jetOnScreen(jet, box);
+            return { x: (x - box.left) / this.cellSize, y: this.world.height - (box.bottom - y) / this.cellSize };
+        });
+    }
+
+    // Before a jet is moved or turned, once for the whole drag. Stopping does it by itself.
+    beforeJetChange() { this.undoHistory.record(); this.changed(); }
+    changeJet(id, change) { changeJet(this.world, id, change); }
+    stopJet(id) { this.undoHistory.record(); stopJet(this.world, id); this.changed(); }
+    stopJets() { this.undoHistory.record(); stopJets(this.world); this.changed(); }
+
+    // Between the screen and where a jet is, in both ways. box is where the stage is. A jet that the
+    // window cuts off or the dock would cover stands aside, and goes back once there is room.
+    clearOfDock = (x, y) => [x, y]; // set by ui/locked-jets.js
+    jetOnScreen(jet, box) {
+        const { x, y } = placeOf(jet, this.world, box.width / this.cellSize, box.height / this.cellSize);
+        const [clientX, clientY] = this.clearOfDock(box.left + x * this.cellSize, box.bottom - (this.world.height - y) * this.cellSize, box);
+        return { x: clientX, y: clientY };
+    }
+    jetPlaceAt(clientX, clientY, box) { return { x: (clientX - box.left) / this.cellSize, up: (box.bottom - clientY) / this.cellSize }; }
 
     // --- Picking and measuring ---
 

@@ -26,7 +26,7 @@ const rays = (w, doing = 0) => {
 function beam(w, x, y, dx, dy, force, ticks, more = () => {}) {
     const many = w.coarse ? 2 : 1;
     for (let t = 0; t < ticks; t += many) {
-        for (let k = 0; k < many; k++) shoot(w, x, y, dx, dy, force, LIGHT);
+        for (let k = 0; k < many; k++) shoot(w, x, y, dx, dy, force, LIGHT, 0.5, k > 0);
         step(w, many);
         more(w, t + many);
     }
@@ -70,7 +70,7 @@ test('there is no gap either when two ticks go at once', () => {
     const w = make(700, 100);
     for (let t = 0; t < 20; t++) {
         shoot(w, 10, 50, 1, 0, 0.5, LIGHT);
-        shoot(w, 10, 50, 1, 0, 0.5, LIGHT);
+        shoot(w, 10, 50, 1, 0, 0.5, LIGHT, 0.5, true);
         step(w, 2);
     }
     for (let x = 12; x < 600; x += 7) assert.equal(rays(w).filter(r => r.fromX <= x && r.x > x).length, 6, `at ${x}`);

@@ -395,7 +395,7 @@ button kbd {
 
 /* --- Aiming the jet --- */
 
-.aim-edge, #aim-band, #aim-nozzle, #aim-end, #aim-info, #aim-line, #aim-hit {
+.aim-edge, .aim-band, .aim-nozzle, .aim-end, .aim-info, #aim-line, #aim-hit, .locked-ring, .locked-turn, .locked-info {
     position: fixed;
     left: 0;
     top: 0;
@@ -411,13 +411,13 @@ button kbd {
     -webkit-mask: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
     mask: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
 }
-#aim-band {
+.aim-band {
     transform-origin: 0 0;
     border-radius: 3px;
     background: linear-gradient(to right, var(--color), #fff);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
-#aim-nozzle {
+.aim-nozzle {
     width: 18px;
     height: 18px;
     border: 2px solid #fff;
@@ -426,7 +426,7 @@ button kbd {
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 /* Where the band ends: a hollow ring, with a dot in it at full force */
-#aim-end {
+.aim-end {
     width: 16px;
     height: 16px;
     border: 2px solid #fff;
@@ -434,7 +434,7 @@ button kbd {
     background: rgba(0, 0, 0, 0.45);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
-#aim-end::after {
+.aim-end::after {
     content: '';
     position: absolute;
     inset: 2px;
@@ -443,9 +443,9 @@ button kbd {
     transform: scale(0);
     transition: transform 0.12s ease-out;
 }
-#aim-end.full::after { transform: none; }
+.aim-end.full::after { transform: none; }
 /* The force runs around the border of the pill. */
-#aim-info {
+.aim-info {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -459,14 +459,38 @@ button kbd {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-#aim-info svg { position: absolute; inset: 0; width: 140px; height: 32px; stroke: #3a3e46; stroke-width: 1.5; stroke-linecap: butt; }
-#aim-charge { stroke: var(--color); stroke-width: 2; }
-#aim-info > :is(img, b, span) { position: relative; }
-#aim-info img { width: 17px; height: 17px; }
-#aim-force { min-width: 19px; font-size: 15px; font-weight: 700; line-height: 1; text-align: center; }
-#aim-heat { font-size: 12px; font-weight: 600; }
-#aim-force:not(:empty) + #aim-heat { padding-left: 7px; border-left: 1px solid #4a4f59; line-height: 13px; }
-#aim-force:empty { display: none; }
+.aim-info svg { position: absolute; inset: 0; width: 140px; height: 32px; stroke: #3a3e46; stroke-width: 1.5; stroke-linecap: butt; }
+.aim-charge { stroke: var(--color); stroke-width: 2; }
+.aim-info > :is(img, b, span) { position: relative; }
+.aim-info img { width: 17px; height: 17px; }
+.aim-force { min-width: 19px; font-size: 15px; font-weight: 700; line-height: 1; text-align: center; }
+.aim-heat { font-size: 12px; font-weight: 600; }
+.aim-force:not(:empty) + .aim-heat { padding-left: 7px; border-left: 1px solid #4a4f59; line-height: 13px; }
+.aim-force:empty { display: none; }
+/* A jet that fires by itself: its dot, the ring with the handle, and its pill */
+.locked-jet { --ring: 34px; --reach: 7px; } /* as in locked-jets.js, and how far beside a handle still hits it */
+.locked-jet > :is(.aim-nozzle, .aim-end, .locked-turn) { pointer-events: auto; cursor: grab; touch-action: none; }
+.dragging .locked-jet > * { cursor: grabbing; }
+.locked-jet > :is(.aim-nozzle, .aim-end, .locked-turn)::before { content: ''; position: absolute; inset: calc(-1 * var(--reach)); border-radius: 50%; }
+.locked-ring { width: calc(2 * var(--ring)); height: calc(2 * var(--ring)); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.locked-turn { --reach: 4px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--text); color: var(--panel); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.locked-turn svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.locked-ring, .locked-turn { opacity: 0; transition: opacity 0.12s; }
+.locked-jet.near :is(.locked-ring, .locked-turn) { opacity: 1; }
+.locked-jet:not(.near) .locked-turn, .locked-jet.line .locked-turn { pointer-events: none; opacity: 0; }
+.locked-jet.line .locked-ring { opacity: 0; }
+.locked-jet:not(.line) :is(.aim-band, .aim-end) { display: none; }
+.locked-info { transition: opacity 0.2s; }
+.locked-info .aim-info { position: relative; }
+.faint .locked-info { opacity: 0.45; }
+.locked-buttons { display: none; gap: 4px; margin-top: 6px; }
+.touched .locked-buttons { display: flex; }
+.locked-buttons button { flex: 1; height: 44px; border-radius: 12px; background: var(--panel); color: var(--text); font-size: 14px; font-weight: 600; pointer-events: auto; }
+.locked-buttons button[aria-pressed="true"] { background: var(--selected); }
+@media (pointer: coarse) {
+    .locked-jet { --ring: 46px; --reach: 13px; }
+    .locked-turn { --reach: 10px; }
+}
 /* What the jet hits */
 #aim-hit {
     display: flex;
@@ -596,6 +620,8 @@ button kbd {
     top: calc(24px + env(safe-area-inset-top));
     transform: translateX(-50%);
     z-index: 20;
+    width: max-content;
+    max-width: calc(100vw - 24px);
     padding: 8px 16px;
     border-radius: 18px;
     background: var(--panel);

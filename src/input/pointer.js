@@ -2,12 +2,16 @@
 
 import { nextMaterial } from '../tool-state.js';
 
-export function setupPointer(game, stage, wheelTurned) {
+// lock: lets the jet that is being aimed go on by itself
+export function setupPointer(game, stage, wheelTurned, lock) {
     let active = null; // the pointer that is drawing
+    let locking = false; // the right button just locked a jet, so it opens no menu
 
     const cell = e => game.cellAt(e.clientX, e.clientY);
 
     stage.addEventListener('pointerdown', e => {
+        locking = false;
+        if (e.pointerType === 'touch' && active !== null && game.aim) return lock(); // a second finger
         if (e.button !== 0 || active !== null) return;
         active = e.pointerId;
         stage.setPointerCapture(e.pointerId); // keeps following outside the stage
@@ -39,6 +43,20 @@ export function setupPointer(game, stage, wheelTurned) {
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
     stage.addEventListener('lostpointercapture', end);
+
+    // While the left button is down, the right one sends no pointerdown.
+    stage.addEventListener('mousedown', e => {
+        if (e.button !== 2 || !game.aim) return;
+        locking = true;
+        lock();
+    });
+    // Some systems only send this when the button is let go, and then the new dot can be under it.
+    window.addEventListener('contextmenu', e => {
+        if (!locking) return;
+        locking = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }, { capture: true });
 
     stage.addEventListener('wheel', e => {
         e.preventDefault();

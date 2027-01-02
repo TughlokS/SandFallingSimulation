@@ -1,6 +1,6 @@
 const TOOL_KEYS = { b: 'brush', e: 'eraser', f: 'fill', i: 'picker' };
 
-export function setupKeyboard(game, clearHold, library) {
+export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
     let sizing = null; // { code, timer } while [ or ] is held
 
     const stopSizing = () => {
@@ -46,6 +46,7 @@ export function setupKeyboard(game, clearHold, library) {
             if (key === 'z') e.shiftKey ? game.redo() : game.undo();
             else if (key === 'y') game.redo();
             else if (key === 'g') { if (!e.repeat) game.toggleGrid(); }
+            else if (key === 'l' && !e.shiftKey && !e.altKey) { if (!e.repeat && !lockedJets.press()) return; } // without a jet it is the browser's
             else return; // leave every other browser shortcut alone
             return e.preventDefault();
         }
@@ -60,6 +61,7 @@ export function setupKeyboard(game, clearHold, library) {
         else if (e.code === 'ArrowRight') game.stepForward();
         else if (TOOL_KEYS[key]) game.setTool(TOOL_KEYS[key]);
         else if (key === 'h') { if (!e.repeat) game.toggleHeatView(); }
+        else if (key === 'l') { if (!e.repeat && !lockedJets.press()) showHint('Press L while you shoot to lock the jet'); }
         else if (key === 'd') { if (!e.repeat) clearHold.start(); }
         else if (key === '[') startSizing(e.code, -1);
         else if (key === ']') startSizing(e.code, 1);

@@ -51,6 +51,17 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - A pill of 140 by 32px shows the picture of the material, the force from 0 to 100 and the temperature of what is fired. Its border is 2px thick and fills up with the force, in the material's color, starting at the middle of the top. Dark colors such as oil's are lightened. The pill sits beside the pointer on the side away from the jet. On touch screens it sits at the top, or at the bottom while the hand is up there. It never leaves the screen or goes under the dock.
 - With a mouse, a line leads from what the jet hits to a tag with its picture, how hot it is and whether it melts or burns. It looks through up to six cells of the jet's own material, which coats what it hits. Phones don't get the tag.
 
+### 4.1.1 Locked jets
+
+- L, a right click or a tap with a second finger locks the jet that is being aimed. It also works within a quarter of a second after letting go. The pull line goes away, and the pill glides over to the dot the jet comes out of. At most four at a time. A reload or clearing ends them, and a pause holds them.
+- **At rest** there is only the dot and the pill beside it, clear of the stream. 1.5 s after locking, the pill fades until the mouse comes back.
+- **Within 56px of the mouse** a thin ring comes up around the dot, 34px from it (46px for fingers), with a round handle with a turning arrow on the side away from the stream. Only the closest dot has one. Near an edge or under the dock, the handle and the pill stand aside.
+- Dragging the dot moves the jet, and dragging the handle turns it with the same force. Shift turns in steps of 15 degrees. The jet goes on firing meanwhile.
+- A click on the dot brings the pull line back in place of the ring. Its end changes the force and the direction, until the next click, Esc, or a press anywhere else.
+- A right click on the dot stops that jet, and L without aiming stops all.
+- **Phones:** a tap on the dot shows the ring, and under the pill two buttons, Aim for the pull line and Stop.
+- Undo takes back locking, moving, turning and stopping, one drag at a time. Rewinding shows the jets as they were.
+
 ### 4.2 Tool settings
 
 - A right click on the canvas opens a small panel beside the pointer with the ruler of the tool in hand: brush size, eraser size or jet spread. The wheel and the arrow keys turn it. Esc or a click anywhere closes it, and that click already draws.
@@ -83,4 +94,6 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 - **Five group buttons** along the edge, each with its own small panel: one press less for each material, but more on the screen all the time.
 - **A library that is always open** beside the world: nothing to open, but it takes a third of the screen.
 - **Pixel art icons:** they match the world, but look busy next to a minimal dock.
+- **Locked jets without a ring,** with a click on the dot to aim and a button in the dock to stop: less on the screen, but turning a jet would mean setting its force again each time.
+- **A ring that is always there:** easier to find, but four of them cover what the jets do.
 - **Fill bar and wedge** in place of the rulers: easier to hit with a thumb, but less precise. A fixed tile for the sand would have shown large brushes too small.

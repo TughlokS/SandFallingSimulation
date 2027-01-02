@@ -53,6 +53,8 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
 | Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
 | Hold Ctrl | The jet, until you let go. Then the tool from before is back. A shot goes on without Ctrl until you let go of the mouse. The Shoot button keeps the jet on until you choose another tool. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The border of the pill beside the mouse fills up with the force. It also shows how hot the jet is, and a tag shows what it hits. |
+| L or right click while aiming | Lock the jet: it goes on firing by itself, with the same material, force and direction. Up to four at once. Drag the dot to move it, and drag the handle on its ring to turn it (Shift turns in neat steps). Click the dot to get the pull line back and change the force. Right click the dot to stop it. Undo takes back each of these. |
+| L otherwise | Stop all locked jets |
 | Hold Shift | A card about the material under the mouse: how hot it is, and when it melts, boils, burns or freezes. Over empty space it is about the material in hand, and in the library about the one you point at. |
 | Hold Alt | Show the shortcuts on the buttons |
 | Shift while aiming | Keep the force and only turn |
@@ -62,7 +64,7 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Shift + click, Shift + drag | Line from the last point, straight stroke |
 | Ctrl + G | Grid |
 
-On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs.
+On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs. While you aim the jet, a tap with a second finger locks it. Tap its dot to turn, aim or stop it, and drag the dot to move it.
 
 ## What reacts with what
 

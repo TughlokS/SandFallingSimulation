@@ -20,7 +20,7 @@ const CRACK_CELLS = 1024; // room for the longest crack that anything but a hit 
 export const MOST_LIT = 60000; // cells with a charge at once
 
 // Numbers that all cores share, by their place in World.counts.
-export const LIT_COUNT = 0, TURN = 1, FRONT = 2, FLYING = 4, MARK = 5, LATE = 6;
+export const LIT_COUNT = 0, TURN = 1, FRONT = 2, FLYING = 4, MARK = 5, LATE = 6, ROOM = 7;
 const TAKEN = 8, GIVEN = 10, STEAMED = 12, COUNTS = 16;
 
 // Where the arrays of a world come from. Several cores can only work on shared memory, so
@@ -86,7 +86,9 @@ export class World {
         this.steamed = this.counts.subarray(STEAMED, STEAMED + 1);
         this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
-        this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1)); // everything in the air, see flying.js
+        this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1), this.counts.subarray(ROOM, ROOM + 1)); // everything in the air, see flying.js
+        this.locked = [];     // see jets
+        if (joins === null) this.flying.makeRoom(0);
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
         this.lit = memory.take(Int32Array, MOST_LIT); // cells that have some
         this.fronts = [new Front(memory, this.counts, FRONT), new Front(memory, this.counts, FRONT + 1)];
@@ -147,6 +149,10 @@ export class World {
 
     get litCount() { return this.counts[LIT_COUNT]; }
     set litCount(n) { this.counts[LIT_COUNT] = n; }
+
+    // The jets that fire by themselves, see locked-jets.js. Only the page's thread has them.
+    get jets() { return this.locked; }
+    set jets(jets) { this.locked = jets; this.flying.makeRoom(jets.length); }
 
     // Where charge runs on from, and how strong it is there. The two take turns.
     get front() { return this.fronts[this.counts[TURN]]; }
@@ -308,6 +314,7 @@ export class World {
         this.vy.fill(0);
         this.temp.fill(AMBIENT);
         this.flying.clear();
+        this.jets = [];
         this.uncharge();
         this.wakeAll();
     }
@@ -345,7 +352,7 @@ export class World {
         }
         copied.fill(1);
         this.lastChunks = chunks;
-        return { width: this.width, height: this.height, chunks, flying: this.flying.save() };
+        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets };
     }
 
     // null when the chunk is empty. Otherwise the number of particles, the packed particles row
@@ -389,6 +396,7 @@ export class World {
         const { width, temp } = this, { chunks } = snap, chunksX = Math.ceil(snap.width / CHUNK);
         const drop = this.height - snap.height;
         this.flying.load(snap.flying, drop);
+        this.jets = snap.jets;
         this.uncharge();
         for (let c = 0; c < chunks.length; c++) {
             const chunk = chunks[c];
