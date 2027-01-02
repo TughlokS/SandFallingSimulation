@@ -22,6 +22,7 @@ How to run and test the game is in the [README](../README.md).
 | `src/sim/soak.js` | Water and oil inside sand, gravel, ash and wood, and grains that trickle into coarser ones |
 | `src/sim/burning.js`, `acid.js`, `mud.js`, `glass.js`, `blast.js` | The other reactions: fire, acid, how wet sand and sludge move, breaking glass, explosions |
 | `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
+| `src/sim/clash-power.js` | How strong each jet is, and what several that meet do to each other. Only formulas, and nothing in the game uses them yet |
 | `src/sim/electric.js` | Lightning from the jet and the brush, sparks, and charge that runs through what conducts |
 | `src/sim/light.js` | Light: where it goes through, how it bounces, and what it heats |
 | `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
@@ -44,6 +45,7 @@ How to run and test the game is in the [README](../README.md).
 | `serve.py`, `_headers` | The server for your computer, and the headers for Cloudflare |
 | `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
+| `perf/balance.mjs` | Plays every pair of jets by the formulas, and says which one wins or loses everything |
 
 ## Rules worth knowing
 
@@ -87,3 +89,4 @@ How to run and test the game is in the [README](../README.md).
 - Reactions run on chance, so tests repeat them with several random seeds. `SEED=1 npm test` tries others.
 - Undo stores the scene from just before each action, so it also takes back whatever moved since then. Its copies share the chunks that didn't change in between, so whatever changes a cell has to mark its chunk in `World.nextAwake`, `changed` or `warm`. Where one of those marks is cleared without a copy, set `World.copied` to 0.
 - Rewind saves with WebAssembly and has the same rule in JavaScript, `Playback.saveSlowly`. Change both together with `World.packCell`.
+- Who wins when jets meet is decided by the formulas in `src/sim/clash-power.js` alone, from the power card of each jet. Keep the world, random numbers, clocks and counts of drops out of it, so that the same setup always has the same winner. After a change to a number there, or to a `shot` or `heat` entry, run `node perf/balance.mjs` and `tests/clash-power.test.js`: they compare every pair with the plan.

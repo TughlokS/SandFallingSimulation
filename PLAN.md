@@ -238,6 +238,21 @@ Good to know:
 - A view that was dragged starts at a whole cell, so a drag goes in steps of one cell.
 - A locked jet under the dock fires from there, while its dot stands beside the dock.
 
+## Colliding jets (2027-01-02, not a step of this plan)
+
+Jets that meet push, heat, cool and change each other, always with the same winner. Tughlok agreed to build it beside the speed plan, in 12 steps that collect on `claude/project-thread-wdp3rn`. Nothing of it is in `speed` or live. Drawn materials and single jets stay as they are.
+
+| Step | Status |
+| --- | --- |
+| 1. Power cards and formulas | built, no change in the game yet |
+
+**Step 1** is `src/sim/clash-power.js`: the power card of a jet, what jets that meet do to each other, where two of them meet, and what goes on. `node perf/balance.mjs` plays all 105 pairs in 30 setups each. Its wins are the same as in the plan, and so are all 105 meeting points.
+
+- **Timings** on a cloud machine, one core: the cards of five jets take 0.001 ms, and what five of them do to each other 0.003 ms.
+- **More force never makes a jet do worse.** In 200,000 random setups of three and four jets, none turned from ahead to behind as it got stronger. Its own push fell in 11 of 3.6 million steps, by at most 3.4%, with wide fans.
+- **Changed in the plan:** wear from several jets doesn't add up any more, only the largest part counts. Before, wet sand between sand and gravel had 639 of its push left at 80% force and 290 at full force. Now it has 944 and 1,196. Nothing changes for two jets.
+- **Good to know:** a jet that gets stronger can free one enemy from another, for example when it boils the water that cooled the lava. Those against it then gain more than 0.5% of all push there, in 0.4% of the steps.
+
 ## How to run the timings
 
 **On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, and `?cores=1` uses one core. Both also work in the game itself. `?cores=1,4,8` compares how long moving takes with each number of cores. With the card, `picture` only counts what the game's own thread spends.
