@@ -56,6 +56,7 @@ export function setupKeyboard(game, clearHold, library, lockedJets, showHint) {
         else if (e.code === 'ArrowRight') game.stepForward();
         else if (TOOL_KEYS[key]) game.setTool(TOOL_KEYS[key]);
         else if (key === 'g') { if (!e.repeat) game.toggleGrid(); }
+        else if (key === 'x') { if (!e.repeat) game.swapElement(); }
         else if (key === 'h') { if (!e.repeat) game.toggleHeatView(); }
         else if (key === 'l') { if (!e.repeat && !lockedJets.press()) showHint('Press L while you shoot to lock the jet'); }
         else if (key === 'd') { if (!e.repeat) clearHold.start(); }

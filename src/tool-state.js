@@ -57,7 +57,7 @@ export class ToolState {
     jetHeld = false;   // the jet only for as long as Ctrl is down
     shooting = false;  // a shot keeps the jet until it ends, also without Ctrl
     element = 'sand';
-    last = 'water';   // the material before it, which a double tap brings back
+    last = null;      // the material before it, which X or a double tap brings back. None at first
     chosenAt = -Infinity;
     stroke = null;    // what is being drawn right now; it keeps the tool it began with
     settings = Object.fromEntries(Object.entries(SETTINGS).map(([tool, { start }]) => [tool, start]));
@@ -100,6 +100,7 @@ export class ToolState {
 
     // Back to the last material. Doing it again returns to this one.
     swap(now) {
+        if (!this.last) return;
         [this.element, this.last] = [this.last, this.element];
         this.chosenAt = now;
     }

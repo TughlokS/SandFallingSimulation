@@ -135,3 +135,14 @@ test('what was kept from the last visit comes back, and nonsense is left out', (
         assert.equal(fresh.element, 'sand');
     }
 });
+
+test('at the start there is no last material to go back to', () => {
+    const t = new ToolState();
+    t.swap(0);
+    assert.equal(t.element, 'sand');
+    t.choose('lava', 0);
+    t.swap(2000);
+    assert.equal(t.element, 'sand');
+    t.swap(4000);
+    assert.equal(t.element, 'lava');
+});
