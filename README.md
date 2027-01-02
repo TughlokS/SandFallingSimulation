@@ -64,6 +64,8 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Space, Left, Right | Pause, previous frame, next frame |
 | Shift + click, Shift + drag | Line from the last point, straight stroke |
 
+Closing the tab takes the scene with it. Where there is one, the browser asks first, as Ctrl + W is easily hit while Ctrl holds the jet. Many phones never ask.
+
 On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs. While you aim the jet, a tap with a second finger locks it. Tap its dot to turn, aim or stop it, and drag the dot to move it.
 
 ## What reacts with what

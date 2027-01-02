@@ -217,8 +217,10 @@ export class Game extends EventTarget {
     undo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.undo()) this.fit(); }
     redo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.redo()) this.fit(); }
 
+    get isEmpty() { return this.world.jets.length === 0 && this.world.flying.n === 0 && this.world.cells.every(t => t === TYPE.EMPTY); }
+
     clear() {
-        if (this.world.jets.length > 0 || this.world.flying.n > 0 || this.world.cells.some(t => t !== TYPE.EMPTY)) {
+        if (!this.isEmpty) {
             this.endStroke();
             this.late.length = 0;
             this.undoHistory.record();

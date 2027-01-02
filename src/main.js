@@ -36,6 +36,8 @@ game.addEventListener('cleared', () => {
 });
 game.addEventListener('cantshoot', () => showHint('Solids can\u2019t be shot'));
 game.addEventListener('nothingpicked', () => showHint('Nothing to pick here'));
+// Ctrl is the jet, so Ctrl + W is easily hit. No page can block that key, but the browser asks first.
+window.addEventListener('beforeunload', e => { if (!game.isEmpty) e.preventDefault(); });
 game.changed();
 
 window.game = game; // handy in the browser console
