@@ -50,14 +50,15 @@ const reachOf = (shot, force, focus) => focus === 1 ? Infinity : between(shot.re
 const beamHeat = (shot, focus) => shot.beam.joules * focus ** 3;
 const beamTemp = (shot, focus) => shot.beam.hot[0] + shot.beam.hot[1] * focus;
 
-// Shoot for one tick. dx, dy is the direction, with length 1.
-export function shoot(w, x, y, dx, dy, force, type, setting = 0.5) {
+// Shoot for one tick. dx, dy is the direction, with length 1. late: this is the second of two
+// ticks that go at once, which matters to light.
+export function shoot(w, x, y, dx, dy, force, type, setting = 0.5, late = false) {
     const { shot, life } = BY_ID[type];
     const speed = speedFor(shot, force);
     const power = drive(shot, force);
     const width = between(shot.width, power), spread = spreadFor(shot, force, setting);
     let flow = between(shot.flow, power), focus = 0;
-    if (shot.light) return shootLight(w, x, y, dx, dy, flow, width, spread, lightJoules(shot, force), lightTemp(shot, force));
+    if (shot.light) return shootLight(w, x, y, dx, dy, flow, width, spread, lightJoules(shot, force), lightTemp(shot, force), late);
     if (shot.beam) {
         focus = focusOf(force, setting);
         if (focus > 0) beam(w, x, y, dx, dy, reachOf(shot, force, focus), chargeOf(force), focus, focusOf(force, setting, 1), beamHeat(shot, focus), beamTemp(shot, focus), heatAt(shot, force));

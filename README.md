@@ -47,22 +47,28 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Key | Action |
 | --- | --- |
 | B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
+| ? | All shortcuts at a glance, also behind the three dots. A click beside the panel closes it, and meanwhile the shortcuts work, so you can try them. |
+| G | Grid |
 | H | Heat view: blue is cold, red to white is hot |
 | Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too, or press a tool and slide to change it in one move. Sizes and the material are kept for the next visit. |
 | `[` and `]`, or Alt + wheel | The same setting without the panel |
-| Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next |
+| Wheel | Next or previous material, in the order of the library. A strip with all of them shows which one comes next. With the eraser in hand, choosing a material brings the brush back, here and everywhere else. |
+| Middle click | Take the material under the mouse |
+| X | Back to the last material, and again to return |
 | Material button | Tap it for the library, or hold it, slide to a material and let go. A double tap goes back to the last material. In the library, Enter takes the first match and Esc closes it. |
 | Hold Ctrl | The jet, until you let go. Then the tool from before is back. A shot goes on without Ctrl until you let go of the mouse. The Shoot button keeps the jet on until you choose another tool. Press to pin the nozzle, then pull back like a slingshot. The jet fires the opposite way, and a longer pull means more force. The border of the pill beside the mouse fills up with the force. It also shows how hot the jet is, and a tag shows what it hits. |
+| L or right click while aiming | Lock the jet: it goes on firing by itself, with the same material, force and direction. Up to four at once. Drag the dot to move it, and drag the handle on its ring to turn it (Shift turns in neat steps). Click the dot to get the pull line back and change the force. Right click the dot to stop it. Undo takes back each of these. |
+| Shift + L | Stop all locked jets. Ctrl + Z brings them back. In the middle of a shot it locks, like L. |
 | Hold Shift | A card about the material under the mouse: how hot it is, and when it melts, boils, burns or freezes. Over empty space it is about the material in hand, and in the library about the one you point at. |
-| Hold Alt | Show the shortcuts on the buttons |
 | Shift while aiming | Keep the force and only turn |
 | Hold D | Clear the canvas. The button in More takes two taps. |
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 | Space, Left, Right | Pause, previous frame, next frame |
 | Shift + click, Shift + drag | Line from the last point, straight stroke |
-| Ctrl + G | Grid |
 
-On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs.
+Closing the tab takes the scene with it. Where there is one, the browser asks first, as Ctrl + W is easily hit while Ctrl holds the jet. Many phones never ask.
+
+On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs. While you aim the jet, a tap with a second finger locks it. Tap its dot to turn, aim or stop it, and drag the dot to move it.
 
 ## What reacts with what
 
@@ -77,7 +83,7 @@ On a phone, one finger draws. Hold the material button, slide to a material and 
 | Steel | Carries heat and electricity far. Too tough for sand and water jets, and an explosion only heats it. A strong fire jet melts it into Molten Metal at 1,450 °C. No steam jet breaks it, unless it is below -50 °C and brittle. Acid and nano bots eat it slowly. |
 | Molten Metal | Starts at 1,600 °C, sinks through lava, and turns back into steel as it cools, at once in water. Turns sand to glass and lights what burns, but melts no stone or glass (`spares`). |
 | Nitrogen | A heavy gas at -190 °C that flows along the ground. Freezes water, puts out fire, turns steam to water and lava to stone, and cracks glass and hot stone. |
-| Electricity | Lightning from the jet, or strikes that come down from the brush: one at a time for a small brush, up to six for the largest, each in its own moment. Where one lands, powder and water fly away, and it breaks through up to seven cells of wood and sets the rest on fire. Bolts bend toward steel and liquids, more the better those conduct and the gentler the jet is, and run on through them: far through steel, a little through acid, lava, water and mud. Lights wood and oil, sets off nano bots, and at high force turns sand to glass and melts stone. Every bolt has its own energy: it dims, forks and ends in threads as it spends it, and crawls along a wall it hits. A strike into dry sand leaves a thin tube of glass. The jet's bolts and its laser do the same where they land, with small blasts at low force and the brush's full ones near the top. From about 55% force on, the bolts get straighter and closer bit by bit, until they are one beam with branches that shoot out of it. At full force it has no end in the air, is as hot as the air in real lightning, 27,800 °C, and cuts even steel by turning it to vapor. A narrow spread joins them sooner, a wide one never. |
+| Electricity | Lightning from the jet, or strikes that come down from the brush: one at a time for a small brush, up to six for the largest, each in its own moment. Painted while the game is paused, it waits as small sparks, at most twelve, and strikes from them when the game goes on or moves one frame forward. Where one lands, powder and water fly away, and it breaks through up to seven cells of wood and sets the rest on fire. Bolts bend toward steel and liquids, more the better those conduct and the gentler the jet is, and run on through them: far through steel, a little through acid, lava, water and mud. Lights wood and oil, sets off nano bots, and at high force turns sand to glass and melts stone. Every bolt has its own energy: it dims, forks and ends in threads as it spends it, and crawls along a wall it hits. A strike into dry sand leaves a thin tube of glass. The jet's bolts and its laser do the same where they land, with small blasts at low force and the brush's full ones near the top. From about 55% force on, the bolts get straighter and closer bit by bit, until they are one beam with branches that shoot out of it. At full force it has no end in the air, is as hot as the air in real lightning, 27,800 °C, and cuts even steel by turning it to vapor. A narrow spread joins them sooner, a wide one never. |
 | Light | Flies straight through the air and out of the picture. Goes through glass, water, acid and ice and gets weaker there, and smoke and steam scatter it. Bounces off steel, which keeps 92% of it, and off Molten Metal, but the strongest light is too much for them: at full force nothing comes back. Everything else soaks it up and gets warm. Cooler than fire up to about 84% force, then its heat shoots up to 30,000 °C: it melts stone from about 80%, and at full force it turns what it hits to vapor and cuts through everything. Loose light from the brush only warms a little. Gentle light keeps nano bots going, and strong light sets them off. |
 | Acid | Eats most things except glass. Water dilutes it until it is harmless, ash neutralizes it, heat boils it into fumes. |
 | Sand | Smothers burning oil and wood. Trickles a few levels into gravel and ash. Sand and stone grind each other down in a jet. |

@@ -9,6 +9,8 @@ import { setupTips } from './ui/tips.js';
 import { setupCursor } from './ui/cursor.js';
 import { setupMaterialCard } from './ui/material-card.js';
 import { setupAim } from './ui/aim.js';
+import { setupLockedJets } from './ui/locked-jets.js';
+import { setupShortcuts } from './ui/shortcuts.js';
 import { setupToolMenu } from './ui/tool-menu.js';
 
 const stage = document.getElementById('stage');
@@ -22,9 +24,10 @@ setupTips(document.getElementById('dock'));
 setupCursor(game, stage);
 setupMaterialCard(game, stage, library);
 setupAim(game);
-setupPointer(game, stage, setupWheelStrip(game));
+const lockedJets = setupLockedJets(game, stage, showHint);
+setupPointer(game, stage, setupWheelStrip(game), lockedJets.lock);
 setupToolMenu(game, stage, showHint);
-setupKeyboard(game, createClearHold(game), library);
+setupKeyboard(game, createClearHold(game), library, lockedJets, setupShortcuts(), showHint);
 
 new ResizeObserver(() => game.fit()).observe(stage);
 game.addEventListener('cleared', () => {
@@ -32,7 +35,10 @@ game.addEventListener('cleared', () => {
     void canvas.offsetWidth; // restart the animation
     canvas.classList.add('shake');
 });
+game.addEventListener('cantshoot', () => showHint('Solids can\u2019t be shot'));
 game.addEventListener('nothingpicked', () => showHint('Nothing to pick here'));
+// Ctrl is the jet, so Ctrl + W is easily hit. No page can block that key, but the browser asks first.
+window.addEventListener('beforeunload', e => { if (!game.isEmpty) e.preventDefault(); });
 game.changed();
 
 window.game = game; // handy in the browser console

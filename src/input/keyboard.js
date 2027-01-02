@@ -1,6 +1,6 @@
 const TOOL_KEYS = { b: 'brush', e: 'eraser', f: 'fill', i: 'picker' };
 
-export function setupKeyboard(game, clearHold, library) {
+export function setupKeyboard(game, clearHold, library, lockedJets, shortcuts, showHint) {
     let sizing = null; // { code, timer } while [ or ] is held
 
     const stopSizing = () => {
@@ -21,22 +21,22 @@ export function setupKeyboard(game, clearHold, library) {
         sizing = { code, timer: setInterval(change, 50) };
     }
 
-    // Holding Ctrl, or Cmd, is the jet. Holding Alt shows the shortcuts.
+    // Holding Ctrl, or Cmd, is the jet.
     const holdJet = held => {
         if (held !== game.tools.jetHeld) stopSizing(); // or it would go on with the other tool
         game.holdJet(held);
     };
-    const showShortcuts = shown => document.body.classList.toggle('show-shortcuts', shown);
     // Key presses and releases can get lost in another window. Every click knows better.
     window.addEventListener('pointerdown', e => holdJet(e.ctrlKey || e.metaKey), { capture: true });
 
     window.addEventListener('keydown', e => {
         if (library.open) return; // it has a search field
         const key = e.key.toLowerCase(); // works with Shift and Caps Lock
-        if (key === 'alt') {
-            showShortcuts(true);
-            return e.preventDefault(); // or the browser opens its menu
+        if (key === '?') { // the character, because it is on another key in many countries
+            if (!e.repeat) shortcuts.toggle();
+            return e.preventDefault();
         }
+        if (key === 'alt') return e.preventDefault(); // or the browser opens its menu
         if (key === 'control' || key === 'meta') return holdJet(true);
         if (key === 'shift') { if (game.aim) game.moveAim(game.aim.toX, game.aim.toY, true); return; }
 
@@ -45,7 +45,7 @@ export function setupKeyboard(game, clearHold, library) {
         if ((e.ctrlKey || e.metaKey) && !withJet) {
             if (key === 'z') e.shiftKey ? game.redo() : game.undo();
             else if (key === 'y') game.redo();
-            else if (key === 'g') { if (!e.repeat) game.toggleGrid(); }
+            else if (key === 'l' && !e.altKey) { if (!e.repeat && !lockedJets.press(e.shiftKey)) return; } // without a jet it is the browser's
             else return; // leave every other browser shortcut alone
             return e.preventDefault();
         }
@@ -59,7 +59,10 @@ export function setupKeyboard(game, clearHold, library) {
         else if (e.code === 'ArrowLeft') game.stepBack();
         else if (e.code === 'ArrowRight') game.stepForward();
         else if (TOOL_KEYS[key]) game.setTool(TOOL_KEYS[key]);
+        else if (key === 'g') { if (!e.repeat) game.toggleGrid(); }
+        else if (key === 'x') { if (!e.repeat) game.swapElement(); }
         else if (key === 'h') { if (!e.repeat) game.toggleHeatView(); }
+        else if (key === 'l') { if (!e.repeat && !lockedJets.press(e.shiftKey)) showHint('Press L while you shoot to lock the jet'); }
         else if (key === 'd') { if (!e.repeat) clearHold.start(); }
         else if (key === '[') startSizing(e.code, -1);
         else if (key === ']') startSizing(e.code, 1);
@@ -69,10 +72,7 @@ export function setupKeyboard(game, clearHold, library) {
 
     window.addEventListener('keyup', e => {
         const key = e.key.toLowerCase();
-        if (key === 'alt') {
-            e.preventDefault();
-            showShortcuts(false);
-        }
+        if (key === 'alt') e.preventDefault();
         if (key === 'shift' && game.aim) game.moveAim(game.aim.toX, game.aim.toY, false);
         if (e.code === sizing?.code) stopSizing();
         if (key === 'd') clearHold.stop();
@@ -85,6 +85,5 @@ export function setupKeyboard(game, clearHold, library) {
         stopSizing();
         clearHold.stop();
         game.endStroke();
-        showShortcuts(false);
     });
 }

@@ -135,3 +135,62 @@ test('what was kept from the last visit comes back, and nonsense is left out', (
         assert.equal(fresh.element, 'sand');
     }
 });
+
+test('at the start there is no last material to go back to', () => {
+    const t = new ToolState();
+    t.swap(0);
+    assert.equal(t.element, 'sand');
+    t.choose('lava', 0);
+    t.swap(2000);
+    assert.equal(t.element, 'sand');
+    t.swap(4000);
+    assert.equal(t.element, 'lava');
+});
+
+test('choosing a material puts the eraser away, also the one that is in hand already', () => {
+    for (const choose of [t => t.choose('water', 0), t => t.choose('sand', 0), t => { t.choose('lava', 0); t.setTool('eraser'); t.swap(0); }]) {
+        const tools = new ToolState();
+        tools.setTool('eraser');
+        choose(tools);
+        assert.equal(tools.tool, 'brush');
+    }
+});
+
+test('choosing a material keeps fill and the jet in hand, and a stroke of the eraser goes on', () => {
+    const tools = new ToolState();
+    tools.setTool('fill');
+    tools.choose('water', 0);
+    assert.equal(tools.tool, 'fill');
+    tools.setTool('eraser');
+    tools.jetHeld = true;
+    tools.choose('sand', 0);
+    assert.equal(tools.tool, 'jet');
+    tools.jetHeld = false;
+    assert.equal(tools.tool, 'eraser'); // the tool from before the jet
+    tools.stroke = { tool: 'eraser' };
+    tools.choose('water', 0);
+    assert.equal(tools.tool, 'eraser');
+    tools.stroke = null;
+    assert.equal(tools.tool, 'brush');
+});
+
+test('it tells once that a solid can\'t be shot, until the jet or the material changes', () => {
+    const tools = new ToolState();
+    tools.choose('steel', 0);
+    assert.equal(tools.tellsSolid(), false); // the brush was meant
+    tools.setTool('jet');
+    assert.deepEqual([tools.tellsSolid(), tools.tellsSolid()], [true, false]);
+    tools.holdJet(true); // it is on already
+    tools.holdJet(false);
+    assert.equal(tools.tellsSolid(), false);
+    tools.choose('water', 0);
+    assert.equal(tools.tellsSolid(), false);
+    tools.choose('steel', 0);
+    assert.equal(tools.tellsSolid(), true);
+    tools.setTool('brush');
+    for (let n = 0; n < 2; n++) {
+        tools.holdJet(true);
+        assert.deepEqual([tools.tellsSolid(), tools.tellsSolid()], [true, false]);
+        tools.holdJet(false);
+    }
+});

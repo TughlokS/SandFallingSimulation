@@ -6,7 +6,7 @@ import { step } from '../src/sim/step.js';
 import { shoot } from '../src/sim/jet.js';
 import { stamp } from '../src/input/tools.js';
 import { Renderer } from '../src/render/renderer.js';
-import { TABLES as C } from '../src/render/colors.js';
+import { TABLES as C, HEAT_STOPS, heatScaleAt } from '../src/render/colors.js';
 import { make, box, hotBox } from './helpers.js';
 
 const { STEEL, GLASS, STONE, GRAVEL, LAVA, ELECTRIC, MOLTEN_METAL } = TYPE;
@@ -150,4 +150,14 @@ test('a hot bar lights up what is around it, across chunks, and no longer once i
     }
     assert.ok(w.temp.every(degrees => degrees < 450));
     for (let i = 0; i < w.size; i++) if (w.cells[i] === 0) assert.equal(renderer.pixels[i], dark);
+});
+
+test('the scale of the heat view has all its colors equally far apart, and ends where they end', () => {
+    HEAT_STOPS.forEach(([celsius, color], k) => {
+        const at = heatScaleAt(celsius);
+        assert.ok(Math.abs(at.along - k / (HEAT_STOPS.length - 1)) < 1e-9);
+        assert.deepEqual(at.color.map(Math.round), color);
+    });
+    assert.ok(Math.abs(heatScaleAt(40).along - 3.5 / 9) < 1e-9); // halfway from 20 to 60
+    assert.deepEqual([heatScaleAt(-273).along, heatScaleAt(5000).along], [0, 1]);
 });

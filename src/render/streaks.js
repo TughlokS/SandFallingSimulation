@@ -260,3 +260,21 @@ export function drawCharge(w, out, touched) {
         out.add(x, y, 35 * glow + 190 * vein * t, 65 * glow + 200 * vein * t, 70 * t + 90 * glow + 150 * vein * t);
     }
 }
+
+// Lightning that waits while the game is paused, see sparks.js: four cells with a soft glow. It
+// stands still and doesn't blink.
+const SPARK = [[1, -1, 169, 192, 255], [0, 0, 246, 248, 255], [1, 1, 246, 248, 255], [0, 2, 169, 192, 255]], SPARK_GLOWS = 5; // cells
+export function drawSparks(w, out, touched) {
+    const { width, height, chunksX } = w;
+    const isIn = (x, y) => x >= 0 && x < width && y >= 0 && y < height;
+    for (const { x, up } of w.sparks) {
+        const y = height - up;
+        for (let dy = -SPARK_GLOWS; dy <= SPARK_GLOWS + 1; dy++) for (let dx = -SPARK_GLOWS; dx <= SPARK_GLOWS + 1; dx++) {
+            const k = 1 - Math.hypot(dx - 0.5, dy - 0.5) / SPARK_GLOWS;
+            if (k <= 0 || !isIn(x + dx, y + dy)) continue;
+            touched[((y + dy) >> CHUNK_BITS) * chunksX + ((x + dx) >> CHUNK_BITS)] = 1;
+            out.add(x + dx, y + dy, 34 * k, 50 * k, 150 * k);
+        }
+        for (const [dx, dy, r, g, b] of SPARK) if (isIn(x + dx, y + dy)) out.mix(x + dx, y + dy, r, g, b, 1);
+    }
+}

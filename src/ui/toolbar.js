@@ -215,8 +215,8 @@ export function setupToolbar(game) {
         }
         disable($('undo'), !game.undoHistory.canUndo);
         disable($('redo'), !game.undoHistory.canRedo);
-        // A tool that is in More still has to show somewhere.
-        $('more-button').classList.toggle('lit', !!$('more').querySelector('[data-tool="fill"] [aria-pressed="true"], [data-tool="picker"] [aria-pressed="true"]'));
+        // A tool that is in More still has to show somewhere, and so does the heat view.
+        $('more-button').classList.toggle('lit', !!$('more').querySelector('[data-tool="fill"] [aria-pressed="true"], [data-tool="picker"] [aria-pressed="true"], [data-tool="heat"] [aria-pressed="true"]'));
         const play = $('play');
         play.classList.toggle('paused', game.paused);
         play.setAttribute('aria-label', game.paused ? 'Play' : 'Pause');

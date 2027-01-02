@@ -17,7 +17,7 @@ import { embers } from './blast.js';
 const { shot } = BY_ID[TYPE.LIGHT];
 const BRUSH_SPEED = 12;  // cells per tick. From the jet it is as fast as anything gets
 const LASTS = 240;       // ticks. The fullest jet makes 6 a tick, so MOST is enough for all it can have in the air
-const MOST = 1500;       // at once. World.flying has room for 6,000, and lightning needs more than half of it
+const MOST = 1500;       // at once. World.flying has room for 6,000 without locked jets, and lightning needs more than half of it
 export const AFTERGLOW = 16, LAMP_LASTS = 60; // ticks that a ray from the brush is still seen where it ended, and that the brush glows after it let go
 const FAINT = 0.03;      // share of its strength at which it is gone
 const SPOTS = 8;         // what is clear takes its heat in one of so many cells, and then so many times as much
@@ -41,8 +41,8 @@ function add(w, x, y, vx, vy, joules, degrees, gap = 0) {
 // The jet, for one tick. Its rays keep their places beside each other and only sway a little.
 // With a random place for each, the beam would flicker.
 const SWAYS = 2 * Math.PI / 180; // for each tick, so once in one and a half seconds
-export function shootLight(w, x, y, dx, dy, flow, width, spread, joules, degrees) {
-    const late = w.flying.shots++ === 1, gap = Math.max(0.0001, Math.min(0.99, 2 * spread / Math.round(flow))); // 0 is for loose light
+export function shootLight(w, x, y, dx, dy, flow, width, spread, joules, degrees, late) {
+    const gap = Math.max(0.0001, Math.min(0.99, 2 * spread / Math.round(flow))); // 0 is for loose light
     const many = Math.round(flow), sway = Math.sin(w.steps * SWAYS) / 2;
     for (let k = 0; k < many; k++) {
         const place = (2 * (k + sway) + 1) / many - 1; // from -1 to 1
