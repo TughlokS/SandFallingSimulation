@@ -6,6 +6,7 @@ import { TYPE, BY_KEY, BY_ID } from '../elements.js';
 import { RARITIES, KINDS, ladder, traits } from './card-facts.js';
 import { READ_MS, degrees } from './cursor.js';
 import { make, iconOf } from './library.js';
+import { makeHeatScale } from './heat-scale.js';
 import { edgeScroll } from './slide-menu.js';
 
 const SHIFT_MS = 150;   // a quick Shift + click never shows it
@@ -39,10 +40,11 @@ function makeCard(large) {
     card.setAttribute('aria-hidden', 'true');
     card.append(shell);
     document.body.append(card);
+    const scale = makeHeatScale(); // only for a reading in the heat view
     let written = '', numbers = [], width = 0, height = 0, on = false, leaving = 0;
     let x = 0, y = 0, shine = 0, movedAt = 0, placed = false;
 
-    function draw(material, rows, sweep) {
+    function draw(material, rows, sweep, scaled) {
         const img = make('img');
         img.src = iconOf(material);
         img.alt = '';
@@ -71,6 +73,7 @@ function makeCard(large) {
             names.append(name, kind);
             head.append(img, names, pips);
             face.append(head, list);
+            if (scaled) face.append(scale.node);
         }
         skin.dataset.rarity = material.rarity;
         skin.style.setProperty('--tint', material.color.join(', '));
@@ -81,13 +84,14 @@ function makeCard(large) {
     function write(material, reading, sweep) {
         const rows = ladder(material, reading);
         // The temperature changes all the time, so only its text does.
-        const says = `${material.key} ${rows.map(r => r.text)}`;
+        const scaled = reading !== null && reading.scaled, says = `${material.key} ${rows.map(r => r.text)} ${scaled}`;
+        if (scaled) scale.show(reading.celsius);
         if (says === written) return rows.forEach(({ celsius }, i) => {
             const text = degrees(celsius);
             if (numbers[i].textContent !== text) numbers[i].textContent = text;
         });
         written = says;
-        const skin = draw(material, rows, sweep);
+        const skin = draw(material, rows, sweep, scaled);
         if (!on) shell.replaceChildren(skin);
         else {
             shell.append(skin);
@@ -194,7 +198,7 @@ export function setupMaterialCard(game, stage, menu) {
         const wait = type === TYPE.EMPTY ? EMPTY_MS : STEADY_MS;
         if (over && type !== over.type && now - nextAt < wait) return;
         over = { type };
-        reading = type === TYPE.EMPTY ? null : cell;
+        reading = type === TYPE.EMPTY ? null : { ...cell, scaled: game.heatView };
     }
 
     // It changes sides only when it has to.

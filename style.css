@@ -385,6 +385,16 @@ button kbd { display: none; } /* tips.js shows it with the name of the button */
 #cursor-label.probing :is(svg, .size) { display: none; }
 #cursor-label.probing .reading { padding: 0; border: 0; }
 
+/* In the heat view: the material under the mouse and its place on the scale */
+#cursor-label.scaled { padding-bottom: 15px; }
+#cursor-label:not(.scaled) .heat-scale, #cursor-label.scaled :is(svg, .size) { display: none; }
+#cursor-label.scaled .size + .reading { padding: 0; border: 0; }
+#cursor-label .heat-scale { position: absolute; left: 11px; right: 11px; bottom: 7px; }
+#cursor-label.probing.scaled { padding-bottom: 19px; }
+#cursor-label.probing .heat-scale { left: 15px; right: 15px; bottom: 9px; }
+.heat-scale { position: relative; height: 3px; border-radius: 2px; }
+.heat-scale i { position: absolute; top: 50%; width: 9px; height: 9px; border: 1px solid #fff; border-radius: 50%; transform: translate(-50%, -50%); }
+
 /* --- Aiming the jet --- */
 
 .aim-edge, .aim-band, .aim-nozzle, .aim-end, .aim-info, #aim-line, #aim-hit, .locked-ring, .locked-turn, .locked-info {
@@ -583,6 +593,7 @@ button kbd { display: none; } /* tips.js shows it with the name of the button */
 .material-card .rows .now { color: var(--text); font-weight: 600; }
 .material-card .rows .now i { border-color: var(--text); background: var(--text); }
 .material-card .rows .now b { font-weight: 700; }
+.material-card .heat-scale { margin: 5px 0 4px; }
 
 .material-card.large { width: 224px; }
 .material-card.large .face {

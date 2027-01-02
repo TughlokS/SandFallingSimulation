@@ -72,6 +72,7 @@ One dock holds everything. Every icon on it is 24px in a button of 44px, or 48px
 
 - A ring shows the size of the brush or eraser, red for the eraser. The other tools show their icon.
 - The label beside it shows the tool, the picture of the material, the size, and what is under the cursor and how hot it is.
+- **In the heat view** the label is about what is under it: picture, name, temperature, and under them a 3px line in the colors of the heat view with a 9px dot at that temperature. All ten colors are equally far apart on it, and below -190 °C and above 1,300 °C the dot stays at the end. Over empty space it shows the tool as always. The card of Shift gets the same line at its bottom, and the label of a finger that holds the picker too. The three dots stay lit while the heat view is on. It has no numbers, to stay small.
 
 ### 4.4 Cards about a material
 
