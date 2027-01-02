@@ -47,6 +47,7 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Key | Action |
 | --- | --- |
 | B, E, F, I | Brush, eraser, fill, picker. Hold the picker on a phone to read the temperature under your finger. |
+| G | Grid |
 | H | Heat view: blue is cold, red to white is hot |
 | Right click | The setting of the tool in hand: brush size, eraser size or jet spread. Wheel and arrows change it. A click or tap on the lit tool opens it too, or press a tool and slide to change it in one move. Sizes and the material are kept for the next visit. |
 | `[` and `]`, or Alt + wheel | The same setting without the panel |
@@ -61,7 +62,6 @@ The library has a search and filters for what is hot, cold, burns, conducts, soa
 | Ctrl + Z, Ctrl + Y | Undo, redo |
 | Space, Left, Right | Pause, previous frame, next frame |
 | Shift + click, Shift + drag | Line from the last point, straight stroke |
-| Ctrl + G | Grid |
 
 On a phone, one finger draws. Hold the material button, slide to a material and let go. What doesn't fit on the bar is behind the three dots, and holding a button shows its name. Holding a material in the library shows a card about it, and moving the finger over the others shows theirs. While you aim the jet, a tap with a second finger locks it. Tap its dot to turn, aim or stop it, and drag the dot to move it.
 
