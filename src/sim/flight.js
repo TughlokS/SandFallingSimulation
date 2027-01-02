@@ -9,7 +9,7 @@ import { hit, passThrough, bounce, THROUGH, BOUNCED } from './impact.js';
 
 const PULL = 1 / UNIT;   // gravity, in cells per tick squared
 const DUST_DRAG = 0.04, DUST_PULL = 0.6 * PULL;
-const DRIFTS = 0.7;      // slower gas, fire and nano bots go back to moving by themselves
+export const DRIFTS = 0.7; // slower gas, fire and nano bots go back to moving by themselves
 
 // Speed lost to the air, as a share per tick. A full-force jet keeps going.
 export const dragAt = (shot, speed) => shot.drag * Math.max(0, 1 - speed / shot.top);

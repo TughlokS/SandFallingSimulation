@@ -22,7 +22,8 @@ How to run and test the game is in the [README](../README.md).
 | `src/sim/soak.js` | Water and oil inside sand, gravel, ash and wood, and grains that trickle into coarser ones |
 | `src/sim/burning.js`, `acid.js`, `mud.js`, `glass.js`, `blast.js` | The other reactions: fire, acid, how wet sand and sludge move, breaking glass, explosions |
 | `src/sim/jet.js` | The jet: how force becomes speed, spread and power |
-| `src/sim/clash-power.js` | How strong each jet is, and what several that meet do to each other. Only formulas, and nothing in the game uses them yet |
+| `src/sim/clash-power.js` | How strong each jet is, and what several that meet do to each other. Only formulas |
+| `src/sim/referee.js` | Where the streams of several jets meet, and what goes on from there. Nothing in the game uses it yet |
 | `src/sim/electric.js` | Lightning from the jet and the brush, sparks, and charge that runs through what conducts |
 | `src/sim/light.js` | Light: where it goes through, how it bounces, and what it heats |
 | `src/sim/flying.js`, `flight.js`, `impact.js` | Particles in the air: their storage, how they move, and what they do to what they hit |
@@ -46,6 +47,7 @@ How to run and test the game is in the [README](../README.md).
 | `icons/` | One picture per material, named after its key |
 | `tests/` | One file per subject. `pairs.test.js` and `rest-pairs-*.test.js` try every material on every other one. `speed.js` measures time per tick. |
 | `perf/balance.mjs` | Plays every pair of jets by the formulas, and says which one wins or loses everything |
+| `perf/clash-setups.js`, `clash.mjs` | Fixed setups of jets that meet, and what a clash costs |
 
 ## Rules worth knowing
 
@@ -90,3 +92,6 @@ How to run and test the game is in the [README](../README.md).
 - Undo stores the scene from just before each action, so it also takes back whatever moved since then. Its copies share the chunks that didn't change in between, so whatever changes a cell has to mark its chunk in `World.nextAwake`, `changed` or `warm`. Where one of those marks is cleared without a copy, set `World.copied` to 0.
 - Rewind saves with WebAssembly and has the same rule in JavaScript, `Playback.saveSlowly`. Change both together with `World.packCell`.
 - Who wins when jets meet is decided by the formulas in `src/sim/clash-power.js` alone, from the power card of each jet. Keep the world, random numbers, clocks and counts of drops out of it, so that the same setup always has the same winner. After a change to a number there, or to a `shot` or `heat` entry, run `node perf/balance.mjs` and `tests/clash-power.test.js`: they compare every pair with the plan.
+- Where jets meet is worked out in every tick from the middle line of each stream (`traceLine`) and its card, never from drops. `traceLine` and the readout at the cursor (`firstHit`) fly along the same way, `follow` in `src/sim/jet.js`. Flight rules that change in `fly1` have to change there too.
+- `judge` in `src/sim/referee.js` sorts the lines by place and angle first, so the order of the jets doesn't even change a rounding. Whatever else decides something there has to be the same for any order and when mirrored, such as the distance along a line. `tests/referee.test.js` checks both with 2,000 setups. A place is solved once nothing comes before it on its lines. Jets whose lines cross in the same spot (`cross`) are always one place, wherever the stronger ones push the others: if force could split them, a bit more of it would change the winner. When lines block each other in a ring, or a place turns out to cut the line that made it, the places share the drops (`shares`).
+- After a change to the referee, run `node perf/clash.mjs`. Any five jets on a large screen may take 0.15 ms per tick.
