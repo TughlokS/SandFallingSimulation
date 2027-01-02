@@ -5,7 +5,7 @@
 import { TYPE, SHADES, CAP, POROUS } from '../elements.js';
 import { CHUNK, CHUNK_BITS } from '../sim/world.js';
 import { TABLES, liveColor, glow, stain, heatColor } from './colors.js';
-import { HALO, drawStreaks, drawCharge } from './streaks.js';
+import { HALO, drawStreaks, drawCharge, drawSparks } from './streaks.js';
 import { Shine } from './shine.js';
 
 const { PALETTE, ALWAYS_LIVE, LIVE, GLOWS_FROM } = TABLES;
@@ -88,6 +88,7 @@ export class Renderer {
             this.shine.gather(dirty);
             this.shine.lay(this.pixels, streaked);
         }
+        if (w.sparks.length > 0) drawSparks(w, this.light, streaked);
         if (w.flying.n > 0 || w.litCount > 0) {
             drawStreaks(w, this.light, streaked);
             drawCharge(w, this.light, streaked);

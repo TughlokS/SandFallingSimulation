@@ -186,6 +186,58 @@ Milliseconds for one picture of 1720 x 650 cells with everything drawn again, me
 
 Cold stone costs the same either way, so its difference shows how far runs are apart. Not timed on a phone.
 
+## Locked jets (2027-01-02, not a step of this plan)
+
+Up to four jets that go on firing by themselves, on a branch of their own from `speed`. Tughlok tried them and had them published on 2027-01-02, together with the small changes (pull request 27 into `speed`, then `speed` into `main`). No falling speed, temperature or reaction changes, and without a locked jet nothing in the air gets more room than before.
+
+What it costs on a full screen at 0.5x cells, whole game for 1/60 of a second on one core of a cloud machine, in ms:
+
+| | |
+| --- | --- |
+| One jet of sand at full force | 2.4 to 3.1 |
+| Four of sand | 5.5 to 8.4 |
+| Four of water | 4.3 to 8.1 |
+| Sand, water, fire and lava | 5.1 to 8.1 |
+| Four of fire | 3 |
+| Four of lightning | 0.7 |
+| Four of light | 0.6 |
+
+Drawing what flies takes 4.2 ms for four jets of sand without a graphics card, and 1.7 for one. Not timed on Tughlok's PC or on a phone.
+
+Known: rewinding reaches less far back while strong jets fire, about 1 s with four of them instead of 10 s, because its memory has a limit and every piece in the air is saved. "Water puts out burning wood under water" still fails with the usual seeds, as above.
+
+## Small changes (2027-01-02, not a step of this plan)
+
+Sixteen small changes that Tughlok collected, built on the branch of the locked jets. Tughlok tried them and had them published on 2027-01-02 (pull request 27 into `speed`, then `speed` into `main`). No falling speed, temperature or reaction changes.
+
+- **Keys and mouse:** G shows the grid (Ctrl + G before), L only locks and Shift + L stops all jets, X goes back to the last material, a middle click picks, and ? opens a panel with all shortcuts. Alt shows nothing any more, but Alt + wheel stays. Choosing a material puts the eraser away.
+- **Messages:** solids can't be shot, all jets stopped, and the browser asks before a tab with a scene closes.
+- **Looks:** colorful icons for all tools, new pictures for smoke, steam and nitrogen, dark names on the buttons, a small color scale in the heat view, and locked jets that show only a circle away from the mouse.
+- **Lightning in a pause** waits as sparks and strikes when the game goes on.
+
+Zooming with Ctrl + wheel and dragging the view came after it, see below.
+
+Nothing here runs inside of a step, so there are no new timings. 416 of 417 tests pass. "Water puts out burning wood under water" still fails with the usual seeds, with the same 40 of 64 pieces left as in step 2a.
+
+## Zoom at the mouse (2027-01-02, not a step of this plan)
+
+Number 10 of the small changes, on top of the others, as a pull request of its own. Tughlok tried it and had it published on 2027-01-02 (pull request 28 into `speed`, then `speed` into `main`). No falling speed, temperature or reaction changes.
+
+- **Ctrl + wheel** changes the cell size one step at a time, and sideways what is under the mouse stays there. The floor stays at the bottom. A pinch on a touchpad adds up to the same steps. It changed the tool size before, and Ctrl + wheel the material.
+- **Middle drag** moves the view sideways while part of the scene is hidden.
+- **The walls follow the screen**, as Tughlok asked after trying it. What is outside stands still until the view gets there again, and nothing of it is lost. That also holds for a smaller window, undo and redo.
+- **Locked jets** keep their place in the scene. Before, the edge of the window and the dock could push them. Outside of the view they wait.
+
+The world is only as large as the screen, so the physics is the same as before and costs the same. Timed on a cloud machine without a graphics card, in a 3440 x 1440 window full of sand, in ms: one step of a drag at 0.75x 5, a zoom step from 0.5x 53, from 0.75x 25, and all the way back out to 0.5x 65. At 0.5x everything fits, so nothing can be dragged there.
+
+426 of 427 tests pass. "Water puts out burning wood under water" still fails as before.
+
+Good to know:
+
+- Rewinding starts anew after a zoom and after a drag.
+- A view that was dragged starts at a whole cell, so a drag goes in steps of one cell.
+- A locked jet under the dock fires from there, while its dot stands beside the dock.
+
 ## How to run the timings
 
 **On Tughlok's PC, for the targets.** Start `py serve.py` and open http://localhost:8000/perf/ . It takes about 20 seconds and shows the table above. `?only=nano` runs only the scenes with "nano" in their name. `?draw=plain` draws without the graphics card, and `?cores=1` uses one core. Both also work in the game itself. `?cores=1,4,8` compares how long moving takes with each number of cores. With the card, `picture` only counts what the game's own thread spends.

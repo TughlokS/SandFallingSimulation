@@ -13,6 +13,7 @@
     --text-soft: #a4a9b3;
     --hover: #2a2d33;
     --selected: #363a42;
+    --key: #434853;     /* a key in a name, and in the shortcuts panel */
     --over: #525966;    /* under a sliding finger */
     --danger: #e5484d;
     --button: 44px;
@@ -50,6 +51,8 @@ body {
     cursor: none;
     touch-action: none; /* fingers draw; they never scroll or zoom the page */
 }
+#stage.moving { cursor: grabbing; }
+#stage.moving ~ :is(#cursor, #cursor-label) { opacity: 0; }
 
 /* The floor stays at the bottom, and spare rows are cut off at the top. */
 #sim {
@@ -77,7 +80,7 @@ body {
 
 /* --- Shared parts --- */
 
-.icon-set { display: none; }
+.icon-set { position: absolute; width: 0; height: 0; } /* with display: none, a browser may leave out the gradients */
 
 svg {
     width: 20px;
@@ -115,23 +118,9 @@ button:active:not([aria-disabled="true"]) { background: var(--selected); }
 
 .material-icon { display: block; width: 24px; height: 24px; flex-shrink: 0; pointer-events: none; }
 
-/* Shortcut labels, shown while Alt is held */
-kbd { font: inherit; white-space: nowrap; }
-button kbd {
-    position: absolute;
-    right: calc(100% + 12px);
-    z-index: 3;
-    padding: 3px 7px;
-    border-radius: 6px;
-    background: var(--text);
-    color: var(--panel);
-    font-size: 12px;
-    font-weight: 600;
-    pointer-events: none;
-    display: none;
-}
-.show-shortcuts button kbd { display: block; }
-#more button kbd { right: auto; bottom: calc(100% + 12px); }
+/* A key of the keyboard */
+kbd { padding: 3px 7px; border-radius: 6px; background: var(--key); color: var(--text); font: 600 12px/1.2 Figtree, system-ui, sans-serif; white-space: nowrap; }
+button kbd { display: none; } /* tips.js shows it with the name of the button */
 
 /* --- The dock, on the right --- */
 
@@ -179,17 +168,22 @@ button kbd {
     left: 0;
     top: 0;
     z-index: 21;
-    padding: 6px 10px;
-    border-radius: 8px;
-    background: var(--text);
-    color: var(--panel);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 34px;
+    padding: 5px 12px;
+    border-radius: 10px;
+    background: var(--hover);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 8px 24px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.5); /* it floats, also over the dock */
     font-size: 14px;
     font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     pointer-events: none;
 }
-#tip kbd:not(:empty) { margin-left: 8px; color: #5c626d; font-weight: 500; }
+#tip kbd { margin-right: -4px; }
+#tip kbd:empty { display: none; }
 
 /* --- Rulers: the slider of every setting, see ruler.js --- */
 
@@ -303,6 +297,36 @@ button kbd {
 #library-none { padding: 16px 8px; color: var(--text-soft); font-size: 15px; }
 #library-none button { display: inline-flex; height: 40px; padding: 0 14px; background: var(--selected); color: var(--text); }
 
+/* --- All shortcuts, see shortcuts.js --- */
+
+#shortcuts {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 12; /* over the other panels */
+    display: grid;
+    grid-template-columns: repeat(3, max-content);
+    gap: 0 36px;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 24px 28px;
+    border-radius: 20px;
+    background: var(--panel);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+#shortcuts h2 { margin-bottom: 9px; color: var(--text-soft); font-size: 13px; font-weight: 500; line-height: 18px; }
+#shortcuts dl { display: grid; grid-template-columns: minmax(96px, max-content) max-content; gap: 7px 12px; align-items: center; font-size: 14px; line-height: 21px; }
+#shortcuts dl + h2 { margin-top: 20px; }
+#shortcuts dt { display: flex; gap: 4px; }
+#shortcuts kbd { background: var(--selected); }
+/* Without a mouse there are no shortcuts to show. */
+@media not all and (hover: hover) { #shortcuts, #shortcuts-button { display: none !important; } }
+@media (max-width: 1070px) { #shortcuts { grid-template-columns: repeat(2, max-content); gap: 20px 36px; } }
+@media (max-width: 800px) { #shortcuts { grid-template-columns: max-content; } }
+
 /* --- All materials with their names, while the wheel goes through them --- */
 
 #wheel-strip {
@@ -389,13 +413,27 @@ button kbd {
 #cursor-label span:empty { display: none; }
 #cursor-label .reading { font-variant-numeric: tabular-nums; }
 #cursor-label .size:not(:empty) + .reading { padding-left: 8px; border-left: 1px solid var(--line); }
+#cursor-label:not(.zooming) .zoom, #cursor-label.zooming > :not(.zoom) { display: none; }
+#cursor-label .zoom { display: flex; align-items: center; gap: 6px; }
+#cursor-label.zooming .zoom svg { display: block; }
+#cursor-label.zooming.scaled { padding-bottom: 5px; }
 #cursor-label.probing { z-index: 12; opacity: 1; padding: 8px 14px; font-size: 14px; }
 #cursor-label.probing :is(svg, .size) { display: none; }
 #cursor-label.probing .reading { padding: 0; border: 0; }
 
+/* In the heat view: the material under the mouse and its place on the scale */
+#cursor-label.scaled { padding-bottom: 15px; }
+#cursor-label:not(.scaled) .heat-scale, #cursor-label.scaled :is(svg, .size) { display: none; }
+#cursor-label.scaled .size + .reading { padding: 0; border: 0; }
+#cursor-label .heat-scale { position: absolute; left: 11px; right: 11px; bottom: 7px; }
+#cursor-label.probing.scaled { padding-bottom: 19px; }
+#cursor-label.probing .heat-scale { left: 15px; right: 15px; bottom: 9px; }
+.heat-scale { position: relative; height: 3px; border-radius: 2px; }
+.heat-scale i { position: absolute; top: 50%; width: 9px; height: 9px; border: 1px solid #fff; border-radius: 50%; transform: translate(-50%, -50%); }
+
 /* --- Aiming the jet --- */
 
-.aim-edge, #aim-band, #aim-nozzle, #aim-end, #aim-info, #aim-line, #aim-hit {
+.aim-edge, .aim-band, .aim-nozzle, .aim-end, .aim-info, #aim-line, #aim-hit, .locked-ring, .locked-turn, .locked-info {
     position: fixed;
     left: 0;
     top: 0;
@@ -411,13 +449,13 @@ button kbd {
     -webkit-mask: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
     mask: linear-gradient(to right, rgba(0, 0, 0, 0.55), transparent);
 }
-#aim-band {
+.aim-band {
     transform-origin: 0 0;
     border-radius: 3px;
     background: linear-gradient(to right, var(--color), #fff);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
-#aim-nozzle {
+.aim-nozzle {
     width: 18px;
     height: 18px;
     border: 2px solid #fff;
@@ -426,7 +464,7 @@ button kbd {
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
 /* Where the band ends: a hollow ring, with a dot in it at full force */
-#aim-end {
+.aim-end {
     width: 16px;
     height: 16px;
     border: 2px solid #fff;
@@ -434,7 +472,7 @@ button kbd {
     background: rgba(0, 0, 0, 0.45);
     box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
-#aim-end::after {
+.aim-end::after {
     content: '';
     position: absolute;
     inset: 2px;
@@ -443,9 +481,9 @@ button kbd {
     transform: scale(0);
     transition: transform 0.12s ease-out;
 }
-#aim-end.full::after { transform: none; }
+.aim-end.full::after { transform: none; }
 /* The force runs around the border of the pill. */
-#aim-info {
+.aim-info {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -459,14 +497,46 @@ button kbd {
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
-#aim-info svg { position: absolute; inset: 0; width: 140px; height: 32px; stroke: #3a3e46; stroke-width: 1.5; stroke-linecap: butt; }
-#aim-charge { stroke: var(--color); stroke-width: 2; }
-#aim-info > :is(img, b, span) { position: relative; }
-#aim-info img { width: 17px; height: 17px; }
-#aim-force { min-width: 19px; font-size: 15px; font-weight: 700; line-height: 1; text-align: center; }
-#aim-heat { font-size: 12px; font-weight: 600; }
-#aim-force:not(:empty) + #aim-heat { padding-left: 7px; border-left: 1px solid #4a4f59; line-height: 13px; }
-#aim-force:empty { display: none; }
+.aim-info svg { position: absolute; inset: 0; width: 140px; height: 32px; stroke: #3a3e46; stroke-width: 1.5; stroke-linecap: butt; }
+.aim-charge { stroke: var(--color); stroke-width: 2; }
+.aim-info > :is(img, b, span) { position: relative; }
+.aim-info img { width: 17px; height: 17px; }
+.aim-force { min-width: 19px; font-size: 15px; font-weight: 700; line-height: 1; text-align: center; }
+.aim-heat { font-size: 12px; font-weight: 600; }
+.aim-force:not(:empty) + .aim-heat { padding-left: 7px; border-left: 1px solid #4a4f59; line-height: 13px; }
+.aim-force:empty { display: none; }
+/* A jet that fires by itself: its dot, the ring with the handle, and its pill */
+.locked-jet { --ring: 34px; --reach: 7px; } /* as in locked-jets.js, and how far beside a handle still hits it */
+.locked-jet > :is(.aim-nozzle, .aim-end, .locked-turn) { pointer-events: auto; cursor: grab; touch-action: none; }
+.dragging .locked-jet > * { cursor: grabbing; }
+.locked-jet > :is(.aim-nozzle, .aim-end, .locked-turn)::before { content: ''; position: absolute; inset: calc(-1 * var(--reach)); border-radius: 50%; }
+.locked-ring { width: calc(2 * var(--ring)); height: calc(2 * var(--ring)); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.locked-turn { --reach: 4px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--text); color: var(--panel); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.locked-turn svg { width: 15px; height: 15px; stroke-width: 2.6; }
+.locked-ring, .locked-turn { opacity: 0; transition: opacity 0.12s; }
+.locked-jet.near :is(.locked-ring, .locked-turn) { opacity: 1; }
+.locked-jet:not(.near) .locked-turn, .locked-jet.line .locked-turn { pointer-events: none; opacity: 0; }
+.locked-jet.line .locked-ring { opacity: 0; }
+.locked-jet:not(.line) :is(.aim-band, .aim-end) { display: none; }
+/* Away from the mouse the pill closes to a circle with the picture, and the force around it. */
+.locked-info .aim-info { position: relative; transition: width 0.18s ease-out, height 0.18s ease-out, gap 0.18s ease-out; }
+.locked-info .aim-info > :is(b, span) { overflow: hidden; transition: opacity 0.12s, max-width 0.18s ease-out, min-width 0.18s ease-out, padding 0.18s ease-out; }
+.locked-info .aim-force { max-width: 30px; }
+.locked-info .aim-heat { max-width: 90px; }
+.locked-info svg { transition: opacity 0.18s; }
+.locked-info svg.locked-small { left: 50%; top: 50%; width: 28px; height: 28px; transform: translate(-50%, -50%); opacity: 0; }
+.small .locked-info .aim-info { width: 28px; height: 28px; gap: 0; }
+.small .locked-info .aim-info > :is(b, span) { min-width: 0; max-width: 0; padding-left: 0; border-color: transparent; border-width: 0; opacity: 0; }
+.small .locked-info svg { opacity: 0; }
+.small .locked-info svg.locked-small { opacity: 1; }
+.locked-buttons { display: none; gap: 4px; margin-top: 6px; }
+.touched .locked-buttons { display: flex; }
+.locked-buttons button { flex: 1; height: 44px; border-radius: 12px; background: var(--panel); color: var(--text); font-size: 14px; font-weight: 600; pointer-events: auto; }
+.locked-buttons button[aria-pressed="true"] { background: var(--selected); }
+@media (pointer: coarse) {
+    .locked-jet { --ring: 46px; --reach: 13px; }
+    .locked-turn { --reach: 10px; }
+}
 /* What the jet hits */
 #aim-hit {
     display: flex;
@@ -567,6 +637,7 @@ button kbd {
 .material-card .rows .now { color: var(--text); font-weight: 600; }
 .material-card .rows .now i { border-color: var(--text); background: var(--text); }
 .material-card .rows .now b { font-weight: 700; }
+.material-card .heat-scale { margin: 5px 0 4px; }
 
 .material-card.large { width: 224px; }
 .material-card.large .face {
@@ -596,6 +667,8 @@ button kbd {
     top: calc(24px + env(safe-area-inset-top));
     transform: translateX(-50%);
     z-index: 20;
+    width: max-content;
+    max-width: calc(100vw - 24px);
     padding: 8px 16px;
     border-radius: 18px;
     background: var(--panel);
@@ -680,7 +753,6 @@ button kbd {
     #dock button { width: min(var(--button), calc((100vw - 20px) / 7)); }
     #more { left: 0; right: 0; bottom: 100%; justify-content: space-between; gap: 0; padding: 6px 10px 0; border-radius: 20px 20px 0 0; }
     #more button { width: min(var(--button), calc((100vw - 20px) / 8)); }
-    button kbd, #more button kbd { right: auto; bottom: calc(100% + 12px); }
     .tool { position: static; } /* so that a ruler is as wide as the screen */
     .slider, #more .slider { left: 8px; right: 8px; top: auto; bottom: calc(100% + 8px); transform: none; }
 

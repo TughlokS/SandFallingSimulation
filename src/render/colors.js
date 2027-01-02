@@ -121,7 +121,7 @@ THINS[TYPE.NITROGEN] = thinning(COLOR[TYPE.NITROGEN], 0.1, 0.7);
 // The heat view, like a thermal camera: blue is cold, room temperature is dark, and hot
 // goes from red to white. Materials keep a hint of how bright they are, or a cold scene
 // would be one dark patch.
-const HEAT_STOPS = [
+export const HEAT_STOPS = [
     [-190, [170, 238, 255]], [-80, [120, 215, 255]], [0, [40, 105, 220]], [20, [44, 48, 66]], [60, [88, 42, 116]], [100, [150, 38, 128]],
     [300, [214, 50, 70]], [600, [244, 118, 28]], [950, [255, 200, 60]], [1300, [255, 255, 235]]
 ];
@@ -137,6 +137,15 @@ for (const { id, color: [r, g, b] } of ELEMENTS) {
         HEAT[id * HEAT_STEPS + k] = pack(...blend(from, to, (degrees - low) / (high - low)).map(v => v + hint));
     }
 }
+// Where a temperature is on a line on which all stops are equally far apart, 0 to 1, and the
+// color there. The colors of the world differ a little, because each material adds its own brightness.
+export function heatScaleAt(celsius) {
+    const last = HEAT_STOPS.length - 1, degrees = Math.max(HEAT_FROM, Math.min(HEAT_TO, celsius));
+    const stop = Math.min(last - 1, HEAT_STOPS.findLastIndex(([from]) => from <= degrees));
+    const [low, from] = HEAT_STOPS[stop], [high, to] = HEAT_STOPS[stop + 1], part = (degrees - low) / (high - low);
+    return { along: (stop + part) / last, color: blend(from, to, part) };
+}
+
 export function heatColor(type, stored) {
     const degrees = stored < LOW[type] ? LOW[type] : stored > HIGH[type] ? HIGH[type] : stored;
     const k = (degrees - HEAT_FROM) / HEAT_STEP | 0;

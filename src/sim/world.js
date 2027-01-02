@@ -9,10 +9,11 @@
 // hold what is gone. Every write to cells has to add to it, see addKind.
 
 import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POROUS, isDamp, heatRatesFor } from '../elements.js';
+import { CHUNK, CHUNK_BITS, packTemp, unpackTemp } from './chunks.js';
+import { NOTHING, putOut, bringIn, moveAir } from './outside.js';
 import { Flying, FLYING_BYTES } from './flying.js';
 
-export const CHUNK_BITS = 5;
-export const CHUNK = 1 << CHUNK_BITS;
+export { CHUNK, CHUNK_BITS, packTemp, unpackTemp };
 const EDGE = CHUNK - 1;
 
 const CRACK_CELLS = 1024; // room for the longest crack that anything but a hit makes, see shatter in glass.js
@@ -20,7 +21,7 @@ const CRACK_CELLS = 1024; // room for the longest crack that anything but a hit 
 export const MOST_LIT = 60000; // cells with a charge at once
 
 // Numbers that all cores share, by their place in World.counts.
-export const LIT_COUNT = 0, TURN = 1, FRONT = 2, FLYING = 4, MARK = 5, LATE = 6;
+export const LIT_COUNT = 0, TURN = 1, FRONT = 2, FLYING = 4, MARK = 5, LATE = 6, ROOM = 7;
 const TAKEN = 8, GIVEN = 10, STEAMED = 12, COUNTS = 16;
 
 // Where the arrays of a world come from. Several cores can only work on shared memory, so
@@ -53,10 +54,6 @@ class Front {
     set count(n) { this.counts[this.counter] = n; }
 }
 
-// History keeps temperatures as whole eighths of a degree.
-export const packTemp = degrees => Math.round(degrees * 8);
-export const unpackTemp = eighths => eighths / 8;
-
 // Room for copying one chunk, see World.copyChunk.
 const copy = new Int32Array(1 + CHUNK * CHUNK * 3 / 2 + CHUNK), copyRows = new Int32Array(CHUNK);
 const copyPairs = new Int32Array(CHUNK * CHUNK / 2), copyTemps = new Int16Array(copyPairs.buffer);
@@ -86,7 +83,13 @@ export class World {
         this.steamed = this.counts.subarray(STEAMED, STEAMED + 1);
         this.torch = null;    // the fire brush while it is held: { x, y, size }
         this.liquidFlowed = false; // since the last check of pool edges
-        this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1)); // everything in the air, see flying.js
+        this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1), this.counts.subarray(ROOM, ROOM + 1)); // everything in the air, see flying.js
+        this.locked = [];     // see jets
+        this.left = 0;        // how far the window is from the left edge of the scene, see show
+        this.wide = width;    // how wide the scene is, with what is beside the window
+        this.outside = NOTHING; // that, see outside.js
+        this.sparks = [];     // lightning that waits for time to go on, see sparks.js
+        if (joins === null) this.flying.makeRoom(0);
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
         this.lit = memory.take(Int32Array, MOST_LIT); // cells that have some
         this.fronts = [new Front(memory, this.counts, FRONT), new Front(memory, this.counts, FRONT + 1)];
@@ -147,6 +150,10 @@ export class World {
 
     get litCount() { return this.counts[LIT_COUNT]; }
     set litCount(n) { this.counts[LIT_COUNT] = n; }
+
+    // The jets that fire by themselves, see locked-jets.js. Only the page's thread has them.
+    get jets() { return this.locked; }
+    set jets(jets) { this.locked = jets; this.flying.makeRoom(jets.length); }
 
     // Where charge runs on from, and how strong it is there. The two take turns.
     get front() { return this.fronts[this.counts[TURN]]; }
@@ -308,6 +315,11 @@ export class World {
         this.vy.fill(0);
         this.temp.fill(AMBIENT);
         this.flying.clear();
+        this.outside = NOTHING;
+        this.left = 0;
+        this.wide = this.width;
+        this.jets = [];
+        this.sparks = [];
         this.uncharge();
         this.wakeAll();
     }
@@ -345,7 +357,7 @@ export class World {
         }
         copied.fill(1);
         this.lastChunks = chunks;
-        return { width: this.width, height: this.height, chunks, flying: this.flying.save() };
+        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets, sparks: this.sparks, left: this.left, wide: this.wide, outside: this.outside };
     }
 
     // null when the chunk is empty. Otherwise the number of particles, the packed particles row
@@ -381,51 +393,82 @@ export class World {
         return copy.slice(0, length);
     }
 
-    // A snapshot of another size is lined up with the floor and the left edge.
+    // The window goes back to where it was then, and to its size.
     restore(snap) {
+        if (snap.width !== this.width || snap.height !== this.height) this.allocate(snap.width, snap.height);
         this.cells.fill(TYPE.EMPTY);
         this.life.fill(0);
         this.temp.fill(AMBIENT);
-        const { width, temp } = this, { chunks } = snap, chunksX = Math.ceil(snap.width / CHUNK);
-        const drop = this.height - snap.height;
-        this.flying.load(snap.flying, drop);
+        const { width, temp, chunksX } = this, { chunks } = snap;
+        this.left = snap.left;
+        this.outside = snap.outside;
+        this.wide = Math.max(this.wide, snap.wide);
+        this.flying.load(snap.flying);
+        this.jets = snap.jets;
+        this.sparks = snap.sparks;
         this.uncharge();
         for (let c = 0; c < chunks.length; c++) {
             const chunk = chunks[c];
             if (chunk === null) continue;
             const x0 = (c % chunksX) * CHUNK, y0 = ((c / chunksX) | 0) * CHUNK;
-            const across = Math.min(CHUNK, snap.width - x0), down = Math.min(CHUNK, snap.height - y0);
+            const across = Math.min(CHUNK, width - x0), down = Math.min(CHUNK, this.height - y0);
             const n = chunk[0], temps = new Int16Array(chunk.buffer, (n + 1) * 4, n), rows = rowsAt(n);
             for (let y = 0, k = 0; y < down; y++) {
-                const filled = rows < chunk.length ? chunk[rows + y] : -1, end = y0 + y + drop < 0 ? 0 : width - x0;
-                for (let x = 0, i = (y0 + y + drop) * width + x0; x < across; x++, i++) {
+                const filled = rows < chunk.length ? chunk[rows + y] : -1;
+                for (let x = 0, i = (y0 + y) * width + x0; x < across; x++, i++) {
                     if ((filled >>> x & 1) === 0) continue;
                     k++;
-                    if (x >= end) continue;
                     this.unpackCell(i, chunk[k]);
                     temp[i] = unpackTemp(temps[k - 1]);
                 }
             }
         }
+        this.lookAgain();
+    }
+
+    // After all cells changed.
+    lookAgain() {
         for (let c = 0; c < this.chunkCount; c++) this.takeStock(c);
         this.warm.fill(1); // which chunks are warm is not saved, so look at all of them
         this.wakeAll();
     }
 
-    // Would shrinking to this size cut off any particles?
-    losesParticles(width, height) {
-        const top = this.height - height;
-        for (let y = 0; y < this.height; y++) {
-            for (let x = y < top ? 0 : width; x < this.width; x++) {
-                if (this.cells[y * this.width + x] !== TYPE.EMPTY) return true;
-            }
+    // --- The window. Its edges are the walls, and what is beside or above it waits in World.outside ---
+
+    // Move it, or change its size. The floor always stays at the bottom. Returns false when nothing changed.
+    show(left, width, height) {
+        const { left: from, height: high } = this, dx = from - left, drop = height - high;
+        if (dx === 0 && drop === 0 && width === this.width) return false;
+        if (drop === 0 && width === this.width && Math.abs(dx) < width) this.slide(dx);
+        else {
+            putOut(this, 0, this.width);
+            this.allocate(width, height);
+            this.left = left;
+            bringIn(this, 0, width);
         }
-        return false;
+        this.wide = Math.max(this.wide, left + width);
+        moveAir(this, from, high);
+        // No new strikes may come too close to these, see World.struck
+        this.struck = this.struck.map(([since, x, y, startX, startY, ...more]) => [since, x + dx, y + drop, startX + dx, startY + drop, ...more]);
+        this.uncharge();
+        this.lookAgain();
+        return true;
     }
 
-    resize(width, height) {
-        const snap = this.snapshot();
-        this.allocate(width, height);
-        this.restore(snap);
+    // Everything goes this many cells to the right. What stays in the window keeps even its speed.
+    slide(dx) {
+        const { width, height, size } = this, x0 = dx > 0 ? 0 : width + dx, x1 = dx > 0 ? dx : width;
+        if (dx > 0) putOut(this, width - dx, width); else putOut(this, 0, -dx);
+        for (const values of [this.cells, this.life, this.shade, this.vy, this.vx, this.fed, this.temp]) {
+            if (dx > 0) values.copyWithin(dx, 0, size - dx); else values.copyWithin(0, -dx, size);
+            const empty = values === this.temp ? AMBIENT : 0;
+            for (let y = 0; y < height; y++) values.fill(empty, y * width + x0, y * width + x1);
+        }
+        this.left -= dx;
+        this.lastChunks = null;
+        this.glows.fill(1);
+        bringIn(this, x0, x1);
     }
+
+    resize(width, height) { this.show(this.left, width, height); }
 }

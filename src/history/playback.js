@@ -4,7 +4,8 @@
 // new contents. Applying the same data again flips between the two, so one copy
 // works in both directions. Everything lives in one buffer that is reused.
 //
-// Particles in the air are few, so each frame keeps a plain copy of them.
+// Particles in the air are few, so each frame keeps a plain copy of them. Locked jets are never
+// written to, so a frame only has to remember which ones there were.
 //
 // Comparing a full screen that moves is a lot of work 60 times a second, so WebAssembly does
 // it (save.c), several cells at a time. It only reaches its own memory, so the history lives
@@ -49,7 +50,8 @@ export class Playback {
         this.allocate(Math.max(frame * 2, Math.min(MAX_BYTES / 4, frame * MAX_FRAMES)));
         this.shown.fill(0);
         this.shownTemps.fill(0);
-        this.frames = [];  // { start, count, before, after }: chunks, and what was flying
+        this.frames = [];  // { start, count, before, after, was, is }: chunks, what was flying, and { jets, sparks }
+        this.kept = { jets: w.jets, sparks: w.sparks }; // those at the current frame
         this.flying = w.flying.save(); // what is flying at the current frame
         this.flyingVersion = w.flying.version;
         this.flyingBytes = 0;
@@ -98,7 +100,8 @@ export class Playback {
         let pending = 0;
         for (let c = 0; c < w.chunkCount; c++) pending += w.changed[c];
         const flew = w.flying.version !== this.flyingVersion;
-        if (pending === 0 && !flew) return;
+        const same = w.jets === this.kept.jets && w.sparks === this.kept.sparks;
+        if (pending === 0 && !flew && same) return;
 
         if (this.cursor < this.frames.length) {
             while (this.frames.length > this.cursor) this.flyingBytes -= flyingBytes(this.frames.pop());
@@ -121,8 +124,9 @@ export class Playback {
             this.flying = w.flying.save();
             this.flyingVersion = w.flying.version;
         }
-        if (count > 0 || before !== this.flying) {
-            const frame = { start, count, before, after: this.flying };
+        if (count > 0 || before !== this.flying || !same) {
+            const frame = { start, count, before, after: this.flying, was: this.kept, is: { jets: w.jets, sparks: w.sparks } };
+            this.kept = frame.is;
             this.frames.push(frame);
             this.flyingBytes += flyingBytes(frame);
             this.writeAt = start + count * RECORD;
@@ -197,7 +201,7 @@ export class Playback {
         if (!this.canStepBack) return false;
         if (!this.canStepForward) this.settleTemps();
         const frame = this.frames[--this.cursor];
-        this.apply(frame, frame.before);
+        this.apply(frame, frame.before, frame.was);
         return true;
     }
 
@@ -205,7 +209,7 @@ export class Playback {
         this.save();
         if (!this.canStepForward) return false;
         const frame = this.frames[this.cursor++];
-        this.apply(frame, frame.after);
+        this.apply(frame, frame.after, frame.is);
         return true;
     }
 
@@ -219,9 +223,12 @@ export class Playback {
         }
     }
 
-    apply(frame, flying) {
+    apply(frame, flying, kept) {
         const { world: w, shown, shownTemps, buffer, halves } = this, { temp } = w;
         w.flying.load(flying);
+        this.kept = kept;
+        w.jets = kept.jets; // after that, because they make room for it
+        w.sparks = kept.sparks;
         w.uncharge();
         this.flying = flying;
         this.flyingVersion = w.flying.version;

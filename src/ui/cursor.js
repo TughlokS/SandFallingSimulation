@@ -2,9 +2,12 @@
 // mouse or pen. For touch, only the label shows, above a finger that holds the picker.
 
 import { TYPE, BY_KEY, BY_ID } from '../elements.js';
+import { CELL_SIZE } from '../tool-state.js';
 import { iconOf } from './library.js';
+import { makeHeatScale } from './heat-scale.js';
 
 export const READ_MS = 120; // what is measured changes no more often than this, so it can be read
+const ZOOM_MS = 500; // the label shows the zoom for this long after the last step
 const ABOVE_FINGER = 56; // pixels
 
 export const degrees = celsius => `${celsius < 0 ? '\u2212' : ''}${Math.abs(celsius).toLocaleString('en')} \u00b0C`;
@@ -21,6 +24,13 @@ export function setupCursor(game, stage) {
     const icon = ring.querySelector('use');
     let x = 0, y = 0, visible = false, dirty = true, labelWidth = 0, probing = false, readAt = 0;
 
+    // In the heat view, the label is about the material under the mouse, with its place on the scale.
+    const scale = makeHeatScale();
+    let scaled = false;
+    label.append(scale.node);
+    const setScaled = on => { scaled = on; label.classList.toggle('scaled', on); };
+
+    const inHand = () => game.tool === 'eraser' ? null : BY_KEY[game.element];
     let shown = null;
     const show = material => {
         if (material === shown) return;
@@ -50,10 +60,25 @@ export function setupCursor(game, stage) {
         ring.classList.toggle('crosshair', size > 10);
         if (!size) icon.setAttribute('href', `#icon-${game.tool}`);
         labelIcon.setAttribute('href', `#icon-${game.tool}`);
-        if (!probing) show(game.tool === 'eraser' ? null : BY_KEY[game.element]);
+        if (scaled !== game.heatView) readAt = 0;
+        if (!probing && !scaled) show(inHand());
         labelSize.textContent = size ?? '';
         labelWidth = label.offsetWidth;
         dirty = true;
+    });
+
+    const zoomText = label.querySelector('.zoom b');
+    let zoomTimer = null;
+    const setZooming = on => {
+        label.classList.toggle('zooming', on);
+        labelWidth = label.offsetWidth;
+        dirty = true;
+    };
+    game.addEventListener('zoomed', () => {
+        zoomText.textContent = CELL_SIZE.short(game.cellSize);
+        setZooming(true);
+        clearTimeout(zoomTimer);
+        zoomTimer = setTimeout(setZooming, ZOOM_MS, false);
     });
 
     // Returns true when the text changed.
@@ -64,9 +89,12 @@ export function setupCursor(game, stage) {
         const at = game.tool === 'picker' ? game.pickableAt(atX, atY) : game.temperatureAt(atX, atY);
         // Beside a mouse, reading the empty air all the time would only be in the way.
         const text = at && (probing || at.type !== TYPE.EMPTY) ? describeCell(at) : '';
-        if (text === reading.textContent) return false;
+        const material = at && at.type !== TYPE.EMPTY ? BY_ID[at.type] : null, scales = game.heatView && material !== null;
+        if (text === reading.textContent && scales === scaled) return false;
         reading.textContent = text;
-        if (probing) show(at && at.type !== TYPE.EMPTY ? BY_ID[at.type] : null);
+        setScaled(scales);
+        if (scales) scale.show(at.celsius);
+        show(probing || scales ? material : inHand());
         labelWidth = label.offsetWidth;
         return true;
     };
@@ -77,7 +105,10 @@ export function setupCursor(game, stage) {
             readAt = 0;
             reading.textContent = '';
             label.classList.toggle('probing', probing);
-            if (!probing) return show(BY_KEY[game.element]);
+            if (!probing) {
+                setScaled(false);
+                return show(inHand());
+            }
         }
         read(probe.x, probe.y);
         const above = probe.y - ABOVE_FINGER - label.offsetHeight;

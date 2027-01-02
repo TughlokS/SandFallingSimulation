@@ -172,16 +172,17 @@ test('explosions throw grains everywhere, and none get lost', async t => {
     assert.equal(inAir(w, GRAVEL), 0, 'some never land');
 });
 
-test('the air gets full with several cores throwing, and nothing goes wrong', async t => {
+test('the air gets full with several cores throwing, and nothing goes wrong', async t => { for (const jets of [0, 2]) {
     const w = await wide(t, { height: 200 });
-    box(w, 0, 40, WIDE, 160, NANOBOT);
-    for (let i = 0; i < w.size; i += 7) if (w.cells[i] === NANOBOT) w.paint(i, i % WIDE, i / WIDE | 0, SAND);
-    for (let i = 0; i < w.size; i += 50) if (w.cells[i] === NANOBOT) w.life[i] = -2;
-    let full = false;
-    for (let k = 0; k < 60; k++) { step(w, 2); full ||= w.flying.full; assert.ok(w.flying.n <= 6000, `${w.flying.n}`); }
-    assert.ok(w.flying.n >= 0);
+    w.jets = new Array(jets).fill({}); // every core has to know that they make more room
+    box(w, 0, 40, WIDE, 160, GRAVEL);
+    for (let y = 50; y < 195; y += 9) for (let x = 5; x < WIDE; x += 9) { box(w, x, y, 1, 1, NANOBOT); w.life[y * WIDE + x] = -2; }
+    let full = false, most = 0;
+    for (let k = 0; k < 60; k++) { step(w, 2); full ||= w.flying.full; assert.ok(w.flying.n <= w.flying.most, `${w.flying.n}`); most = Math.max(most, w.flying.n); }
+    assert.ok(full, `${most}`);
+    assert.ok(jets === 0 ? most <= 6000 : most > 7000, `${most}`);
     assert.ok(w.crew !== null, 'a helper broke');
-});
+} });
 
 test('panes of glass crack while several cores work on the heat, and none cracks twice', async t => {
     const w = await wide(t);
