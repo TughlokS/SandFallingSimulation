@@ -501,13 +501,34 @@ const isNear = (ax, ay, x, y, cells) => (ax - x) ** 2 + (ay - y) ** 2 < cells * 
 const hasFlashed = (w, near) => { let n = 0; for (const one of w.struck) if (near(one)) n++; return n >= MOST_FLASHES; };
 const isTooSoon = (w, x, y) => hasFlashed(w, ([, ex, ey, , , wood]) => isNear(ex, ey, x, y, NEAR_END) || (wood !== undefined && isNear(wood[0], wood[1], x, y, NEAR_END)));
 
+// Is part k of the brush inside of the world, from left to right?
+function isPartIn(w, x, size, many, k) {
+    const middle = x + 0.5 - size / 2 + (k + 0.5) * size / many;
+    return middle > 0 && middle < w.width;
+}
+// Somewhere in part k of the brush, or null above and below the world.
+function placeIn(w, x, y, size, many, k) {
+    const side = (k + 0.15 + 0.7 * w.rand()) * size / many - size / 2, high = Math.sqrt(Math.max(0, size * size / 4 - side * side));
+    const from = y + 0.5 + (w.rand() - 0.5) * high;
+    return y + high < 0 || y - high >= w.height ? null : { x: x + 0.5 + side, y: from };
+}
+
+// Where a tap with the brush strikes from, and a strike from one such place. See sparks.js.
+export function partsOf(w, x, y, size) {
+    const many = strikesOf(size);
+    return Array.from({ length: many }, (_, k) => isPartIn(w, x, size, many, k) && placeIn(w, x, y, size, many, k)).filter(Boolean);
+}
+export function strikeAt(w, x, y) {
+    forget(w);
+    return strikeFrom(w, x, y, NEAR_START);
+}
+
 // For some ticks of a brush that is held: every part of it has a bolt of its own, and its own
 // time. waits has the ticks that are left for each part, and is empty at first, which makes
 // one of them strike at once. done says which parts have struck, and with once those are
 // through: that is how a tap ends. Like paint, nothing comes from parts outside of the world.
 export function strikeDown(w, x, y, size, waits, ticks, done = [], once = false) {
-    const many = strikesOf(size), part = size / many, left = x + 0.5 - size / 2;
-    const isIn = k => left + (k + 0.5) * part > 0 && left + (k + 0.5) * part < w.width;
+    const many = strikesOf(size), isIn = k => isPartIn(w, x, size, many, k);
     if (waits.length === 0) {
         const order = Array.from({ length: many }, (_, k) => k).sort(() => w.rand() - 0.5).sort((a, b) => isIn(b) - isIn(a));
         let at = 0;
@@ -518,10 +539,9 @@ export function strikeDown(w, x, y, size, waits, ticks, done = [], once = false)
     for (let k = 0; k < many; k++) {
         waits[k] = (waits[k] ?? FOLLOWS[1]) - ticks;
         if (waits[k] > 0 || !isIn(k) || (once && done[k])) continue;
-        const side = (k + 0.15 + 0.7 * w.rand()) * part - size / 2, high = Math.sqrt(Math.max(0, size * size / 4 - side * side));
-        const from = y + 0.5 + (w.rand() - 0.5) * high;
-        if (y + high < 0 || y - high >= w.height) continue;
-        const struck = strikeFrom(w, x + 0.5 + side, from, many === 1 ? size + 1 : NEAR_START), [least, most] = struck ? WAITS : AGAIN;
+        const from = placeIn(w, x, y, size, many, k);
+        if (!from) continue;
+        const struck = strikeFrom(w, from.x, from.y, many === 1 ? size + 1 : NEAR_START), [least, most] = struck ? WAITS : AGAIN;
         waits[k] = least + w.rand() * (most - least);
         if (struck) done[k] = true;
     }

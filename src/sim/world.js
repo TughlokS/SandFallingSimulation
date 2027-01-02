@@ -88,6 +88,7 @@ export class World {
         this.liquidFlowed = false; // since the last check of pool edges
         this.flying = new Flying(memory, this.counts.subarray(FLYING, FLYING + 1), this.counts.subarray(ROOM, ROOM + 1)); // everything in the air, see flying.js
         this.locked = [];     // see jets
+        this.sparks = [];     // lightning that waits for time to go on, see sparks.js
         if (joins === null) this.flying.makeRoom(0);
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
         this.lit = memory.take(Int32Array, MOST_LIT); // cells that have some
@@ -315,6 +316,7 @@ export class World {
         this.temp.fill(AMBIENT);
         this.flying.clear();
         this.jets = [];
+        this.sparks = [];
         this.uncharge();
         this.wakeAll();
     }
@@ -352,7 +354,7 @@ export class World {
         }
         copied.fill(1);
         this.lastChunks = chunks;
-        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets };
+        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets, sparks: this.sparks };
     }
 
     // null when the chunk is empty. Otherwise the number of particles, the packed particles row
@@ -397,6 +399,7 @@ export class World {
         const drop = this.height - snap.height;
         this.flying.load(snap.flying, drop);
         this.jets = snap.jets;
+        this.sparks = snap.sparks;
         this.uncharge();
         for (let c = 0; c < chunks.length; c++) {
             const chunk = chunks[c];

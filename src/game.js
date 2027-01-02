@@ -10,6 +10,7 @@ import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
 import { lockJet, changeJet, stopJet, stopJets, placeOf, fireJets } from './locked-jets.js';
 import { ToolState, CELL_SIZE, fullPull, forceFor, NO_FORCE_PX } from './tool-state.js';
+import { leaveSparks, strikeSparks } from './sparks.js';
 import { strikeDown, strikesOf } from './sim/electric.js';
 import { radiate } from './sim/light.js';
 import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
@@ -23,6 +24,7 @@ const COARSE_BELOW_MS = 3;
 const PICKS_WITHIN = 10, FINGER_PICKS_WITHIN = 24;
 const LIGHT_BURST = 8; // ticks worth of light that a press gives at once, so that a tap is seen
 const JUST_MS = 250; // a shot can still be locked this long after it was let go
+const SPARKS_EVERY = 10; // cells between the sparks that a stroke leaves while the game is paused, or the size of a larger brush
 const LATE = 90, MOST_LATE = 2; // ticks after which a tap with lightning gives up, and how many taps can still have strikes to come
 
 export class Game extends EventTarget {
@@ -83,6 +85,7 @@ export class Game extends EventTarget {
             // The small allowance absorbs rounding, so 1/60 s is always two ticks.
             while (this.owed >= stepMs - 0.01) {
                 this.owed -= stepMs;
+                strikeSparks(this.world, ticks);
                 this.pourWhileHeld(ticks);
                 this.shootWhileHeld(ticks);
                 this.fireLocked(ticks);
@@ -206,7 +209,7 @@ export class Game extends EventTarget {
     stepForward() {
         this.paused = true;
         if (!this.playback.stepForward()) {
-            for (let k = 0; k < 2; k++) { this.fireLocked(1); this.advance(1); }
+            for (let k = 0; k < 2; k++) { strikeSparks(this.world, 1); this.fireLocked(1); this.advance(1); }
             this.playback.save();
         }
         this.changed();
@@ -217,7 +220,7 @@ export class Game extends EventTarget {
     undo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.undo()) this.fit(); }
     redo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.redo()) this.fit(); }
 
-    get isEmpty() { return this.world.jets.length === 0 && this.world.flying.n === 0 && this.world.cells.every(t => t === TYPE.EMPTY); }
+    get isEmpty() { return this.world.jets.length === 0 && this.world.sparks.length === 0 && this.world.flying.n === 0 && this.world.cells.every(t => t === TYPE.EMPTY); }
 
     clear() {
         if (!this.isEmpty) {
@@ -230,7 +233,7 @@ export class Game extends EventTarget {
         this.dispatchEvent(new Event('cleared'));
     }
 
-    // Lightning isn't painted, it strikes down from the brush.
+    // Lightning isn't painted, it strikes down from the brush, or leaves sparks for later in a pause.
     get strikes() { return this.tool === 'brush' && this.paintType === TYPE.ELECTRIC; }
     // Light isn't either, it flies off.
     get shines() { return this.tool === 'brush' && this.paintType === TYPE.LIGHT; }
@@ -254,7 +257,7 @@ export class Game extends EventTarget {
         // along one axis. Which one it is only becomes clear on the next event.
         const waiting = shift && from !== null && from.tool === this.tool && this.paints;
         this.tools.stroke = { tool: this.tool, x, y, size: this.size, moved: false, waiting, axis: null, axisX: x, axisY: y, shift, waits: [], recorded: this.paints, struck: [] };
-        if (this.strikes) { if (!this.paused) this.strike(0); } // at once, or a short tap could miss it
+        if (this.strikes) { if (this.paused) this.leaveSparks(x, y); else this.strike(0); } // at once, or a short tap could miss it
         else if (this.shines) { if (!this.paused) this.shine(LIGHT_BURST); }
         else if (!waiting) stamp(this.world, x, y, this.size, this.paintType);
         this.changed();
@@ -276,6 +279,7 @@ export class Game extends EventTarget {
         s.waiting = false;
         if (x === s.x && y === s.y && s.moved) return;
         if (this.paints) { this.recordOnce(s); line(this.world, s.x, s.y, this.size, x, y, this.size, this.paintType); }
+        else if (this.strikes && this.paused) this.leaveSparks(x, y);
         s.x = x; s.y = y; s.moved = true;
     }
 
@@ -295,10 +299,22 @@ export class Game extends EventTarget {
         this.changed();
     }
 
-    // Nothing strikes or shines while the game is paused, so such a stroke may change nothing.
+    // Light doesn't shine while the game is paused, so such a stroke may change nothing.
     recordOnce(s) {
         if (!s.recorded) this.undoHistory.record();
         s.recorded = true;
+    }
+
+    // Along the way from the last ones, so that a fast stroke leaves no gaps.
+    leaveSparks(x, y) {
+        const s = this.tools.stroke, every = Math.max(SPARKS_EVERY, this.size);
+        this.recordOnce(s);
+        if (!s.spark) leaveSparks(this.world, x, y, this.size);
+        s.spark ??= { x, y };
+        for (let far; (far = Math.hypot(x - s.spark.x, y - s.spark.y)) >= every;) {
+            s.spark = { x: s.spark.x + (x - s.spark.x) * every / far, y: s.spark.y + (y - s.spark.y) * every / far };
+            leaveSparks(this.world, Math.round(s.spark.x), Math.round(s.spark.y), this.size);
+        }
     }
 
     strike(ticks) {
