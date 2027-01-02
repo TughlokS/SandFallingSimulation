@@ -267,8 +267,8 @@ const SPARK = [[1, -1, 169, 192, 255], [0, 0, 246, 248, 255], [1, 1, 246, 248, 2
 export function drawSparks(w, out, touched) {
     const { width, height, chunksX } = w;
     const isIn = (x, y) => x >= 0 && x < width && y >= 0 && y < height;
-    for (const { x, up } of w.sparks) {
-        const y = height - up;
+    for (const spark of w.sparks) {
+        const x = spark.x - w.left, y = height - spark.up;
         for (let dy = -SPARK_GLOWS; dy <= SPARK_GLOWS + 1; dy++) for (let dx = -SPARK_GLOWS; dx <= SPARK_GLOWS + 1; dx++) {
             const k = 1 - Math.hypot(dx - 0.5, dy - 0.5) / SPARK_GLOWS;
             if (k <= 0 || !isIn(x + dx, y + dy)) continue;

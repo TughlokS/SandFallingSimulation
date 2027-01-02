@@ -73,8 +73,6 @@ test('resizing keeps the drawing on the floor (I2)', () => {
     w.resize(130, 47);
     assert.equal(w.count(STONE), 300);
     assert.equal(w.cells[46 * 130 + 10], STONE);
-    assert.equal(w.losesParticles(130, 20), false);
-    assert.equal(w.losesParticles(20, 47), true);
 });
 
 test('undo still works after a resize', () => {

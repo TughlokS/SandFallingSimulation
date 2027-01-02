@@ -87,10 +87,9 @@ export class Flying {
     // null when nothing is flying.
     save() { return this.n === 0 ? null : this.data.slice(0, this.n * SLOT); }
 
-    load(saved, drop = 0) {
+    load(saved) {
         this.n = saved === null ? 0 : saved.length / SLOT;
         if (saved) this.data.set(saved);
-        if (drop) for (let p = 0; p < this.n * SLOT; p += SLOT) { this.data[p + Y] += drop; this.data[p + PY] += drop; }
         this.version++;
     }
 }

@@ -8,11 +8,13 @@ import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
 import { shoot, firstHit } from './sim/jet.js';
-import { lockJet, changeJet, stopJet, stopJets, placeOf, fireJets } from './locked-jets.js';
+import { lockJet, changeJet, stopJet, stopJets, placeOf, isShown, fireJets } from './locked-jets.js';
 import { ToolState, CELL_SIZE, fullPull, forceFor, NO_FORCE_PX } from './tool-state.js';
+import { isNothing } from './sim/outside.js';
 import { leaveSparks, strikeSparks } from './sparks.js';
 import { strikeDown, strikesOf } from './sim/electric.js';
 import { radiate } from './sim/light.js';
+import { zoomedAt } from './view.js';
 import { stamp, line, fill, canFill, nearest, thermometer } from './input/tools.js';
 
 const TICK_MS = 1000 / 120;    // physics always runs 120 ticks a second
@@ -37,6 +39,8 @@ export class Game extends EventTarget {
         this.tools.restore(kept);
         const { min, max, start } = CELL_SIZE;
         this.cellSize = kept.cellSize >= min && kept.cellSize <= max ? Math.round(kept.cellSize) : start;
+        this.from = 0;         // where the view starts, see view.js
+        this.moving = false;   // the view is being dragged
         this.showGrid = false;
         this.heatView = false; // color everything by its temperature
         this.paused = false;
@@ -54,6 +58,8 @@ export class Game extends EventTarget {
         this.renderer = createRenderer(canvas, this.world);
         this.undoHistory = new UndoHistory(this.world);
         this.playback = new Playback(this.world);
+        this.played = null;    // the part of the scene that playback has, see settle
+        this.settle();
         this.placeCanvas();
 
         this.lastTime = performance.now();
@@ -104,7 +110,7 @@ export class Game extends EventTarget {
     // Playback keeps one frame for every 1/60 s.
     advance(ticks) {
         step(this.world, ticks);
-        if (ticks === 2 || !this.world.reacting) this.playback.save();
+        if (ticks === 2 || !this.world.reacting) this.save();
     }
 
     // --- Size of the world ---
@@ -116,31 +122,72 @@ export class Game extends EventTarget {
         };
     }
 
-    // Match the world to the screen. Parts that would cut off particles are kept
-    // outside the visible area, so they come back when there is room again.
+    // Match the world to the screen, whose edges are its walls. What has no room waits outside of it,
+    // see sim/outside.js, so zooming back out shows the same scene.
     fit() {
-        const w = this.world;
-        let { columns, rows } = this.visibleCells();
-        if (columns < w.width && w.losesParticles(columns, w.height)) columns = w.width;
-        if (rows < w.height && w.losesParticles(w.width, rows)) rows = w.height;
-        if (columns !== w.width || rows !== w.height) {
-            this.endStroke();
-            this.lastPoint = null;
-            w.resize(columns, rows);
-        }
-        if (this.canvas.width !== w.width || this.canvas.height !== w.height) {
-            this.renderer.resize();
-            this.playback.reset();
-        }
+        this.endStroke(); // its cells are somewhere else on the screen now
+        const w = this.world, { columns, rows } = this.visibleCells();
+        this.showFrom(this.from, columns, rows);
+        if (this.canvas.width !== w.width || this.canvas.height !== w.height) this.renderer.resize();
+        this.settle();
         this.placeCanvas();
         this.renderer.draw();
         this.changed();
     }
 
-    // Cells are always whole pixels. The floor and left edge stay in view.
+    // Cells are always whole pixels. The floor and the left edge stay in view.
     placeCanvas() {
         this.canvas.style.width = `${this.world.width * this.cellSize}px`;
         this.canvas.style.height = `${this.world.height * this.cellSize}px`;
+    }
+
+    // --- The view: which part of the scene is on the screen, see view.js ---
+
+    // While something is drawn, shot or measured, the view stays where it is.
+    get busy() { return this.aim !== null || this.tools.stroke !== null || this.probe !== null; }
+    get canMoveView() { return !this.busy && this.world.wide > this.world.width; }
+
+    showFrom(from, columns, rows) {
+        const w = this.world, { left, height } = w;
+        this.from = Math.max(0, Math.min(Math.max(w.wide, columns) - columns, from));
+        if (!w.show(Math.round(this.from), columns, rows)) return;
+        this.late.length = 0;
+        if (this.lastPoint) { this.lastPoint.x += left - w.left; this.lastPoint.y += rows - height; }
+    }
+
+    moveView(from) {
+        this.moving = true;
+        this.showFrom(from, this.world.width, this.world.height);
+    }
+
+    // Rewinding can't go back to another part of the scene, so it starts anew. Not at every step of a
+    // drag, because that takes long.
+    settle() {
+        this.moving = false;
+        const { left, width, height } = this.world, shown = `${left} ${width} ${height}`;
+        if (shown === this.played) return;
+        this.played = shown;
+        this.playback.reset();
+    }
+    save() { if (!this.moving) this.playback.save(); }
+
+    // Like the slider, but sideways what is at this place on the screen stays there.
+    zoomAt(steps, clientX) {
+        if (this.busy) return;
+        const from = this.cellSize, to = Math.max(CELL_SIZE.min, Math.min(CELL_SIZE.max, from + steps));
+        if (to !== from) {
+            this.from = zoomedAt(this.from, clientX - this.stage.getBoundingClientRect().left, from, to);
+            this.setCellSize(to);
+        }
+        this.dispatchEvent(new Event('zoomed'));
+    }
+
+    // Between the screen and the world, in cells with fractions. box is where the stage is.
+    toWorld(clientX, clientY, box = this.stage.getBoundingClientRect()) {
+        return { x: (clientX - box.left) / this.cellSize, y: this.world.height - (box.bottom - clientY) / this.cellSize };
+    }
+    toScreen(x, y, box = this.stage.getBoundingClientRect()) {
+        return { clientX: box.left + x * this.cellSize, clientY: box.bottom - (this.world.height - y) * this.cellSize };
     }
 
     cellAt(clientX, clientY) {
@@ -193,7 +240,7 @@ export class Game extends EventTarget {
 
     togglePause() {
         this.paused = !this.paused;
-        this.playback.save();
+        this.save();
         this.owed = 0;
         this.changed();
     }
@@ -202,12 +249,14 @@ export class Game extends EventTarget {
         this.endStroke();
         this.late.length = 0;
         this.paused = true;
+        this.settle();
         this.playback.stepBack();
         this.changed();
     }
 
     stepForward() {
         this.paused = true;
+        this.settle();
         if (!this.playback.stepForward()) {
             for (let k = 0; k < 2; k++) { strikeSparks(this.world, 1); this.fireLocked(1); this.advance(1); }
             this.playback.save();
@@ -217,18 +266,28 @@ export class Game extends EventTarget {
 
     // --- Edits ---
 
-    undo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.undo()) this.fit(); }
-    redo() { this.endStroke(); this.late.length = 0; if (this.undoHistory.redo()) this.fit(); }
+    undo() { this.travel('undo'); }
+    redo() { this.travel('redo'); }
+    travel(way) {
+        this.endStroke();
+        this.late.length = 0;
+        const { wide } = this.world, scene = this.undoHistory[way]();
+        if (!scene) return;
+        // Clearing made the scene small, and now it is back: show the part that was seen then.
+        if (this.world.wide !== wide) this.from = scene.left;
+        this.fit();
+    }
 
-    get isEmpty() { return this.world.jets.length === 0 && this.world.sparks.length === 0 && this.world.flying.n === 0 && this.world.cells.every(t => t === TYPE.EMPTY); }
+    get isEmpty() { return this.world.jets.length === 0 && this.world.sparks.length === 0 && this.world.flying.n === 0 && isNothing(this.world.outside) && this.world.cells.every(t => t === TYPE.EMPTY); }
 
     clear() {
         if (!this.isEmpty) {
             this.endStroke();
             this.late.length = 0;
             this.undoHistory.record();
-            this.world.clear();
         }
+        this.world.clear(); // also when it is empty, because it can still be wider than the screen
+        this.from = 0;
         this.fit();
         this.dispatchEvent(new Event('cleared'));
     }
@@ -398,10 +457,10 @@ export class Game extends EventTarget {
     // Where the jet starts in the world, and its direction. Like a slingshot, it fires
     // away from the pull.
     aimLine() {
-        const a = this.aim, box = this.stage.getBoundingClientRect();
+        const a = this.aim;
         const dx = a.fromX - a.toX, dy = a.fromY - a.toY, length = Math.hypot(dx, dy);
         return {
-            x: (a.fromX - box.left) / this.cellSize, y: this.world.height - (box.bottom - a.fromY) / this.cellSize,
+            ...this.toWorld(a.fromX, a.fromY),
             dx: dx / length, dy: dy / length
         };
     }
@@ -411,12 +470,7 @@ export class Game extends EventTarget {
         const { x, y, dx, dy } = this.aimLine();
         const at = firstHit(this.world, x, y, dx, dy, this.aim.force, this.paintType, this.spread);
         if (!at) return null;
-        const box = this.stage.getBoundingClientRect();
-        return {
-            ...thermometer(this.world, at.x, at.y),
-            clientX: box.left + (at.x + 0.5) * this.cellSize,
-            clientY: box.bottom - (this.world.height - at.y - 0.5) * this.cellSize
-        };
+        return { ...thermometer(this.world, at.x, at.y), ...this.toScreen(at.x + 0.5, at.y + 0.5) };
     }
 
     // --- Locked jets, which go on without anybody, see locked-jets.js ---
@@ -425,7 +479,7 @@ export class Game extends EventTarget {
     aimedJet() {
         if (!this.aim || this.aim.force === 0 || this.tool !== 'jet') return null;
         const { x, y, dx, dy } = this.aimLine();
-        return { x, up: this.world.height - y, angle: Math.atan2(dy, dx), force: this.aim.force, type: this.paintType, spread: this.spread };
+        return { x: x + this.world.left, up: this.world.height - y, angle: Math.atan2(dy, dx), force: this.aim.force, type: this.paintType, spread: this.spread };
     }
 
     // Lets the jet that is being aimed go on by itself. Letting go of the mouse a moment too
@@ -444,11 +498,7 @@ export class Game extends EventTarget {
 
     fireLocked(ticks) {
         if (this.world.jets.length === 0) return;
-        const box = this.stage.getBoundingClientRect();
-        fireJets(this.world, ticks, jet => {
-            const { x, y } = this.jetOnScreen(jet, box);
-            return { x: (x - box.left) / this.cellSize, y: this.world.height - (box.bottom - y) / this.cellSize };
-        });
+        fireJets(this.world, ticks);
     }
 
     // Before a jet is moved or turned, once for the whole drag. Stopping does it by itself.
@@ -457,15 +507,19 @@ export class Game extends EventTarget {
     stopJet(id) { this.undoHistory.record(); stopJet(this.world, id); this.changed(); }
     stopJets() { this.undoHistory.record(); stopJets(this.world); this.changed(); }
 
-    // Between the screen and where a jet is, in both ways. box is where the stage is. A jet that the
-    // window cuts off or the dock would cover stands aside, and goes back once there is room.
+    // Between the screen and where a jet is, in both ways. box is where the stage is. shown is false
+    // while it is outside of the view, and then it doesn't fire. Where the dock would cover the dot, only the dot stands aside,
+    // so that it can be taken hold of.
     clearOfDock = (x, y) => [x, y]; // set by ui/locked-jets.js
     jetOnScreen(jet, box) {
-        const { x, y } = placeOf(jet, this.world, box.width / this.cellSize, box.height / this.cellSize);
-        const [clientX, clientY] = this.clearOfDock(box.left + x * this.cellSize, box.bottom - (this.world.height - y) * this.cellSize, box);
-        return { x: clientX, y: clientY };
+        const at = placeOf(jet, this.world), { clientX, clientY } = this.toScreen(at.x, at.y, box);
+        const [x, y] = this.clearOfDock(clientX, clientY, box);
+        return { x, y, shown: isShown(jet, this.world) };
     }
-    jetPlaceAt(clientX, clientY, box) { return { x: (clientX - box.left) / this.cellSize, up: (box.bottom - clientY) / this.cellSize }; }
+    jetPlaceAt(clientX, clientY, box) {
+        const { x, y } = this.toWorld(clientX, clientY, box);
+        return { x: x + this.world.left, up: this.world.height - y };
+    }
 
     // --- Picking and measuring ---
 

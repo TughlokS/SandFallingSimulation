@@ -215,9 +215,28 @@ Sixteen small changes that Tughlok collected, built on the branch of the locked 
 - **Looks:** colorful icons for all tools, new pictures for smoke, steam and nitrogen, dark names on the buttons, a small color scale in the heat view, and locked jets that show only a circle away from the mouse.
 - **Lightning in a pause** waits as sparks and strikes when the game goes on.
 
-Not in it: zooming with Ctrl + wheel and dragging the view. That comes next, with a pull request of its own, and adds its two lines to the panel of shortcuts.
+Zooming with Ctrl + wheel and dragging the view came after it, see below.
 
 Nothing here runs inside of a step, so there are no new timings. 416 of 417 tests pass. "Water puts out burning wood under water" still fails with the usual seeds, with the same 40 of 64 pieces left as in step 2a.
+
+## Zoom at the mouse (2027-01-02, not a step of this plan)
+
+Number 10 of the small changes, on top of the others, as a pull request of its own. Waiting for Tughlok's test. No falling speed, temperature or reaction changes.
+
+- **Ctrl + wheel** changes the cell size one step at a time, and sideways what is under the mouse stays there. The floor stays at the bottom. A pinch on a touchpad adds up to the same steps. It changed the tool size before, and Ctrl + wheel the material.
+- **Middle drag** moves the view sideways while part of the scene is hidden.
+- **The walls follow the screen**, as Tughlok asked after trying it. What is outside stands still until the view gets there again, and nothing of it is lost. That also holds for a smaller window, undo and redo.
+- **Locked jets** keep their place in the scene. Before, the edge of the window and the dock could push them. Outside of the view they wait.
+
+The world is only as large as the screen, so the physics is the same as before and costs the same. Timed on a cloud machine without a graphics card, in a 3440 x 1440 window full of sand, in ms: one step of a drag at 0.75x 5, a zoom step from 0.5x 53, from 0.75x 25, and all the way back out to 0.5x 65. At 0.5x everything fits, so nothing can be dragged there.
+
+426 of 427 tests pass. "Water puts out burning wood under water" still fails as before.
+
+Good to know:
+
+- Rewinding starts anew after a zoom and after a drag.
+- A view that was dragged starts at a whole cell, so a drag goes in steps of one cell.
+- A locked jet under the dock fires from there, while its dot stands beside the dock.
 
 ## How to run the timings
 
