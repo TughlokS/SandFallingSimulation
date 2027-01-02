@@ -7,7 +7,7 @@ import { createRenderer } from './render/card-renderer.js';
 import { UndoHistory } from './history/undo.js';
 import { Playback } from './history/playback.js';
 import { TYPE, BY_KEY, BY_ID } from './elements.js';
-import { shoot, firstHit } from './sim/jet.js';
+import { firstHit } from './sim/jet.js';
 import { lockJet, changeJet, stopJet, stopJets, placeOf, isShown, fireJets } from './locked-jets.js';
 import { ToolState, CELL_SIZE, fullPull, forceFor, NO_FORCE_PX } from './tool-state.js';
 import { isNothing } from './sim/outside.js';
@@ -93,8 +93,7 @@ export class Game extends EventTarget {
                 this.owed -= stepMs;
                 strikeSparks(this.world, ticks);
                 this.pourWhileHeld(ticks);
-                this.shootWhileHeld(ticks);
-                this.fireLocked(ticks);
+                this.fireAll(ticks);
                 this.advance(ticks);
                 const time = performance.now();
                 this.stepCost += (time - last - this.stepCost) * 0.1;
@@ -258,7 +257,7 @@ export class Game extends EventTarget {
         this.paused = true;
         this.settle();
         if (!this.playback.stepForward()) {
-            for (let k = 0; k < 2; k++) { strikeSparks(this.world, 1); this.fireLocked(1); this.advance(1); }
+            for (let k = 0; k < 2; k++) { strikeSparks(this.world, 1); fireJets(this.world, 1); this.advance(1); }
             this.playback.save();
         }
         this.changed();
@@ -446,12 +445,11 @@ export class Game extends EventTarget {
         this.changed();
     }
 
-    shootWhileHeld(ticks) {
-        const a = this.aim;
-        // A solid chosen in the middle of a shot only pauses it.
-        if (!a || a.force === 0 || this.tool !== 'jet') return;
-        const { x, y, dx, dy } = this.aimLine();
-        for (let t = 0; t < ticks; t++) shoot(this.world, x, y, dx, dy, a.force, this.paintType, this.spread, t > 0);
+    // The jet at the mouse, and the locked ones. It gets its seat with the first shot, see sim/clash.js.
+    fireAll(ticks) {
+        const w = this.world, jet = this.aimedJet();
+        if (jet) jet.seat = this.aim.seat = w.clash.seatFor(jet.seat);
+        if (jet || w.jets.length > 0) fireJets(w, ticks, jet && { jet, ...this.aimLine() });
     }
 
     // Where the jet starts in the world, and its direction. Like a slingshot, it fires
@@ -475,11 +473,12 @@ export class Game extends EventTarget {
 
     // --- Locked jets, which go on without anybody, see locked-jets.js ---
 
-    // What is being shot, as a jet to lock, or null when nothing comes out.
+    // What is being shot, as a jet to lock, or null when nothing comes out. A solid chosen in the
+    // middle of a shot only pauses it.
     aimedJet() {
         if (!this.aim || this.aim.force === 0 || this.tool !== 'jet') return null;
         const { x, y, dx, dy } = this.aimLine();
-        return { x: x + this.world.left, up: this.world.height - y, angle: Math.atan2(dy, dx), force: this.aim.force, type: this.paintType, spread: this.spread };
+        return { x: x + this.world.left, up: this.world.height - y, angle: Math.atan2(dy, dx), force: this.aim.force, type: this.paintType, spread: this.spread, seat: this.aim.seat };
     }
 
     // Lets the jet that is being aimed go on by itself. Letting go of the mouse a moment too
@@ -494,11 +493,6 @@ export class Game extends EventTarget {
         this.lastShot = null;
         this.changed();
         return locked;
-    }
-
-    fireLocked(ticks) {
-        if (this.world.jets.length === 0) return;
-        fireJets(this.world, ticks);
     }
 
     // Before a jet is moved or turned, once for the whole drag. Stopping does it by itself.

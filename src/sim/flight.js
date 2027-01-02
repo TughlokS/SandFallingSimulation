@@ -18,6 +18,7 @@ export const pullOn = shot => PULL * (shot.lift ?? 1);
 // One tick for everything in the air.
 export function fly(w) {
     const f = w.flying;
+    w.clash.tick();
     f.lights = 0;
     f.makeRoom(w.jets.length);
     if (f.n === 0) return;

@@ -10,7 +10,7 @@
 
 import { TYPE } from '../elements.js';
 import { CHUNK, CHUNK_BITS, packTemp, unpackTemp } from './chunks.js';
-import { X, Y, PX, PY, KIND, SLOT, DUST } from './flying.js';
+import { X, Y, PX, PY, KIND, MARK, SLOT, DUST } from './flying.js';
 
 const CELLS = CHUNK * CHUNK, LENGTH = CELLS * 3 / 2, EDGE = CHUNK - 1;
 const ROW = 1 << 16; // more chunks than there are from side to side
@@ -68,6 +68,7 @@ export function bringIn(w, x0, x1) {
 
 // The same for what flies, after the window went from the left edge `left` and this height to where
 // it is now. What flew over the top goes on, as always. Light and dust don't wait, they just end.
+// What waits belongs to no jet any more, see clash.js.
 export function moveAir(w, left, height) {
     const { flying } = w, { data: d } = flying, dx = left - w.left, drop = w.height - height, waits = [];
     for (let p = (flying.n - 1) * SLOT; p >= 0; p -= SLOT) {
@@ -95,5 +96,6 @@ function slotAt(d, p, dx, height) {
     const slot = d.slice(p, p + SLOT);
     slot[X] += dx; slot[PX] += dx;
     slot[Y] -= height; slot[PY] -= height;
+    slot[MARK] = 0;
     return slot;
 }

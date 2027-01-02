@@ -28,6 +28,8 @@ const dist = (x, y) => Math.sqrt(x * x + y * y); // much faster than Math.hypot
 
 // Ticks that an average drop of it flies.
 const lasts = type => { const { fuse } = BY_ID[type].shot; return fuse ? (fuse[0] + fuse[1]) / 2 : Infinity; };
+// The same, but no longer than a line is.
+export const lastsFor = type => Math.min(lasts(type), EVERY * (MOST_POINTS - 1));
 
 // The way of an average drop of a jet that started `age` ticks ago: up to the first thing in the
 // way, to where it burns out, or as far as the first drops have got. Returns { points, length }.
@@ -42,7 +44,7 @@ export function traceLine(w, x, y, dx, dy, { type, speed }, age = Infinity) {
     };
     if (!isInTheWay(w, Math.floor(x), Math.floor(y))) {
         let ticks = 0;
-        const end = follow(w, x, y, dx * speed, dy * speed, shot, Math.min(age, lasts(type), EVERY * (MOST_POINTS - 1)), () => true, (x, y, speed) => {
+        const end = follow(w, x, y, dx * speed, dy * speed, shot, Math.min(age, lastsFor(type)), () => true, (x, y, speed) => {
             if (++ticks % EVERY === 0) add(x, y, ticks);
             return shot.fuse && speed < DRIFTS;
         });

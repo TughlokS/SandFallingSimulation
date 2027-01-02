@@ -12,6 +12,7 @@ import { TYPE, LIFE_MIN, LIFE_RANGE, SHADES, AMBIENT, START, CAP, LOW, HIGH, POR
 import { CHUNK, CHUNK_BITS, packTemp, unpackTemp } from './chunks.js';
 import { NOTHING, putOut, bringIn, moveAir } from './outside.js';
 import { Flying, FLYING_BYTES } from './flying.js';
+import { Clash } from './clash.js';
 
 export { CHUNK, CHUNK_BITS, packTemp, unpackTemp };
 const EDGE = CHUNK - 1;
@@ -89,6 +90,7 @@ export class World {
         this.wide = width;    // how wide the scene is, with what is beside the window
         this.outside = NOTHING; // that, see outside.js
         this.sparks = [];     // lightning that waits for time to go on, see sparks.js
+        this.clash = new Clash(this); // jets that meet, see clash.js. Only the page's thread uses it
         if (joins === null) this.flying.makeRoom(0);
         // Charge, see electric.js. It never lasts, so no copy of the scene holds any.
         this.lit = memory.take(Int32Array, MOST_LIT); // cells that have some
@@ -315,6 +317,7 @@ export class World {
         this.vy.fill(0);
         this.temp.fill(AMBIENT);
         this.flying.clear();
+        this.clash.clear();
         this.outside = NOTHING;
         this.left = 0;
         this.wide = this.width;
@@ -357,7 +360,7 @@ export class World {
         }
         copied.fill(1);
         this.lastChunks = chunks;
-        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), jets: this.jets, sparks: this.sparks, left: this.left, wide: this.wide, outside: this.outside };
+        return { width: this.width, height: this.height, chunks, flying: this.flying.save(), clash: this.clash.save(), jets: this.jets, sparks: this.sparks, left: this.left, wide: this.wide, outside: this.outside };
     }
 
     // null when the chunk is empty. Otherwise the number of particles, the packed particles row
@@ -404,6 +407,7 @@ export class World {
         this.outside = snap.outside;
         this.wide = Math.max(this.wide, snap.wide);
         this.flying.load(snap.flying);
+        this.clash.load(snap.clash);
         this.jets = snap.jets;
         this.sparks = snap.sparks;
         this.uncharge();
@@ -439,6 +443,7 @@ export class World {
     show(left, width, height) {
         const { left: from, height: high } = this, dx = from - left, drop = height - high;
         if (dx === 0 && drop === 0 && width === this.width) return false;
+        this.clash.leave(dx, drop, width, height);
         if (drop === 0 && width === this.width && Math.abs(dx) < width) this.slide(dx);
         else {
             putOut(this, 0, this.width);
@@ -448,6 +453,7 @@ export class World {
         }
         this.wide = Math.max(this.wide, left + width);
         moveAir(this, from, high);
+        this.clash.move(dx, drop);
         // No new strikes may come too close to these, see World.struck
         this.struck = this.struck.map(([since, x, y, startX, startY, ...more]) => [since, x + dx, y + drop, startX + dx, startY + drop, ...more]);
         this.uncharge();

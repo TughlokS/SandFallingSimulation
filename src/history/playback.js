@@ -50,8 +50,9 @@ export class Playback {
         this.allocate(Math.max(frame * 2, Math.min(MAX_BYTES / 4, frame * MAX_FRAMES)));
         this.shown.fill(0);
         this.shownTemps.fill(0);
-        this.frames = [];  // { start, count, before, after, was, is }: chunks, what was flying, and { jets, sparks }
-        this.kept = { jets: w.jets, sparks: w.sparks }; // those at the current frame
+        this.frames = [];  // { start, count, before, after, was, is }: chunks, what was flying, and { jets, sparks, clash }
+        this.kept = { jets: w.jets, sparks: w.sparks, clash: w.clash.save() }; // those at the current frame
+        this.clashVersion = w.clash.version;
         this.flying = w.flying.save(); // what is flying at the current frame
         this.flyingVersion = w.flying.version;
         this.flyingBytes = 0;
@@ -100,7 +101,7 @@ export class Playback {
         let pending = 0;
         for (let c = 0; c < w.chunkCount; c++) pending += w.changed[c];
         const flew = w.flying.version !== this.flyingVersion;
-        const same = w.jets === this.kept.jets && w.sparks === this.kept.sparks;
+        const same = w.jets === this.kept.jets && w.sparks === this.kept.sparks && w.clash.version === this.clashVersion;
         if (pending === 0 && !flew && same) return;
 
         if (this.cursor < this.frames.length) {
@@ -125,8 +126,9 @@ export class Playback {
             this.flyingVersion = w.flying.version;
         }
         if (count > 0 || before !== this.flying || !same) {
-            const frame = { start, count, before, after: this.flying, was: this.kept, is: { jets: w.jets, sparks: w.sparks } };
+            const frame = { start, count, before, after: this.flying, was: this.kept, is: { jets: w.jets, sparks: w.sparks, clash: w.clash.save() } };
             this.kept = frame.is;
+            this.clashVersion = w.clash.version;
             this.frames.push(frame);
             this.flyingBytes += flyingBytes(frame);
             this.writeAt = start + count * RECORD;
@@ -229,6 +231,8 @@ export class Playback {
         this.kept = kept;
         w.jets = kept.jets; // after that, because they make room for it
         w.sparks = kept.sparks;
+        w.clash.load(kept.clash);
+        this.clashVersion = w.clash.version;
         w.uncharge();
         this.flying = flying;
         this.flyingVersion = w.flying.version;
