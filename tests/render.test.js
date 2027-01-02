@@ -1,14 +1,15 @@
 // What ends up on the screen.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TYPE } from '../src/elements.js';
+import { TYPE, SHADES, HIGH } from '../src/elements.js';
 import { step } from '../src/sim/step.js';
 import { shoot } from '../src/sim/jet.js';
 import { stamp } from '../src/input/tools.js';
 import { Renderer } from '../src/render/renderer.js';
-import { make, box } from './helpers.js';
+import { TABLES as C } from '../src/render/colors.js';
+import { make, box, hotBox } from './helpers.js';
 
-const { STEEL, ELECTRIC, MOLTEN_METAL } = TYPE;
+const { STEEL, GLASS, STONE, GRAVEL, LAVA, ELECTRIC, MOLTEN_METAL } = TYPE;
 
 // A canvas that only holds the pixels.
 const canvas = () => ({ getContext: () => ({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }) });
@@ -103,4 +104,50 @@ test('a fan of lightning in the air never flashes as a whole', () => {
         }
         for (const series of blocks) assert.ok(flashes(series) < 3 * seconds, `force ${force}: ${flashes(series)}`);
     }
+});
+
+test('the glow of hot things sets in, grows and turns into that of the melt without a jump', () => {
+    const near = (a, b, most, where) => channels(a).forEach((v, k) => assert.ok(Math.abs(v - channels(b)[k]) <= most, `${where}: ${channels(a)} beside ${channels(b)}`));
+    for (const type of [STEEL, GLASS, STONE, GRAVEL]) for (let s = 0; s < SHADES; s++) {
+        const row = Array.from({ length: C.GLOW_LEVELS }, (_, level) => C.GLOWING[type][level * SHADES + s]);
+        near(row[0], C.PALETTE[type * SHADES + s], 1, `material ${type} where it starts`);
+        row.forEach((color, level) => { if (level > 0) near(color, row[level - 1], 12, `material ${type}, step ${level}`); });
+        if (type === STEEL) near(row.at(-1), C.MOLTEN[s], 2, 'steel that melts');
+        if (type === STONE) near(row.at(-1), C.LAVA[s], 2, 'stone that melts');
+    }
+});
+
+test('what melts gets no brighter than it is hot', () => {
+    for (const type of [STEEL, STONE]) {
+        const w = make(64, 64), renderer = new Renderer(canvas(), w), shown = [HIGH[type], HIGH[type] + 400].map(degrees => {
+            hotBox(w, 20, 20, 24, 24, type, degrees);
+            w.redraw.fill(1);
+            renderer.draw();
+            return luminance(renderer.pixels[32 * 64 + 18]); // in the air beside it
+        });
+        assert.ok(Math.abs(shown[0] - shown[1]) < 0.001, `material ${type}: ${shown}`);
+    }
+});
+
+test('a hot bar lights up what is around it, across chunks, and no longer once it has cooled', () => {
+    const w = make(160, 96, 3), renderer = new Renderer(canvas(), w);
+    renderer.draw();
+    const dark = renderer.pixels[0], glow = () => [[62, 48], [50, 48], [66, 30], [20, 48], [66, 5]].map(([x, y]) => luminance(renderer.pixels[y * 160 + x]) - luminance(dark));
+    hotBox(w, 64, 40, 32, 16, STEEL, 1440);
+    w.redraw.fill(1);
+    renderer.draw();
+    const [beside, further, above, far, farAbove] = glow();
+    assert.ok(beside > 0.02 && further > 0 && further < beside && above > 0 && above < beside, [beside, further, above].join());
+    assert.equal(far + farAbove, 0);
+    let last = beside;
+    for (let t = 1; t <= 120 * 30; t++) {
+        step(w);
+        if (t % 2) continue;
+        renderer.draw();
+        const [now] = glow();
+        assert.ok(now <= last + 0.002 && now > last - 0.01, `${last} to ${now} after ${t} ticks`);
+        last = now;
+    }
+    assert.ok(w.temp.every(degrees => degrees < 450));
+    for (let i = 0; i < w.size; i++) if (w.cells[i] === 0) assert.equal(renderer.pixels[i], dark);
 });
